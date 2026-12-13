@@ -188,7 +188,7 @@ function startHostWatchdog() {
   t.unref()
 }
 
-function shutdown(code = 0) {
+async function shutdown(code = 0) {
   if (shuttingDown) return
   shuttingDown = true
   clearInterval(loopTimer)
@@ -196,9 +196,24 @@ function shutdown(code = 0) {
     const curPid = Number.parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10)
     if (curPid === process.pid) fs.rmSync(PID_FILE, { force: true })
   } catch { /* noop */ }
+  const cleanupTasks = []
   for (const entry of sessions.values()) {
-    entry.session.close()
+    cleanupTasks.push((async () => {
+      if (entry.scriptId) {
+        try {
+          await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId }, 1200)
+        } catch { /* noop */ }
+      }
+      try {
+        await entry.session.evaluate('if (window.__harnessTheme && typeof window.__harnessTheme.stop === "function") window.__harnessTheme.stop();')
+      } catch { /* noop */ }
+      try { entry.session.close() } catch { /* noop */ }
+    })())
   }
+  await Promise.race([
+    Promise.allSettled(cleanupTasks),
+    new Promise((resolve) => setTimeout(resolve, 1500)),
+  ])
   sessions.clear()
   process.exit(code)
 }

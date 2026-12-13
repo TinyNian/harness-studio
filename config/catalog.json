@@ -200,7 +200,8 @@
       "port": null,
       "backend": null,
       "sidecar": "modules/harness-theme/plugin/sidecars/daemon/main.mjs",
-      "legacyPluginDir": "harness-theme"
+      "legacyPluginDir": "harness-theme",
+      "peerThemePluginDirs": ["tiny-mochi", "agy-harness-os"]
     }
   ]
 }

@@ -5,23 +5,44 @@
   const boot = window.__HARNESS_THEME_BOOT__
   if (!boot) return
 
+  const NS = 'harness-theme'
+  const ACTIVE_SKIN_KEY = 'agy-active-skin'
   const STORAGE_KEY = 'harness_ui_palette_v1'
   const HIDDEN_NAV_KEY = 'harness_theme_hidden_nav_v1'
   const PALETTE_EVENT = 'harness:palette-change'
   const SPEC_STYLE_ID = 'harness-theme-spec-css'
   const BRIDGE_STYLE_ID = 'harness-theme-bridge-css'
+  const SETTINGS_STYLE_ID = 'harness-theme-settings-css'
   const DOCK_ID = 'harness-theme-dock'
   const NAV_POP_ID = 'harness-theme-nav-pop'
   const SETTINGS_SEC_ID = 'harness-theme-settings-sec'
 
-  const DEFAULT_HIDDEN_NAV = [
-    'automations-button',
-    'plugins-button',
-    'sidebar-nav-item-antigravity-pulse',
-    'sidebar-nav-item-personality-workshop',
-    'text:人格工坊',
-    'text:agy 仪表盘'
-  ]
+  // 独立于 bridge.css / tokens.css 的自包含控件样式，保证关闭皮肤（enabled=false）后设置卡片仍保持正常排版，不会退化成纯文字
+  const SETTINGS_WIDGET_CSS = [
+    '#' + SETTINGS_SEC_ID + '{--ht-bg:rgba(128,128,138,.07);--ht-ink:inherit;--ht-muted:rgba(110,115,128,.88);--ht-line:rgba(125,125,135,.16);--ht-seg:rgba(125,125,135,.12);--ht-btn:#ffffff;--ht-btn-ink:#18181b;--ht-acc:#3b6cf6;--ht-acc-soft:rgba(59,108,246,.12);margin-top:20px;padding:16px 18px;border-radius:16px;border:1px solid var(--ht-line);background:var(--surface,var(--ht-bg));color:var(--ink,var(--ht-ink));font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);box-sizing:border-box}',
+    ':is(html.dark,body.dark,html[data-theme="dark"],body[data-theme="dark"],body[data-palette="night"]) #' + SETTINGS_SEC_ID + '{--ht-bg:rgba(255,255,255,.04);--ht-muted:rgba(180,185,196,.78);--ht-line:rgba(255,255,255,.12);--ht-seg:rgba(255,255,255,.08);--ht-btn:rgba(255,255,255,.14);--ht-btn-ink:#f4f4f6}',
+    '#' + SETTINGS_SEC_ID + ' .ht-sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}',
+    '#' + SETTINGS_SEC_ID + ' .ht-sec-title{font-size:15px;font-weight:600;color:var(--ink,var(--ht-ink))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-sec-badge{font-size:11px;padding:2px 9px;border-radius:999px;background:var(--acc-soft,var(--ht-acc-soft));color:var(--acc,var(--ht-acc));font-weight:600}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line,var(--ht-line))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row-label{display:flex;flex-direction:column;gap:2px;min-width:0}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row-label b{font-size:13px;font-weight:600;color:var(--ink,var(--ht-ink))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row-label small{font-size:11.5px;color:var(--ink-3,var(--ht-muted));line-height:1.45}',
+    '#' + SETTINGS_SEC_ID + ' .ht-seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:999px;background:var(--fill-2,var(--ht-seg))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:var(--ink-3,var(--ht-muted));height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}',
+    '#' + SETTINGS_SEC_ID + ' .ht-seg button[aria-pressed="true"]{background:var(--raise,var(--ht-btn));color:var(--ink,var(--ht-btn-ink));font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}',
+    '#' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:240px;max-height:70vh;overflow:auto;padding:8px;border-radius:14px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
+    ':is(html.dark,body.dark,html[data-theme="dark"],body[data-theme="dark"],body[data-palette="night"]) #' + NAV_POP_ID + '{background:var(--paper,#1e2026);color:var(--ink,#f4f4f6);border-color:rgba(255,255,255,.14)}',
+    '#' + NAV_POP_ID + ' .ht-pop-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 8px;border-bottom:1px solid var(--line,rgba(125,125,135,.16));margin-bottom:4px}',
+    '#' + NAV_POP_ID + ' .ht-pop-title{font-size:12px;font-weight:600}',
+    '#' + NAV_POP_ID + ' .ht-pop-reset{border:0;background:transparent;color:var(--acc,#3b6cf6);font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:6px}',
+    '#' + NAV_POP_ID + ' .ht-pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:inherit;padding:7px 8px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left}',
+    '#' + NAV_POP_ID + ' .ht-pop-item:hover{background:var(--fill-1,rgba(125,125,135,.12))}',
+    '#' + NAV_POP_ID + ' .ht-pop-chk{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--acc,#3b6cf6)}'
+  ].join('\n')
+
+  // 默认不隐藏用户原有的任何侧栏按钮，由用户在「侧栏菜单显示管理」中自行勾选
+  const DEFAULT_HIDDEN_NAV = []
 
   const VALID_MODES = ['her', 'spring', 'night', 'auto']
   const MODE_LABELS = {
@@ -42,6 +63,7 @@
   let syncingEvent = false
   let observer = null
   let themeObserver = null
+  let peerSkinObserver = null
   let mediaQuery = null
   let mediaListener = null
   let outsideClickHandler = null
@@ -111,6 +133,7 @@
   }
 
   function openNavPopover(anchorEl) {
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS)
     const existing = document.getElementById(NAV_POP_ID)
     if (existing) {
       closeNavPopover()
@@ -209,10 +232,52 @@
   function normalizeConfig(raw) {
     const src = raw && typeof raw === 'object' ? raw : {}
     return {
-      enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : false,
       palette: normalizeMode(src.palette || readStoredMode() || 'spring'),
       showSidebarPill: typeof src.showSidebarPill === 'boolean' ? src.showSidebarPill : true
     }
+  }
+
+  function readActiveSkinOwner() {
+    try {
+      return String(window.localStorage.getItem(ACTIVE_SKIN_KEY) || '')
+    } catch {
+      return ''
+    }
+  }
+
+  function writeActiveSkinOwner(owner) {
+    try {
+      window.localStorage.setItem(ACTIVE_SKIN_KEY, String(owner || ''))
+    } catch { /* ignore */ }
+  }
+
+  function isPeerSkinActiveInDom() {
+    const body = document.body
+    if (!body) return false
+    return body.hasAttribute('data-mochi') || body.hasAttribute('data-hos-theme')
+  }
+
+  // 与 tiny-mochi / agy-harness-os 共享 agy-active-skin 协议：温和软关闭对方皮肤，保留对方在「设置 → 外观」里的设置卡片，绝不调用 stop() 强杀
+  function pausePeerSkins() {
+    for (const key of ['__tinyMochi', '__agyHarnessOs']) {
+      const peer = window[key]
+      if (peer && typeof peer.updateSettings === 'function') {
+        try {
+          const ps = typeof peer.getSettings === 'function' ? peer.getSettings() : null
+          if (!ps || ps.enabled !== false) {
+            peer.updateSettings({ enabled: false })
+          }
+        } catch { /* ignore */ }
+      }
+    }
+  }
+
+  function yieldToPeerSkin() {
+    if (!cfg.enabled) return
+    cfg.enabled = false
+    persistToSidecar({ enabled: false, palette: cfg.palette, showSidebarPill: cfg.showSidebarPill })
+    applyPalette(cfg.palette, { persist: false, broadcast: false, fromPeerYield: true })
   }
 
   function readStoredMode() {
@@ -244,19 +309,6 @@
     return mode === 'spring' || mode === 'night' ? mode : 'her'
   }
 
-  function clearCompetingSkins() {
-    try {
-      if (window.__tinyMochi && typeof window.__tinyMochi.stop === 'function') {
-        window.__tinyMochi.stop()
-      }
-    } catch { /* ignore */ }
-    try {
-      if (window.__agyHarnessOs && typeof window.__agyHarnessOs.stop === 'function') {
-        window.__agyHarnessOs.stop()
-      }
-    } catch { /* ignore */ }
-  }
-
   function ensureStyle(id, cssText) {
     let el = document.getElementById(id)
     if (!el) {
@@ -281,6 +333,13 @@
     }
   }
 
+  function restoreHiddenNav() {
+    const hiddenEls = document.querySelectorAll('[data-ht-nav-hidden]')
+    for (const el of hiddenEls) {
+      el.removeAttribute('data-ht-nav-hidden')
+    }
+  }
+
   function applyPalette(mode, opts = {}) {
     const cleanMode = normalizeMode(mode)
     cfg.palette = cleanMode
@@ -290,8 +349,12 @@
     const body = document.body
 
     if (!cfg.enabled) {
+      if (!opts.fromPeerYield && readActiveSkinOwner() === NS) {
+        writeActiveSkinOwner('')
+      }
       removeStyle(SPEC_STYLE_ID)
       removeStyle(BRIDGE_STYLE_ID)
+      restoreHiddenNav()
       if (html) {
         html.removeAttribute('data-harness-theme')
         html.removeAttribute('data-palette')
@@ -303,10 +366,12 @@
       const dock = document.getElementById(DOCK_ID)
       if (dock && dock.parentNode) dock.parentNode.removeChild(dock)
       updateControlStates()
+      mountSettingsSection()
       return
     }
 
-    clearCompetingSkins()
+    writeActiveSkinOwner(NS)
+    pausePeerSkins()
     ensureStyle(SPEC_STYLE_ID, boot.tokensCss || '')
     ensureStyle(BRIDGE_STYLE_ID, boot.bridgeCss || '')
 
@@ -360,12 +425,16 @@
   function updateControlStates() {
     const btns = document.querySelectorAll('[data-ht-mode]')
     for (const b of btns) {
-      b.setAttribute('aria-pressed', String(b.getAttribute('data-ht-mode') === cfg.palette))
+      b.setAttribute('aria-pressed', String(cfg.enabled && b.getAttribute('data-ht-mode') === cfg.palette))
     }
     const toggle = document.getElementById('harness-theme-enable-btn')
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(cfg.enabled))
       toggle.textContent = cfg.enabled ? '已启用' : '已停用'
+    }
+    const sec = document.getElementById(SETTINGS_SEC_ID)
+    if (sec) {
+      sec.setAttribute('data-skin-off', cfg.enabled ? '0' : '1')
     }
   }
 
@@ -408,8 +477,20 @@
     navBtn.addEventListener('click', () => openNavPopover(navBtn))
 
     const seg = makeSegButtons(['her', 'spring', 'night'], (m) => {
+      cfg.enabled = true
       applyPalette(m, { persist: true, broadcast: true })
     })
+    const offBtn = document.createElement('button')
+    offBtn.type = 'button'
+    offBtn.setAttribute('data-ht-off', '1')
+    offBtn.title = '关闭 Harness 主题并还原原生/原有主题'
+    offBtn.textContent = '原版'
+    offBtn.addEventListener('click', () => {
+      cfg.enabled = false
+      persistToSidecar({ enabled: false, palette: cfg.palette, showSidebarPill: cfg.showSidebarPill })
+      applyPalette(cfg.palette, { persist: false, broadcast: false })
+    })
+    seg.appendChild(offBtn)
 
     dock.appendChild(navBtn)
     dock.appendChild(seg)
@@ -449,6 +530,7 @@
   function mountSettingsSection() {
     const container = findAppearanceContainer()
     if (!container) return
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS)
     if (document.getElementById(SETTINGS_SEC_ID)) {
       updateControlStates()
       return
@@ -477,7 +559,7 @@
     const b1 = document.createElement('b')
     b1.textContent = '启用 Harness 视觉规范皮肤'
     const s1 = document.createElement('small')
-    s1.textContent = '基于 Harness UI tokens v0.8.1，启用时自动清场互斥皮肤。'
+    s1.textContent = '基于 Harness UI tokens v0.8.1，启用时会自动软关闭其他主题皮肤并保留其设置卡片，随时可互相切换。'
     lblEnable.appendChild(b1)
     lblEnable.appendChild(s1)
 
@@ -511,6 +593,7 @@
     lblPalette.appendChild(s2)
 
     const seg = makeSegButtons(VALID_MODES, (m) => {
+      cfg.enabled = true
       applyPalette(m, { persist: true, broadcast: true })
     })
     rowPalette.appendChild(lblPalette)
@@ -576,10 +659,11 @@
   function startObservers() {
     if (observer) observer.disconnect()
     observer = new MutationObserver(() => {
-      if (stopped || !cfg.enabled) return
+      if (stopped) return
+      if (!document.getElementById(SETTINGS_SEC_ID)) mountSettingsSection()
+      if (!cfg.enabled) return
       applyHiddenNav()
       if (!document.getElementById(DOCK_ID)) mountSidebarDock()
-      if (!document.getElementById(SETTINGS_SEC_ID)) mountSettingsSection()
     })
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true })
@@ -592,6 +676,18 @@
     })
     if (document.documentElement) {
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+    }
+
+    if (peerSkinObserver) peerSkinObserver.disconnect()
+    peerSkinObserver = new MutationObserver(() => {
+      if (stopped || !cfg.enabled) return
+      const owner = readActiveSkinOwner()
+      if ((owner && owner !== NS) || isPeerSkinActiveInDom()) {
+        yieldToPeerSkin()
+      }
+    })
+    if (document.body) {
+      peerSkinObserver.observe(document.body, { attributes: true, attributeFilter: ['data-mochi', 'data-hos-theme'] })
     }
 
     if (window.matchMedia) {
@@ -613,6 +709,7 @@
     closeNavPopover()
     if (observer) { observer.disconnect(); observer = null }
     if (themeObserver) { themeObserver.disconnect(); themeObserver = null }
+    if (peerSkinObserver) { peerSkinObserver.disconnect(); peerSkinObserver = null }
     if (mediaQuery && mediaListener && mediaQuery.removeEventListener) {
       mediaQuery.removeEventListener('change', mediaListener)
     }
@@ -620,6 +717,8 @@
     window.removeEventListener('storage', onStorageChange)
     removeStyle(SPEC_STYLE_ID)
     removeStyle(BRIDGE_STYLE_ID)
+    removeStyle(SETTINGS_STYLE_ID)
+    restoreHiddenNav()
     const dock = document.getElementById(DOCK_ID)
     if (dock && dock.parentNode) dock.parentNode.removeChild(dock)
     const sec = document.getElementById(SETTINGS_SEC_ID)
@@ -639,16 +738,31 @@
     applyPalette(cfg.palette, { persist: false, broadcast: true })
   }
 
+  function updateSettings(patch) {
+    if (!patch || typeof patch !== 'object') return
+    if (typeof patch.enabled === 'boolean') cfg.enabled = patch.enabled
+    if (patch.palette) cfg.palette = normalizeMode(patch.palette)
+    if (typeof patch.showSidebarPill === 'boolean') cfg.showSidebarPill = patch.showSidebarPill
+    persistToSidecar({ enabled: cfg.enabled, palette: cfg.palette, showSidebarPill: cfg.showSidebarPill })
+    applyPalette(cfg.palette, { persist: false, broadcast: cfg.enabled })
+  }
+
   window.__harnessTheme = {
     codeHash: boot.codeHash,
     refreshConfig,
-    setPalette: (m) => applyPalette(m, { persist: true, broadcast: true }),
+    getSettings: () => ({ ...cfg }),
+    updateSettings,
+    setPalette: (m) => { cfg.enabled = true; applyPalette(m, { persist: true, broadcast: true }) },
     stop
   }
 
-  // 启动：优先尊重 localStorage 中已有的联动皮肤设置
+  // 启动：优先尊重 localStorage 中已有的联动皮肤设置，并检查是否有其他主题已占主导
   const stored = readStoredMode()
   if (stored) cfg.palette = stored
+  const activeOwner = readActiveSkinOwner()
+  if ((activeOwner && activeOwner !== NS) || isPeerSkinActiveInDom()) {
+    cfg.enabled = false
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
