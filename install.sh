@@ -30,14 +30,51 @@ echo "  Harness Studio · 开源角色工程化工作台安装引导"
 echo "=================================================="
 echo
 
-# 1. Check Node >= 22
+# 1. Check Node >= 22 and Python >= 3.10 together so new users see all missing prerequisites at once
+NODE_OK=1
+NODE_MSG=""
 if ! command -v node >/dev/null 2>&1; then
-  echo "[FAIL] 未检测到 Node.js。请先安装 Node.js >= 22（如 brew install node@22）。"
-  exit 1
+  NODE_OK=0
+  NODE_MSG="[FAIL] 未检测到 Node.js（需要 >= 22）。"
+else
+  NODE_MAJOR="$(node -p 'parseInt(process.versions.node.split(".")[0], 10)' 2>/dev/null || echo 0)"
+  if [[ "$NODE_MAJOR" -lt 22 ]]; then
+    NODE_OK=0
+    NODE_MSG="[FAIL] 当前 Node.js 为 $(node -v)，Harness Studio 需要 Node.js >= 22。"
+  fi
 fi
-NODE_MAJOR="$(node -p 'parseInt(process.versions.node.split(".")[0], 10)' 2>/dev/null || echo 0)"
-if [[ "$NODE_MAJOR" -lt 22 ]]; then
-  echo "[FAIL] 当前 Node.js 为 $(node -v)，Harness Studio 需要 Node.js >= 22。"
+
+PY_OK=1
+PY_MSG=""
+if ! command -v python3 >/dev/null 2>&1; then
+  PY_OK=0
+  PY_MSG="[WARN] 未检测到 python3（核心模块需要 Python >= 3.10）。"
+else
+  PY_VER="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo "0.0")"
+  PY_MAJOR="${PY_VER%%.*}"
+  PY_MINOR="${PY_VER#*.}"
+  if [[ "${PY_MAJOR:-0}" -lt 3 || ( "${PY_MAJOR:-0}" -eq 3 && "${PY_MINOR:-0}" -lt 10 ) ]]; then
+    PY_OK=0
+    PY_MSG="[WARN] 当前 python3 为 $(python3 --version 2>&1)，核心模块需要 Python >= 3.10（macOS 自带常为 3.9）。"
+  fi
+fi
+
+if [[ "$NODE_OK" -eq 0 ]]; then
+  echo "$NODE_MSG"
+  if [[ "$PY_OK" -eq 0 ]]; then
+    echo "$PY_MSG"
+  fi
+  echo
+  echo "建议安装方式（任选其一）："
+  echo "  1) 免 sudo 一键安装（推荐，同时补齐 Node 22 与 Python 3.12）："
+  echo "       curl -fsSL https://mise.run | sh && ~/.local/bin/mise use -g node@22 python@3.12"
+  if command -v brew >/dev/null 2>&1; then
+    echo "  2) Homebrew 安装（注意 node@22 为 keg-only，装完需加入 PATH）："
+    echo "       brew install node@22 python@3.12"
+    echo "       echo 'export PATH=\"\$(brew --prefix node@22)/bin:\$PATH\"' >> ~/.zshrc && source ~/.zshrc"
+  else
+    echo "  2) 官网安装包：https://nodejs.org/ （选 LTS >= 22）与 https://www.python.org/downloads/"
+  fi
   exit 1
 fi
 
