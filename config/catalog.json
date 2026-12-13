@@ -193,14 +193,15 @@
       "triggers": [],
       "personaPath": null,
       "mountType": "theme",
-      "defaultEnabled": true,
+      "defaultEnabled": false,
       "requiresWorkspace": false,
       "optionalIntegrations": [],
       "dataDir": "~/.harness-theme",
       "port": null,
       "backend": null,
       "sidecar": "modules/harness-theme/plugin/sidecars/daemon/main.mjs",
-      "legacyPluginDir": "harness-theme"
+      "legacyPluginDir": "harness-theme",
+      "conflictPluginDirs": ["tiny-mochi", "agy-harness-os"]
     }
   ]
 }

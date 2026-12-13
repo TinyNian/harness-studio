@@ -116,22 +116,31 @@ export function detectLegacyPluginConflicts(env = process.env) {
   if (!fs.existsSync(pluginsRoot)) return conflicts;
 
   for (const mod of catalog.modules) {
-    if (!mod.legacyPluginDir) continue;
-    const p = path.join(pluginsRoot, mod.legacyPluginDir);
-    if (fs.existsSync(p)) {
-      let target = '';
-      try {
-        if (fs.lstatSync(p).isSymbolicLink()) {
-          target = sanitizePath(fs.readlinkSync(p));
-        }
-      } catch {}
-      conflicts.push({
-        moduleId: mod.id,
-        moduleName: mod.name,
-        legacyDir: mod.legacyPluginDir,
-        path: sanitizePath(p),
-        symlinkTarget: target,
-      });
+    const dirs = [];
+    if (mod.legacyPluginDir) dirs.push({ dir: mod.legacyPluginDir, kind: 'legacy' });
+    if (Array.isArray(mod.conflictPluginDirs)) {
+      for (const d of mod.conflictPluginDirs) {
+        if (d) dirs.push({ dir: d, kind: 'competing_theme' });
+      }
+    }
+    for (const item of dirs) {
+      const p = path.join(pluginsRoot, item.dir);
+      if (fs.existsSync(p)) {
+        let target = '';
+        try {
+          if (fs.lstatSync(p).isSymbolicLink()) {
+            target = sanitizePath(fs.readlinkSync(p));
+          }
+        } catch {}
+        conflicts.push({
+          moduleId: mod.id,
+          moduleName: mod.name,
+          legacyDir: item.dir,
+          kind: item.kind,
+          path: sanitizePath(p),
+          symlinkTarget: target,
+        });
+      }
     }
   }
   return conflicts;
@@ -265,8 +274,17 @@ export async function runDoctor(opts = {}) {
   });
   if (!wsExists || !agentsExists) score -= 8;
 
-  // 7. Legacy Standalone Plugins Conflict Check
+  // 7. Legacy Standalone Plugins & Competing Theme Conflict Check
   const conflicts = detectLegacyPluginConflicts(env);
+  const legacyList = conflicts.filter((c) => c.kind !== 'competing_theme');
+  const themeList = conflicts.filter((c) => c.kind === 'competing_theme');
+  const conflictParts = [];
+  if (legacyList.length > 0) {
+    conflictParts.push(`${legacyList.length} 个独立版旧插件：${legacyList.map((c) => c.legacyDir).join('、')}`);
+  }
+  if (themeList.length > 0) {
+    conflictParts.push(`${themeList.length} 个已有宿主主题插件：${themeList.map((c) => c.legacyDir).join('、')}`);
+  }
   checks.push({
     id: 'legacy_conflicts',
     title: '已有独立插件冲突检测',
@@ -274,10 +292,10 @@ export async function runDoctor(opts = {}) {
     weight: 5,
     detail: conflicts.length === 0
       ? '无冲突（全新环境，全部模块可由 Harness Studio 统一托管）'
-      : `检测到 ${conflicts.length} 个独立版旧插件：${conflicts.map((c) => c.legacyDir).join('、')}（默认自动跳过，避免重复注入）`,
+      : `检测到 ${conflictParts.join('；')}（默认自动跳过，避免重复注入或覆盖原有主题）`,
     fix: conflicts.length === 0
       ? ''
-      : '如需完全切换为 Harness Studio 统一管理，可先停用或移除对应的独立旧插件软链。',
+      : '如需切换为 Harness Studio 对应模块，请先停用或移除冲突插件；否则保持默认跳过即可。',
   });
 
   // 8. Module ports check

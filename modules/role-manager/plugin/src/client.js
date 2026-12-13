@@ -230,9 +230,7 @@
 
     const existing = document.querySelector(`[data-testid="${NAV_TEST_ID}"]`);
     if (existing && existing.parentElement === navContainer && existing === navBtn) {
-      if (anchor && anchor.parentElement === navContainer && anchor.nextElementSibling !== existing) {
-        anchor.insertAdjacentElement('afterend', existing);
-      }
+      // 节点已稳定挂载在侧栏容器内时不再反复搬运，避免与其他插件（如独立版 tiny-inbox）的锚点规则形成死循环跳动
       return;
     }
     if (existing) existing.remove();

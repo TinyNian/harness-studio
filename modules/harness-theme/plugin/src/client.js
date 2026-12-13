@@ -14,14 +14,8 @@
   const NAV_POP_ID = 'harness-theme-nav-pop'
   const SETTINGS_SEC_ID = 'harness-theme-settings-sec'
 
-  const DEFAULT_HIDDEN_NAV = [
-    'automations-button',
-    'plugins-button',
-    'sidebar-nav-item-antigravity-pulse',
-    'sidebar-nav-item-personality-workshop',
-    'text:人格工坊',
-    'text:agy 仪表盘'
-  ]
+  // 默认不隐藏用户原有的任何侧栏按钮，由用户在「侧栏菜单显示管理」中自行勾选
+  const DEFAULT_HIDDEN_NAV = []
 
   const VALID_MODES = ['her', 'spring', 'night', 'auto']
   const MODE_LABELS = {
@@ -244,19 +238,6 @@
     return mode === 'spring' || mode === 'night' ? mode : 'her'
   }
 
-  function clearCompetingSkins() {
-    try {
-      if (window.__tinyMochi && typeof window.__tinyMochi.stop === 'function') {
-        window.__tinyMochi.stop()
-      }
-    } catch { /* ignore */ }
-    try {
-      if (window.__agyHarnessOs && typeof window.__agyHarnessOs.stop === 'function') {
-        window.__agyHarnessOs.stop()
-      }
-    } catch { /* ignore */ }
-  }
-
   function ensureStyle(id, cssText) {
     let el = document.getElementById(id)
     if (!el) {
@@ -281,6 +262,13 @@
     }
   }
 
+  function restoreHiddenNav() {
+    const hiddenEls = document.querySelectorAll('[data-ht-nav-hidden]')
+    for (const el of hiddenEls) {
+      el.removeAttribute('data-ht-nav-hidden')
+    }
+  }
+
   function applyPalette(mode, opts = {}) {
     const cleanMode = normalizeMode(mode)
     cfg.palette = cleanMode
@@ -292,6 +280,7 @@
     if (!cfg.enabled) {
       removeStyle(SPEC_STYLE_ID)
       removeStyle(BRIDGE_STYLE_ID)
+      restoreHiddenNav()
       if (html) {
         html.removeAttribute('data-harness-theme')
         html.removeAttribute('data-palette')
@@ -303,10 +292,10 @@
       const dock = document.getElementById(DOCK_ID)
       if (dock && dock.parentNode) dock.parentNode.removeChild(dock)
       updateControlStates()
+      mountSettingsSection()
       return
     }
 
-    clearCompetingSkins()
     ensureStyle(SPEC_STYLE_ID, boot.tokensCss || '')
     ensureStyle(BRIDGE_STYLE_ID, boot.bridgeCss || '')
 
@@ -408,8 +397,20 @@
     navBtn.addEventListener('click', () => openNavPopover(navBtn))
 
     const seg = makeSegButtons(['her', 'spring', 'night'], (m) => {
+      cfg.enabled = true
       applyPalette(m, { persist: true, broadcast: true })
     })
+    const offBtn = document.createElement('button')
+    offBtn.type = 'button'
+    offBtn.setAttribute('data-ht-off', '1')
+    offBtn.title = '关闭 Harness 主题并还原原生/原有主题'
+    offBtn.textContent = '原版'
+    offBtn.addEventListener('click', () => {
+      cfg.enabled = false
+      persistToSidecar({ enabled: false, palette: cfg.palette, showSidebarPill: cfg.showSidebarPill })
+      applyPalette(cfg.palette, { persist: false, broadcast: false })
+    })
+    seg.appendChild(offBtn)
 
     dock.appendChild(navBtn)
     dock.appendChild(seg)
@@ -477,7 +478,7 @@
     const b1 = document.createElement('b')
     b1.textContent = '启用 Harness 视觉规范皮肤'
     const s1 = document.createElement('small')
-    s1.textContent = '基于 Harness UI tokens v0.8.1，启用时自动清场互斥皮肤。'
+    s1.textContent = '基于 Harness UI tokens v0.8.1，不会卸载你的其他第三方主题，可随时关闭还原原生外观。'
     lblEnable.appendChild(b1)
     lblEnable.appendChild(s1)
 
@@ -511,6 +512,7 @@
     lblPalette.appendChild(s2)
 
     const seg = makeSegButtons(VALID_MODES, (m) => {
+      cfg.enabled = true
       applyPalette(m, { persist: true, broadcast: true })
     })
     rowPalette.appendChild(lblPalette)
@@ -576,10 +578,11 @@
   function startObservers() {
     if (observer) observer.disconnect()
     observer = new MutationObserver(() => {
-      if (stopped || !cfg.enabled) return
+      if (stopped) return
+      if (!document.getElementById(SETTINGS_SEC_ID)) mountSettingsSection()
+      if (!cfg.enabled) return
       applyHiddenNav()
       if (!document.getElementById(DOCK_ID)) mountSidebarDock()
-      if (!document.getElementById(SETTINGS_SEC_ID)) mountSettingsSection()
     })
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true })
@@ -620,6 +623,7 @@
     window.removeEventListener('storage', onStorageChange)
     removeStyle(SPEC_STYLE_ID)
     removeStyle(BRIDGE_STYLE_ID)
+    restoreHiddenNav()
     const dock = document.getElementById(DOCK_ID)
     if (dock && dock.parentNode) dock.parentNode.removeChild(dock)
     const sec = document.getElementById(SETTINGS_SEC_ID)
