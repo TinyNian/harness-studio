@@ -10,9 +10,34 @@
   const PALETTE_EVENT = 'harness:palette-change'
   const SPEC_STYLE_ID = 'harness-theme-spec-css'
   const BRIDGE_STYLE_ID = 'harness-theme-bridge-css'
+  const SETTINGS_STYLE_ID = 'harness-theme-settings-css'
   const DOCK_ID = 'harness-theme-dock'
   const NAV_POP_ID = 'harness-theme-nav-pop'
   const SETTINGS_SEC_ID = 'harness-theme-settings-sec'
+
+  // 独立于 bridge.css / tokens.css 的自包含控件样式，保证关闭皮肤（enabled=false）后设置卡片仍保持正常排版，不会退化成纯文字
+  const SETTINGS_WIDGET_CSS = [
+    '#' + SETTINGS_SEC_ID + '{--ht-bg:rgba(128,128,138,.07);--ht-ink:inherit;--ht-muted:rgba(110,115,128,.88);--ht-line:rgba(125,125,135,.16);--ht-seg:rgba(125,125,135,.12);--ht-btn:#ffffff;--ht-btn-ink:#18181b;--ht-acc:#3b6cf6;--ht-acc-soft:rgba(59,108,246,.12);margin-top:20px;padding:16px 18px;border-radius:16px;border:1px solid var(--ht-line);background:var(--surface,var(--ht-bg));color:var(--ink,var(--ht-ink));font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);box-sizing:border-box}',
+    ':is(html.dark,body.dark,html[data-theme="dark"],body[data-theme="dark"],body[data-palette="night"]) #' + SETTINGS_SEC_ID + '{--ht-bg:rgba(255,255,255,.04);--ht-muted:rgba(180,185,196,.78);--ht-line:rgba(255,255,255,.12);--ht-seg:rgba(255,255,255,.08);--ht-btn:rgba(255,255,255,.14);--ht-btn-ink:#f4f4f6}',
+    '#' + SETTINGS_SEC_ID + ' .ht-sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}',
+    '#' + SETTINGS_SEC_ID + ' .ht-sec-title{font-size:15px;font-weight:600;color:var(--ink,var(--ht-ink))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-sec-badge{font-size:11px;padding:2px 9px;border-radius:999px;background:var(--acc-soft,var(--ht-acc-soft));color:var(--acc,var(--ht-acc));font-weight:600}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line,var(--ht-line))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row-label{display:flex;flex-direction:column;gap:2px;min-width:0}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row-label b{font-size:13px;font-weight:600;color:var(--ink,var(--ht-ink))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-row-label small{font-size:11.5px;color:var(--ink-3,var(--ht-muted));line-height:1.45}',
+    '#' + SETTINGS_SEC_ID + ' .ht-seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:999px;background:var(--fill-2,var(--ht-seg))}',
+    '#' + SETTINGS_SEC_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:var(--ink-3,var(--ht-muted));height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}',
+    '#' + SETTINGS_SEC_ID + ' .ht-seg button[aria-pressed="true"]{background:var(--raise,var(--ht-btn));color:var(--ink,var(--ht-btn-ink));font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}',
+    '#' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:240px;max-height:70vh;overflow:auto;padding:8px;border-radius:14px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
+    ':is(html.dark,body.dark,html[data-theme="dark"],body[data-theme="dark"],body[data-palette="night"]) #' + NAV_POP_ID + '{background:var(--paper,#1e2026);color:var(--ink,#f4f4f6);border-color:rgba(255,255,255,.14)}',
+    '#' + NAV_POP_ID + ' .ht-pop-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 8px;border-bottom:1px solid var(--line,rgba(125,125,135,.16));margin-bottom:4px}',
+    '#' + NAV_POP_ID + ' .ht-pop-title{font-size:12px;font-weight:600}',
+    '#' + NAV_POP_ID + ' .ht-pop-reset{border:0;background:transparent;color:var(--acc,#3b6cf6);font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:6px}',
+    '#' + NAV_POP_ID + ' .ht-pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:inherit;padding:7px 8px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left}',
+    '#' + NAV_POP_ID + ' .ht-pop-item:hover{background:var(--fill-1,rgba(125,125,135,.12))}',
+    '#' + NAV_POP_ID + ' .ht-pop-chk{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--acc,#3b6cf6)}'
+  ].join('\n')
 
   // 默认不隐藏用户原有的任何侧栏按钮，由用户在「侧栏菜单显示管理」中自行勾选
   const DEFAULT_HIDDEN_NAV = []
@@ -105,6 +130,7 @@
   }
 
   function openNavPopover(anchorEl) {
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS)
     const existing = document.getElementById(NAV_POP_ID)
     if (existing) {
       closeNavPopover()
@@ -349,7 +375,7 @@
   function updateControlStates() {
     const btns = document.querySelectorAll('[data-ht-mode]')
     for (const b of btns) {
-      b.setAttribute('aria-pressed', String(b.getAttribute('data-ht-mode') === cfg.palette))
+      b.setAttribute('aria-pressed', String(cfg.enabled && b.getAttribute('data-ht-mode') === cfg.palette))
     }
     const toggle = document.getElementById('harness-theme-enable-btn')
     if (toggle) {
@@ -450,6 +476,7 @@
   function mountSettingsSection() {
     const container = findAppearanceContainer()
     if (!container) return
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS)
     if (document.getElementById(SETTINGS_SEC_ID)) {
       updateControlStates()
       return
@@ -623,6 +650,7 @@
     window.removeEventListener('storage', onStorageChange)
     removeStyle(SPEC_STYLE_ID)
     removeStyle(BRIDGE_STYLE_ID)
+    removeStyle(SETTINGS_STYLE_ID)
     restoreHiddenNav()
     const dock = document.getElementById(DOCK_ID)
     if (dock && dock.parentNode) dock.parentNode.removeChild(dock)
