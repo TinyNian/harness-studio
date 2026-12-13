@@ -46,7 +46,9 @@ def cmd_status(_args: argparse.Namespace) -> None:
 
 def cmd_health(_args: argparse.Namespace) -> None:
     res = run_health_check(save_snapshot=False)
-    print(f"综合健康分：{res['score']}/100（PASS {res['counts']['pass']} / WARN {res['counts']['warn']} / FAIL {res['counts']['fail']}）")
+    skip_n = res["counts"].get("skip", 0)
+    skip_txt = f" / SKIP {skip_n}" if skip_n else ""
+    print(f"综合健康分：{res['score']}/100（PASS {res['counts']['pass']} / WARN {res['counts']['warn']} / FAIL {res['counts']['fail']}{skip_txt}）")
     for item in res["items"]:
         print(f"[{item['status']:4}] {item['num']:02d}. {item['name']} — {item['reading']}")
 
@@ -54,9 +56,11 @@ def cmd_health(_args: argparse.Namespace) -> None:
 def cmd_brief(_args: argparse.Namespace) -> None:
     res = run_health_check(save_snapshot=False)
     items_by_id = {x["id"]: x for x in res.get("items", [])}
-    warns = [f"{x['name']}({x['reading']})" for x in res.get("items", []) if x["status"] != "PASS"]
+    warns = [f"{x['name']}({x['reading']})" for x in res.get("items", []) if x["status"] in ("WARN", "FAIL")]
+    skip_n = res["counts"].get("skip", 0)
+    skip_txt = f" / SKIP {skip_n}" if skip_n else ""
     loop_c = load_loop_summary().get("counts", {})
-    print(f"[系统中控简报] 健康分 {res['score']}/100（PASS {res['counts']['pass']} / WARN {res['counts']['warn']} / FAIL {res['counts']['fail']}）")
+    print(f"[系统中控简报] 健康分 {res['score']}/100（PASS {res['counts']['pass']} / WARN {res['counts']['warn']} / FAIL {res['counts']['fail']}{skip_txt}）")
     if "entry-size" in items_by_id:
         print(f"- 架构与入口：{items_by_id['entry-size']['reading']}；记忆：{items_by_id.get('memory-fresh', {}).get('reading', '-')}")
     if "backlog" in items_by_id:

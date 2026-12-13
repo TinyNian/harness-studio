@@ -230,6 +230,7 @@
       skillQuery: '',
       // 渐进披露折叠状态
       showPassedHealth: false,
+      showSkippedHealth: false,
       showLoopRuns: false,
       showReleases: false,
       // 筛选条件
@@ -403,7 +404,7 @@
     function collectAnomalies() {
       const d = state.data;
       if (!d) return { total: 0, trackedCount: 0, failCount: 0, healthItems: [], trackedHealthItems: [], conflicts: [], errorSvcs: [] };
-      const rawHealthItems = ((d.health && d.health.items) || []).filter((x) => x.status !== 'PASS');
+      const rawHealthItems = ((d.health && d.health.items) || []).filter((x) => x.status === 'WARN' || x.status === 'FAIL');
       const healthItems = [];
       const trackedHealthItems = [];
       rawHealthItems.forEach((it) => {
@@ -769,8 +770,10 @@
       `;
 
       if (state.healthSub === 'check') {
-        const attentionItems = (health.items || []).filter((x) => x.status !== 'PASS');
+        const attentionItems = (health.items || []).filter((x) => x.status === 'WARN' || x.status === 'FAIL');
         const passedItems = (health.items || []).filter((x) => x.status === 'PASS');
+        const skippedItems = (health.items || []).filter((x) => x.status === 'SKIP');
+        const skipCount = Number(health.counts?.skip ?? skippedItems.length);
 
         return `
           ${subhead}
@@ -779,7 +782,7 @@
             <article class="h-card h-card--stack">
               <div class="h-card__head">
                 <h3 class="h-card__title">综合得分 ${health.score} / 100</h3>
-                <span class="h-badge ${health.score >= 85 ? 'h-badge--success' : (health.score >= 70 ? 'h-badge--warning' : 'h-badge--danger')}">通过 ${health.counts.pass} · 警告 ${health.counts.warn} · 异常 ${health.counts.fail}</span>
+                <span class="h-badge ${health.score >= 85 ? 'h-badge--success' : (health.score >= 70 ? 'h-badge--warning' : 'h-badge--danger')}">通过 ${health.counts.pass} · 警告 ${health.counts.warn} · 异常 ${health.counts.fail}${skipCount ? ` · 跳过 ${skipCount}` : ''}</span>
               </div>
               <div class="hc-stack-sm">
                 ${(health.dimensions || []).map((d) => `
@@ -824,7 +827,7 @@
                 `;
               }).join('')}
             </div>
-          ` : '<div class="h-card"><div class="hc-ok-text">全部 12 项体检均已通过，当前无异常项。</div></div>'}
+          ` : `<div class="h-card"><div class="hc-ok-text">当前已启用的 ${passedItems.length} 项体检均已通过，无异常项${skippedItems.length ? `（另有 ${skippedItems.length} 项可选检查未配置，已自动跳过）` : ''}。</div></div>`}
 
           ${passedItems.length ? `
             <button class="h-fold" data-act="toggle-passed-health" aria-expanded="${state.showPassedHealth ? 'true' : 'false'}">
@@ -841,6 +844,28 @@
                       <span class="h-badge h-badge--success">通过</span>
                     </div>
                     <div class="hc-dim">${esc(it.reading)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          ` : ''}
+
+          ${skippedItems.length ? `
+            <button class="h-fold" data-act="toggle-skipped-health" aria-expanded="${state.showSkippedHealth ? 'true' : 'false'}">
+              <i class="h-i" data-i="info" data-s="16"></i>
+              <span>${state.showSkippedHealth ? '收起未配置的可选检查项' : `查看未配置 / 不适用的 ${skippedItems.length} 项可选检查`}</span>
+              <i class="h-i" data-i="chev-d" data-s="16"></i>
+            </button>
+            ${state.showSkippedHealth ? `
+              <div class="hc-grid-3">
+                ${skippedItems.map((it) => `
+                  <div class="h-block hc-stack-sm">
+                    <div class="hc-flex-between">
+                      <span class="hc-strong-sm">${String(it.num).padStart(2, '0')}. ${esc(it.name)}</span>
+                      <span class="h-badge">未配置</span>
+                    </div>
+                    <div class="hc-dim">${esc(it.reading)}</div>
+                    <div class="hc-dim">${esc(it.detail)}</div>
                   </div>
                 `).join('')}
               </div>
@@ -2011,6 +2036,7 @@
         return;
       }
       if (act === 'toggle-passed-health') { state.showPassedHealth = !state.showPassedHealth; render(); return; }
+      if (act === 'toggle-skipped-health') { state.showSkippedHealth = !state.showSkippedHealth; render(); return; }
       if (act === 'toggle-all-skills') { state.showAllSkills = !state.showAllSkills; render(); return; }
       if (act === 'toggle-loop-runs') { state.showLoopRuns = !state.showLoopRuns; render(); return; }
       if (act === 'toggle-releases') { state.showReleases = !state.showReleases; render(); return; }
