@@ -34,6 +34,36 @@ def _default_workspace_root() -> str:
     return str(studio_home / "workspace")
 
 
+DEFAULT_RENAME_MODEL = "gemini-4-neon-low"
+
+
+def _resolve_rename_model() -> str:
+    """Resolve the LLM model used for session auto-renaming.
+
+    Priority:
+      1. Env var SESSION_HUB_RENAME_MODEL or HARNESS_RENAME_MODEL
+      2. ~/.harness-studio/config.json -> renameModel (or dailySessionHub.renameModel)
+      3. DEFAULT_RENAME_MODEL ("gemini-4-neon-low")
+    """
+    for key in ("SESSION_HUB_RENAME_MODEL", "HARNESS_RENAME_MODEL"):
+        raw = os.environ.get(key, "").strip()
+        if raw:
+            return raw
+    studio_home = Path(os.environ.get("HARNESS_STUDIO_HOME", str(Path.home() / ".harness-studio"))).expanduser()
+    cfg_file = studio_home / "config.json"
+    if cfg_file.exists():
+        try:
+            data = json.loads(cfg_file.read_text(encoding="utf-8"))
+            val = str(data.get("renameModel") or "").strip()
+            if not val and isinstance(data.get("dailySessionHub"), dict):
+                val = str(data["dailySessionHub"].get("renameModel") or "").strip()
+            if val:
+                return val
+        except Exception:
+            pass
+    return DEFAULT_RENAME_MODEL
+
+
 DEFAULT_CONFIG: dict[str, Any] = {
     "profile": {
         "owner_name": os.environ.get("HARNESS_USER_NAME", "你").strip() or "你",
@@ -732,7 +762,7 @@ def generate_chinese_title(conv: dict[str, Any]) -> dict[str, Any]:
                 [
                     agy_bin,
                     "--model",
-                    "gemini-4-neon-low",
+                    _resolve_rename_model(),
                     "--disable-slash-commands",
                     "--print-timeout",
                     "28s",
@@ -894,7 +924,7 @@ def generate_batch_chinese_titles(
                     [
                         agy_bin,
                         "--model",
-                        "gemini-4-neon-low",
+                        _resolve_rename_model(),
                         "--disable-slash-commands",
                         "--print-timeout",
                         "45s",
