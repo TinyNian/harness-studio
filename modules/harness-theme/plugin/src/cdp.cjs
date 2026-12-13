@@ -15,7 +15,8 @@ const BRIDGE_CSS_PATH = path.join(__dirname, 'bridge.css')
 const CLIENT_JS_PATH = path.join(__dirname, 'client.js')
 
 const DEFAULTS = {
-  enabled: true,
+  // 默认待命，不在安装后擅自覆写用户原有主题；用户可在「设置 → 外观」随时一键启用并与第三方主题互切
+  enabled: false,
   palette: 'spring',
   showSidebarPill: true
 }

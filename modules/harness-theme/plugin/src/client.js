@@ -5,6 +5,8 @@
   const boot = window.__HARNESS_THEME_BOOT__
   if (!boot) return
 
+  const NS = 'harness-theme'
+  const ACTIVE_SKIN_KEY = 'agy-active-skin'
   const STORAGE_KEY = 'harness_ui_palette_v1'
   const HIDDEN_NAV_KEY = 'harness_theme_hidden_nav_v1'
   const PALETTE_EVENT = 'harness:palette-change'
@@ -61,6 +63,7 @@
   let syncingEvent = false
   let observer = null
   let themeObserver = null
+  let peerSkinObserver = null
   let mediaQuery = null
   let mediaListener = null
   let outsideClickHandler = null
@@ -229,10 +232,52 @@
   function normalizeConfig(raw) {
     const src = raw && typeof raw === 'object' ? raw : {}
     return {
-      enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : false,
       palette: normalizeMode(src.palette || readStoredMode() || 'spring'),
       showSidebarPill: typeof src.showSidebarPill === 'boolean' ? src.showSidebarPill : true
     }
+  }
+
+  function readActiveSkinOwner() {
+    try {
+      return String(window.localStorage.getItem(ACTIVE_SKIN_KEY) || '')
+    } catch {
+      return ''
+    }
+  }
+
+  function writeActiveSkinOwner(owner) {
+    try {
+      window.localStorage.setItem(ACTIVE_SKIN_KEY, String(owner || ''))
+    } catch { /* ignore */ }
+  }
+
+  function isPeerSkinActiveInDom() {
+    const body = document.body
+    if (!body) return false
+    return body.hasAttribute('data-mochi') || body.hasAttribute('data-hos-theme')
+  }
+
+  // 与 tiny-mochi / agy-harness-os 共享 agy-active-skin 协议：温和软关闭对方皮肤，保留对方在「设置 → 外观」里的设置卡片，绝不调用 stop() 强杀
+  function pausePeerSkins() {
+    for (const key of ['__tinyMochi', '__agyHarnessOs']) {
+      const peer = window[key]
+      if (peer && typeof peer.updateSettings === 'function') {
+        try {
+          const ps = typeof peer.getSettings === 'function' ? peer.getSettings() : null
+          if (!ps || ps.enabled !== false) {
+            peer.updateSettings({ enabled: false })
+          }
+        } catch { /* ignore */ }
+      }
+    }
+  }
+
+  function yieldToPeerSkin() {
+    if (!cfg.enabled) return
+    cfg.enabled = false
+    persistToSidecar({ enabled: false, palette: cfg.palette, showSidebarPill: cfg.showSidebarPill })
+    applyPalette(cfg.palette, { persist: false, broadcast: false, fromPeerYield: true })
   }
 
   function readStoredMode() {
@@ -304,6 +349,9 @@
     const body = document.body
 
     if (!cfg.enabled) {
+      if (!opts.fromPeerYield && readActiveSkinOwner() === NS) {
+        writeActiveSkinOwner('')
+      }
       removeStyle(SPEC_STYLE_ID)
       removeStyle(BRIDGE_STYLE_ID)
       restoreHiddenNav()
@@ -322,6 +370,8 @@
       return
     }
 
+    writeActiveSkinOwner(NS)
+    pausePeerSkins()
     ensureStyle(SPEC_STYLE_ID, boot.tokensCss || '')
     ensureStyle(BRIDGE_STYLE_ID, boot.bridgeCss || '')
 
@@ -381,6 +431,10 @@
     if (toggle) {
       toggle.setAttribute('aria-pressed', String(cfg.enabled))
       toggle.textContent = cfg.enabled ? '已启用' : '已停用'
+    }
+    const sec = document.getElementById(SETTINGS_SEC_ID)
+    if (sec) {
+      sec.setAttribute('data-skin-off', cfg.enabled ? '0' : '1')
     }
   }
 
@@ -505,7 +559,7 @@
     const b1 = document.createElement('b')
     b1.textContent = '启用 Harness 视觉规范皮肤'
     const s1 = document.createElement('small')
-    s1.textContent = '基于 Harness UI tokens v0.8.1，不会卸载你的其他第三方主题，可随时关闭还原原生外观。'
+    s1.textContent = '基于 Harness UI tokens v0.8.1，启用时会自动软关闭其他主题皮肤并保留其设置卡片，随时可互相切换。'
     lblEnable.appendChild(b1)
     lblEnable.appendChild(s1)
 
@@ -624,6 +678,18 @@
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
     }
 
+    if (peerSkinObserver) peerSkinObserver.disconnect()
+    peerSkinObserver = new MutationObserver(() => {
+      if (stopped || !cfg.enabled) return
+      const owner = readActiveSkinOwner()
+      if ((owner && owner !== NS) || isPeerSkinActiveInDom()) {
+        yieldToPeerSkin()
+      }
+    })
+    if (document.body) {
+      peerSkinObserver.observe(document.body, { attributes: true, attributeFilter: ['data-mochi', 'data-hos-theme'] })
+    }
+
     if (window.matchMedia) {
       mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
       mediaListener = () => {
@@ -643,6 +709,7 @@
     closeNavPopover()
     if (observer) { observer.disconnect(); observer = null }
     if (themeObserver) { themeObserver.disconnect(); themeObserver = null }
+    if (peerSkinObserver) { peerSkinObserver.disconnect(); peerSkinObserver = null }
     if (mediaQuery && mediaListener && mediaQuery.removeEventListener) {
       mediaQuery.removeEventListener('change', mediaListener)
     }
@@ -671,16 +738,31 @@
     applyPalette(cfg.palette, { persist: false, broadcast: true })
   }
 
+  function updateSettings(patch) {
+    if (!patch || typeof patch !== 'object') return
+    if (typeof patch.enabled === 'boolean') cfg.enabled = patch.enabled
+    if (patch.palette) cfg.palette = normalizeMode(patch.palette)
+    if (typeof patch.showSidebarPill === 'boolean') cfg.showSidebarPill = patch.showSidebarPill
+    persistToSidecar({ enabled: cfg.enabled, palette: cfg.palette, showSidebarPill: cfg.showSidebarPill })
+    applyPalette(cfg.palette, { persist: false, broadcast: cfg.enabled })
+  }
+
   window.__harnessTheme = {
     codeHash: boot.codeHash,
     refreshConfig,
-    setPalette: (m) => applyPalette(m, { persist: true, broadcast: true }),
+    getSettings: () => ({ ...cfg }),
+    updateSettings,
+    setPalette: (m) => { cfg.enabled = true; applyPalette(m, { persist: true, broadcast: true }) },
     stop
   }
 
-  // 启动：优先尊重 localStorage 中已有的联动皮肤设置
+  // 启动：优先尊重 localStorage 中已有的联动皮肤设置，并检查是否有其他主题已占主导
   const stored = readStoredMode()
   if (stored) cfg.palette = stored
+  const activeOwner = readActiveSkinOwner()
+  if ((activeOwner && activeOwner !== NS) || isPeerSkinActiveInDom()) {
+    cfg.enabled = false
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
