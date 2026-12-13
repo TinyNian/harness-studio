@@ -1,0 +1,7 @@
+{
+  "name": "harness-theme",
+  "displayName": "Harness 主题外观",
+  "version": "1.0.0",
+  "description": "基于 Harness UI 官方视觉规范的 Antigravity 桌面端主题皮肤（素白 / 春带彩 / 暗夜 / 自动），支持与全部 Harness 插件实时联动换肤。",
+  "logo": "assets/logo.svg"
+}

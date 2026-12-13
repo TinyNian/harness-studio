@@ -1,0 +1,11 @@
+{
+  "command": "node",
+  "args": [
+    "--max-old-space-size=128",
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "Harness Studio",
+  "description": "Unified Harness Studio orchestrator: environment doctor, card-based onboarding wizard, and on-demand lifecycle manager for selected Harness modules.",
+  "has_web_ui": false
+}

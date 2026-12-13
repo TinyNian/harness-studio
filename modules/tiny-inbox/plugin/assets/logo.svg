@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ti-bg" x1="2" y1="2" x2="62" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7452"/>
+      <stop offset="100%" stop-color="#DF462E"/>
+    </linearGradient>
+    <linearGradient id="ti-rim" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ti-bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="url(#ti-rim)" stroke-width="1.5"/>
+  <path d="M47 31c0 7.73-6.72 14-15 14-2.46 0-4.78-.55-6.83-1.52L17 46l2.3-6.7A13.3 13.3 0 0 1 17 31c0-7.73 6.72-14 15-14s15 6.27 15 14z" fill="#FFFFFF" fill-opacity="0.22" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="25.5" cy="31" r="1.9" fill="#FFFFFF"/>
+  <circle cx="32" cy="31" r="1.9" fill="#FFFFFF"/>
+  <circle cx="38.5" cy="31" r="1.9" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,28 @@
+/* 独立网页端外壳样式（接入 Harness UI tokens） */
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+.gate {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-3);
+  text-align: center;
+  padding: var(--s-6);
+}
+
+.gate code {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  background: var(--fill-2);
+  padding: 2px var(--s-2);
+  border-radius: var(--r-xs);
+}

@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "suiteName": "Harness Studio",
+  "suiteId": "harness-studio",
+  "version": "0.1.0",
+  "modules": [
+    {
+      "id": "role-manager",
+      "name": "角色管理",
+      "enName": "Role Manager",
+      "badge": "核心基座",
+      "category": "core",
+      "tagline": "Harness 角色工程化的中枢：管理全部现役角色、四步创建新角色、守护记忆限容与意见本进化。",
+      "highlights": [
+        "可视化角色花名册 + 记忆/意见本健康体检",
+        "4 步向导创建原生角色或 GitHub 轻外壳角色",
+        "支持 @@角色管理 显性自然语言直接调度"
+      ],
+      "triggers": ["@@角色管理", "@@role-manager"],
+      "personaPath": "modules/role-manager/PERSONA.md",
+      "mountType": "sidebar",
+      "defaultEnabled": true,
+      "requiresWorkspace": true,
+      "optionalIntegrations": [],
+      "dataDir": "~/.role-manager",
+      "port": 18767,
+      "backend": {
+        "cli": "modules/role-manager/core/role_manager.py",
+        "initArgs": ["init-config"],
+        "serveArgs": ["daemon"],
+        "healthPath": "/api/health"
+      },
+      "sidecar": "modules/role-manager/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "role-manager"
+    },
+    {
+      "id": "daily-session-hub",
+      "name": "任务管理",
+      "enName": "Daily Session Hub",
+      "badge": "高频日常",
+      "category": "core",
+      "tagline": "把每天分散的 Antigravity 对话、遗留待办与每日交接收拢成清晰的工作台。",
+      "highlights": [
+        "自动聚拢今日会话、未完遗留与周期洞察",
+        "支持一键开新会话接续上下文",
+        "支持 @@任务管理 显性自然语言统筹进度"
+      ],
+      "triggers": ["@@任务管理", "@@daily-session-hub"],
+      "personaPath": "modules/daily-session-hub/PERSONA.md",
+      "mountType": "sidebar",
+      "defaultEnabled": true,
+      "requiresWorkspace": false,
+      "optionalIntegrations": [],
+      "dataDir": "~/.session-hub",
+      "port": 18766,
+      "backend": {
+        "cli": "modules/daily-session-hub/core/session_hub.py",
+        "initArgs": ["init-config"],
+        "serveArgs": ["daemon"],
+        "healthPath": "/api/health"
+      },
+      "sidecar": "modules/daily-session-hub/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "daily-session-hub"
+    },
+    {
+      "id": "system-control",
+      "name": "系统中控",
+      "enName": "System Control",
+      "badge": "系统治理",
+      "category": "core",
+      "tagline": "Harness 架构的仪表盘：透视工作区六层结构、12 项健康体检、后台脚本与上下文占用。",
+      "highlights": [
+        "12 项工作区与规则健康度自动体检",
+        "上下文透视（Context X-Ray）看清谁在吃 Token",
+        "支持 @@系统中控 显性自然语言诊断与治理"
+      ],
+      "triggers": ["@@系统中控", "@@system-control", "@@系统主管"],
+      "personaPath": "modules/system-control/PERSONA.md",
+      "mountType": "sidebar",
+      "defaultEnabled": true,
+      "requiresWorkspace": true,
+      "optionalIntegrations": [],
+      "dataDir": "~/.system-control",
+      "port": 18769,
+      "backend": {
+        "cli": "modules/system-control/core/system_control.py",
+        "initArgs": [],
+        "serveArgs": ["serve", "--port", "18769"],
+        "healthPath": "/api/health"
+      },
+      "sidecar": "modules/system-control/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "system-control"
+    },
+    {
+      "id": "tiny-inbox",
+      "name": "团队通讯",
+      "enName": "Tiny Inbox",
+      "badge": "消息聚合",
+      "category": "communication",
+      "tagline": "本机运行的个人与团队收件箱：聚拢多来源消息，支持助手值守、草稿代回与一键转待办。",
+      "highlights": [
+        "开箱支持本地订阅流与自定义消息投递",
+        "按需接入飞书（lark-cli）或 IMAP/Gmail 邮箱",
+        "支持 @@团队通讯 / @@收件箱 / @@Tiny Inbox 调度"
+      ],
+      "triggers": ["@@团队通讯", "@@收件箱", "@@Tiny Inbox", "@@tiny-inbox"],
+      "personaPath": "modules/tiny-inbox/PERSONA.md",
+      "mountType": "sidebar",
+      "defaultEnabled": false,
+      "requiresWorkspace": false,
+      "optionalIntegrations": ["lark-cli（飞书消息，可选）", "IMAP / Gmail（邮箱同步，可选）"],
+      "dataDir": "~/.agent-inbox",
+      "port": 18765,
+      "backend": {
+        "cli": "modules/tiny-inbox/core/agent_inbox.py",
+        "initArgs": ["init-config"],
+        "serveArgs": ["daemon"],
+        "healthPath": "/api/health"
+      },
+      "sidecar": "modules/tiny-inbox/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "tiny-inbox"
+    },
+    {
+      "id": "mind-pack",
+      "name": "思维行囊",
+      "enName": "Mind Pack",
+      "badge": "顶栏挂件",
+      "category": "widget",
+      "tagline": "随身悬浮灵感小背包：不占侧栏，挂在各插件顶栏，随时记灵感、Pin 悬浮球、处理后自动归档。",
+      "highlights": [
+        "轻量圆形背包入口 + 可拖拽悬浮 Pin 球",
+        "Antigravity 与 Codex 跨端同步共享便签",
+        "支持 @@思维行囊 直接存灵感与复盘归档"
+      ],
+      "triggers": ["@@思维行囊", "@@mind-pack"],
+      "personaPath": "modules/mind-pack/PERSONA.md",
+      "mountType": "widget",
+      "defaultEnabled": true,
+      "requiresWorkspace": false,
+      "optionalIntegrations": ["Codex（可选跨端同步）"],
+      "dataDir": "~/.mind-pack",
+      "port": 18770,
+      "backend": {
+        "cli": "modules/mind-pack/core/mind_pack.py",
+        "initArgs": ["init-config"],
+        "serveArgs": ["daemon"],
+        "healthPath": "/api/health"
+      },
+      "sidecar": "modules/mind-pack/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "mind-pack"
+    },
+    {
+      "id": "praise-me",
+      "name": "超级小熊",
+      "enName": "Praise Me",
+      "badge": "正向反馈",
+      "category": "widget",
+      "tagline": "你的随身成果报喜时间线：追踪从各面板发起的会话成果，提炼真实价值并给足正向情绪价值。",
+      "highlights": [
+        "顶栏小团子入口，不打扰主工作流",
+        "自动沉淀每日战绩与成就时间线",
+        "支持 @@超级小熊 / @@我厉害吧 随时查看战绩"
+      ],
+      "triggers": ["@@超级小熊", "@@我厉害吧", "@@praise-me"],
+      "personaPath": "modules/praise-me/PERSONA.md",
+      "mountType": "widget",
+      "defaultEnabled": true,
+      "requiresWorkspace": false,
+      "optionalIntegrations": [],
+      "dataDir": "~/.praise-me",
+      "port": 18772,
+      "backend": {
+        "cli": "modules/praise-me/core/praise_me.py",
+        "initArgs": ["init-config"],
+        "serveArgs": ["daemon"],
+        "healthPath": "/api/health"
+      },
+      "sidecar": "modules/praise-me/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "praise-me"
+    },
+    {
+      "id": "harness-theme",
+      "name": "主题外观",
+      "enName": "Harness Theme",
+      "badge": "视觉联动",
+      "category": "appearance",
+      "tagline": "统一的 Harness 素白磨砂 / 春带彩 / 暗夜 / 自动主题皮肤，实时与全部插件面板联动换肤。",
+      "highlights": [
+        "零修改宿主安装包（Zero-ASAR）实时注入换肤",
+        "素白 / 春带彩 / 暗夜 / 跟随系统四态切换",
+        "纯 Node 轻量运行，无需 Python 后台"
+      ],
+      "triggers": [],
+      "personaPath": null,
+      "mountType": "theme",
+      "defaultEnabled": true,
+      "requiresWorkspace": false,
+      "optionalIntegrations": [],
+      "dataDir": "~/.harness-theme",
+      "port": null,
+      "backend": null,
+      "sidecar": "modules/harness-theme/plugin/sidecars/daemon/main.mjs",
+      "legacyPluginDir": "harness-theme"
+    }
+  ]
+}

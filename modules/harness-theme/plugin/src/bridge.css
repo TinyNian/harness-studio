@@ -1,0 +1,660 @@
+/* Harness Theme Bridge · Antigravity Workbench
+   Strictly maps Antigravity workbench surfaces to Harness UI tokens (tokens.css v0.8.1).
+   Three palettes: her (素白) / spring (春带彩) / night (暗夜). Zero hardcoded colors or sizes. */
+
+html[data-harness-theme="1"],
+body[data-harness-theme="1"] {
+  --background: var(--paper) !important;
+  --content: transparent !important;
+  --shell: var(--paper) !important;
+  --body-background: var(--paper) !important;
+  --foreground: var(--ink) !important;
+  --code-foreground: var(--ink) !important;
+  --sidebar: color-mix(in srgb, var(--ink) 2.5%, transparent) !important;
+  --sidebar-secondary: var(--fill-1) !important;
+  --sidebar-muted: var(--fill-1) !important;
+  --card: var(--surface) !important;
+  --card-border: var(--line) !important;
+  --border: var(--line) !important;
+  --popover: var(--paper) !important;
+  --glass-border: var(--line-2) !important;
+  --secondary: var(--fill-2) !important;
+  --secondary-foreground: var(--ink-2) !important;
+  --muted: var(--fill-1) !important;
+  --muted-foreground: var(--ink-3) !important;
+  --placeholder: var(--ink-3) !important;
+  --primary: var(--acc) !important;
+  --primary-foreground: var(--on-ink) !important;
+  --link: var(--acc) !important;
+  --sash-line: var(--line) !important;
+  --sash-glow: var(--acc) !important;
+  --onyx-frame: transparent !important;
+  --onyx-well: var(--field) !important;
+  --onyx-raised: var(--raise) !important;
+  --onyx-selected: var(--raise) !important;
+  --onyx-key: var(--field) !important;
+  --shell-canvas: transparent !important;
+  --card-edge: var(--line) !important;
+  --focus-ring-color: var(--acc-soft) !important;
+  --bg-selection: var(--acc-soft) !important;
+  --vscode-sideBar-background: transparent !important;
+  --vscode-panel-background: transparent !important;
+  --vscode-titleBar-activeBackground: transparent !important;
+  --vscode-button-background: var(--acc) !important;
+
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  font-family: var(--sans) !important;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--acc);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 春带彩整页三色朦胧底光（素白和暗夜 --veil 为 none，自动保持白净/深炭） */
+body[data-harness-theme="1"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: var(--veil);
+  opacity: var(--veil-o);
+}
+
+body[data-harness-theme="1"] ::selection {
+  background: var(--acc-soft);
+}
+
+/* 滚动条细条风格 */
+body[data-harness-theme="1"] ::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: var(--r-pill);
+}
+
+/* 透明壳层，避免多层底色遮挡三色朦胧底光 */
+body[data-harness-theme="1"] :is(
+  .agy-shell,
+  .agy-sheet,
+  .agy-sheet[data-sheet-inset],
+  [data-testid="chat-backdrop-root"],
+  [data-testid="main-content-body"],
+  [data-main-content-body],
+  [data-testid="overview-panel-host"],
+  [data-pane-id],
+  [data-split-panes],
+  [data-split-root],
+  [data-testid="sidebar-split"],
+  [data-testid="aux-pane-split"]
+) {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+/* 左侧栏：极淡透明底 + 右侧 1px 内阴影分隔线 */
+body[data-harness-theme="1"] [data-testid="sidebar-split"] > div:first-child {
+  background: color-mix(in srgb, var(--ink) 2.5%, transparent) !important;
+  box-shadow: inset -1px 0 0 var(--line) !important;
+}
+
+/* 左侧栏新建对话按钮：墨色/春带彩实底胶囊 + --sh-ink，锁死 hover 态避免被原生样式盖白 */
+body[data-harness-theme="1"] [data-testid="new-conversation-button"] {
+  border-radius: var(--r-pill) !important;
+  background: var(--ink-bg) !important;
+  color: var(--on-ink) !important;
+  box-shadow: var(--sh-ink), inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent) !important;
+  font-weight: 600 !important;
+  transition: filter var(--t1) var(--out), transform var(--tsp) var(--spring) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="new-conversation-button"] :is(span, svg, div) {
+  color: var(--on-ink) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="new-conversation-button"]:hover,
+body[data-harness-theme="1"] [data-testid="new-conversation-button"]:focus-visible {
+  background: var(--ink-bg) !important;
+  color: var(--on-ink) !important;
+  box-shadow: var(--sh-ink), inset 0 0 0 1px color-mix(in srgb, var(--ink) 24%, transparent) !important;
+  filter: brightness(1.08) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="new-conversation-button"]:active {
+  background: var(--ink-bg) !important;
+  color: var(--on-ink) !important;
+  transform: scale(.96) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="new-conversation-button"] kbd {
+  font-family: var(--mono) !important;
+  font-size: var(--fs-xs) !important;
+  background: color-mix(in srgb, var(--on-ink) 16%, transparent) !important;
+  border-radius: var(--r-xs) !important;
+  padding: 1px var(--s-2) !important;
+  color: var(--on-ink) !important;
+}
+
+/* 侧栏导航项隐藏标记 */
+body[data-harness-theme="1"] [data-ht-nav-hidden="1"] {
+  display: none !important;
+}
+
+/* 侧栏导航项与会话列表行 */
+body[data-harness-theme="1"] :is(
+  [data-testid="automations-button"],
+  [data-testid="plugins-button"],
+  [data-testid="sidebar-navigation-items"] a,
+  [data-testid="sidebar-navigation-items"] button:not([data-testid="new-conversation-button"]),
+  [data-testid="conversation-row-sidebar"],
+  .agy-sidebar-row
+) {
+  border-radius: var(--r-sm) !important;
+  color: var(--ink-2) !important;
+  transition: background-color var(--t1) var(--out), color var(--t1) var(--out), box-shadow var(--t1) var(--out) !important;
+}
+
+body[data-harness-theme="1"] :is(
+  [data-testid="automations-button"],
+  [data-testid="plugins-button"],
+  [data-testid="sidebar-navigation-items"] a,
+  [data-testid="sidebar-navigation-items"] button:not([data-testid="new-conversation-button"]),
+  [data-testid="conversation-row-sidebar"],
+  .agy-sidebar-row
+):hover {
+  background: var(--fill-2) !important;
+  color: var(--ink) !important;
+}
+
+/* 导航/会话选中项：浮起白底 + --sh-ctl，不加侧边竖线 */
+body[data-harness-theme="1"] :is(
+  [data-testid="conversation-row-sidebar"]:is([data-selected="true"], [aria-selected="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]),
+  .agy-sidebar-row:is([data-selected="true"], [aria-selected="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]),
+  [data-testid="sidebar-navigation-items"] [aria-current="page"],
+  [data-testid="sidebar-navigation-items"] [data-selected="true"],
+  [data-testid="sidebar-navigation-items"] [data-active="true"]
+) {
+  background: var(--raise) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--sh-ctl) !important;
+  font-weight: 600 !important;
+  animation: var(--pick);
+}
+
+body[data-harness-theme="1"] :is(
+  [data-testid="conversation-row-sidebar"]:is([data-selected="true"], [aria-selected="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]),
+  .agy-sidebar-row:is([data-selected="true"], [aria-selected="true"], [aria-current="page"], [aria-current="true"], [data-active="true"]),
+  [data-testid="sidebar-navigation-items"] [aria-current="page"],
+  [data-testid="sidebar-navigation-items"] [data-selected="true"],
+  [data-testid="sidebar-navigation-items"] [data-active="true"]
+):hover {
+  background: var(--raise) !important;
+  color: var(--ink) !important;
+}
+
+body[data-harness-theme="1"] button[data-testid="project-header"] {
+  color: var(--ink-3) !important;
+  font-weight: 600 !important;
+  font-size: var(--fs-xs) !important;
+  border-radius: var(--r-sm) !important;
+}
+
+/* 输入框玻璃容器 */
+body[data-harness-theme="1"] :is(#antigravity\.agentSidePanelInputBox, [data-testid="agent-input-box"]) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body[data-harness-theme="1"] .surface-composer-card {
+  position: relative !important;
+  border-radius: var(--r-shell) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--sh-glass), 0 0 0 1px var(--line) !important;
+  backdrop-filter: blur(var(--shell-blur)) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(var(--shell-blur)) saturate(1.35) !important;
+  transition: box-shadow var(--t2) var(--out) !important;
+}
+
+body[data-harness-theme="1"] .surface-composer-card:focus-within {
+  box-shadow: var(--sh-glass), 0 0 0 1px var(--acc) !important;
+}
+
+/* 发送按钮：品牌玻璃红 --gr + --sh-gr（一屏唯一红实底） */
+body[data-harness-theme="1"] :is([data-testid="send-button"], [data-testid="input-cancel-button"]) {
+  border-radius: var(--r-pill) !important;
+  background: var(--gr) !important;
+  color: var(--on-her) !important;
+  box-shadow: var(--sh-gr) !important;
+  transition: filter var(--t1) var(--out), transform var(--tsp) var(--spring) !important;
+}
+
+body[data-harness-theme="1"] :is([data-testid="send-button"]:not(:disabled), [data-testid="input-cancel-button"]) :is(svg, span, div) {
+  color: var(--on-her) !important;
+}
+
+body[data-harness-theme="1"] :is([data-testid="send-button"], [data-testid="input-cancel-button"]):not(:disabled):hover {
+  background: var(--gr) !important;
+  color: var(--on-her) !important;
+  filter: brightness(1.08) !important;
+}
+
+body[data-harness-theme="1"] :is([data-testid="send-button"], [data-testid="input-cancel-button"]):not(:disabled):active {
+  background: var(--gr) !important;
+  color: var(--on-her) !important;
+  transform: scale(.96) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="send-button"]:disabled {
+  background: var(--fill-2) !important;
+  color: var(--ink-3) !important;
+  box-shadow: none !important;
+}
+
+/* 输入框工具栏次要按钮：胶囊浅底 */
+body[data-harness-theme="1"] :is([data-testid="composer-footer"], .agy-composer-footer, [data-testid="input-box-bottom-toolbar"]) button:not([data-testid="send-button"]):not([data-testid="input-cancel-button"]):not([data-testid="voice-live-pill"]) {
+  border-radius: var(--r-pill) !important;
+  background: var(--fill-1) !important;
+  color: var(--ink-2) !important;
+  font-size: var(--fs-xs) !important;
+  box-shadow: 0 0 0 1px var(--line) !important;
+  transition: background-color var(--t1) var(--out), color var(--t1) var(--out) !important;
+}
+
+body[data-harness-theme="1"] :is([data-testid="composer-footer"], .agy-composer-footer, [data-testid="input-box-bottom-toolbar"]) button:not([data-testid="send-button"]):not([data-testid="input-cancel-button"]):not([data-testid="voice-live-pill"]):hover {
+  background: var(--fill-2) !important;
+  color: var(--ink) !important;
+}
+
+/* 用户消息气泡：严格采用规范四层结构（底色 + 1px 白边内阴影 + 细线与贴身柔影 + 右下小圆角） */
+body[data-harness-theme="1"] [data-testid="conversation-view"] .agy-user-bubble-frame {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body[data-harness-theme="1"] [data-testid="conversation-view"] :is([data-testid="user-message-bubble"], .agy-user-bubble) {
+  border-radius: var(--r-card) var(--r-card) var(--r-xs) var(--r-card) !important;
+  background: var(--bubble) !important;
+  color: var(--ink) !important;
+  line-height: var(--lh-body) !important;
+  box-shadow: inset 0 0 0 1px var(--bubble-rim), var(--sh-bubble) !important;
+}
+
+/* 代码块与行内代码 */
+body[data-harness-theme="1"] [data-testid="conversation-view"] :is(pre, code, .code-block, .code-line) {
+  font-family: var(--mono) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="conversation-view"] pre {
+  border-radius: var(--r-card) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--sh-card) !important;
+}
+
+body[data-harness-theme="1"] [data-testid="conversation-view"] code:not(pre code) {
+  border-radius: var(--r-xs) !important;
+  background: var(--fill-2) !important;
+  color: var(--ink) !important;
+  padding: 2px var(--s-2) !important;
+}
+
+/* 卡片类：步骤计划卡、审批卡、文件改动卡、Artifact 交付卡 */
+body[data-harness-theme="1"] :is(
+  [data-testid="step-plan"],
+  [data-testid="queued-messages-card"],
+  [data-testid="interaction-takeover-card"],
+  .agy-takeover-frame,
+  [data-testid="side-question-panel"],
+  [data-testid="changed-files-card"],
+  [data-testid="artifact-card"],
+  [data-testid="bubble-artifact-card"],
+  .artifact-card
+) {
+  border-radius: var(--r-card) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--sh-card) !important;
+  transition: background-color var(--t1) var(--out), box-shadow var(--t1) var(--out) !important;
+}
+
+body[data-harness-theme="1"] :is([data-testid="artifact-card"], [data-testid="bubble-artifact-card"], .artifact-card):hover {
+  background: radial-gradient(closest-side at 90% 10%, var(--glow), transparent), var(--surface) !important;
+}
+
+/* 折叠行：思考链路与工具组 */
+body[data-harness-theme="1"] :is([data-testid="thinking-collapsible-trigger"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]) {
+  border-radius: var(--r-sm) !important;
+  color: var(--ink-3) !important;
+  font-size: var(--fs-sm) !important;
+}
+
+body[data-harness-theme="1"] :is([data-testid="thinking-collapsible-trigger"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]):hover {
+  background: var(--fill-1) !important;
+  color: var(--ink) !important;
+}
+
+/* 右侧辅助栏 */
+body[data-harness-theme="1"] [data-side-panel-body] {
+  background: color-mix(in srgb, var(--ink) 2%, transparent) !important;
+  box-shadow: inset 1px 0 0 var(--line) !important;
+}
+
+body[data-harness-theme="1"] [data-side-panel-body] :is([role="tab"], .agy-aux-tab) {
+  border-radius: var(--r-pill) !important;
+  font-size: var(--fs-xs) !important;
+}
+
+body[data-harness-theme="1"] [data-side-panel-body] :is([role="tab"], .agy-aux-tab):is([aria-selected="true"], [data-active="true"], [data-state="active"]) {
+  background: var(--raise) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--sh-ctl) !important;
+  font-weight: 600 !important;
+}
+
+/* 浮层菜单与弹窗 */
+body[data-harness-theme="1"] [data-radix-popper-content-wrapper] :is(
+  [role="menu"],
+  [role="listbox"],
+  [role="dialog"],
+  [data-testid="model-selector-panel"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="hover-card-content"]
+) {
+  border-radius: var(--r-card) !important;
+  background: linear-gradient(var(--field), var(--field)), var(--hero) !important;
+  box-shadow: var(--sh-pop) !important;
+  backdrop-filter: blur(var(--shell-blur)) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(var(--shell-blur)) saturate(1.35) !important;
+}
+
+body[data-harness-theme="1"] [role="tooltip"] {
+  border-radius: var(--r-sm) !important;
+  background: var(--raise) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--sh-pop) !important;
+  font-size: var(--fs-xs) !important;
+}
+
+body[data-harness-theme="1"] [role="switch"] {
+  border-radius: var(--r-pill) !important;
+  background: var(--fill-3) !important;
+}
+
+body[data-harness-theme="1"] [role="switch"][aria-checked="true"] {
+  background: var(--on-bg) !important;
+}
+
+/* ── Harness Theme 侧栏底部快捷换肤条 ── */
+#harness-theme-dock {
+  margin: var(--s-3) var(--s-4) var(--s-4);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-block);
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  user-select: none;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+}
+
+#harness-theme-dock .ht-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+#harness-theme-dock .ht-dot {
+  width: var(--s-3);
+  height: var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--acc);
+  flex-shrink: 0;
+}
+
+#harness-theme-dock .ht-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+}
+
+#harness-theme-dock .ht-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  height: var(--h-sm);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--t1) var(--out), color var(--t1) var(--out);
+}
+
+#harness-theme-dock .ht-seg button:hover {
+  color: var(--ink);
+}
+
+#harness-theme-dock .ht-seg button[aria-pressed="true"] {
+  background: var(--raise);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--sh-ctl);
+}
+
+#harness-theme-dock .ht-nav-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  width: var(--h-sm);
+  height: var(--h-sm);
+  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--t1) var(--out), color var(--t1) var(--out);
+}
+
+#harness-theme-dock .ht-nav-btn:hover,
+#harness-theme-dock .ht-nav-btn[aria-expanded="true"] {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+
+/* 左侧导航自定义显隐浮层 */
+#harness-theme-nav-pop {
+  position: fixed;
+  z-index: var(--z-toast);
+  width: 240px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: linear-gradient(var(--field), var(--field)), var(--hero);
+  box-shadow: var(--sh-pop);
+  backdrop-filter: blur(var(--shell-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--shell-blur)) saturate(1.35);
+  color: var(--ink);
+  font-family: var(--sans);
+  user-select: none;
+}
+
+#harness-theme-nav-pop .ht-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding-bottom: var(--s-3);
+  margin-bottom: var(--s-2);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+#harness-theme-nav-pop .ht-pop-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+#harness-theme-nav-pop .ht-pop-reset {
+  appearance: none;
+  border: 0;
+  background: var(--fill-2);
+  color: var(--ink-2);
+  height: var(--h-sm);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#harness-theme-nav-pop .ht-pop-reset:hover {
+  background: var(--fill-3);
+  color: var(--ink);
+}
+
+#harness-theme-nav-pop .ht-pop-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--t1) var(--out);
+}
+
+#harness-theme-nav-pop .ht-pop-item:hover {
+  background: var(--fill-1);
+}
+
+#harness-theme-nav-pop .ht-pop-chk {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 1px var(--line-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  color: var(--on-ink);
+  flex-shrink: 0;
+}
+
+#harness-theme-nav-pop .ht-pop-item[data-visible="1"] .ht-pop-chk {
+  background: var(--on-bg);
+  box-shadow: none;
+}
+
+/* ── Antigravity 设置 → 外观 挂载控制卡 ── */
+#harness-theme-settings-sec {
+  margin-top: var(--s-6);
+  padding: var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+#harness-theme-settings-sec .ht-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+
+#harness-theme-settings-sec .ht-sec-title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+#harness-theme-settings-sec .ht-sec-badge {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  padding: 2px var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--acc-soft);
+  color: var(--acc);
+  font-weight: 600;
+}
+
+#harness-theme-settings-sec .ht-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+#harness-theme-settings-sec .ht-row-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#harness-theme-settings-sec .ht-row-label b {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+#harness-theme-settings-sec .ht-row-label small {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  line-height: var(--lh-body);
+}
+
+#harness-theme-settings-sec .ht-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+}
+
+#harness-theme-settings-sec .ht-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  height: var(--h-sm);
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  font-family: var(--sans);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background-color var(--t1) var(--out), color var(--t1) var(--out);
+}
+
+#harness-theme-settings-sec .ht-seg button[aria-pressed="true"] {
+  background: var(--raise);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--sh-ctl);
+}

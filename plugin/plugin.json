@@ -1,0 +1,16 @@
+{
+  "name": "harness-studio",
+  "displayName": "Harness Studio",
+  "version": "0.1.0",
+  "description": "开源可适配的 Harness 角色工程化工作台套件：自带本地环境体检与卡片式选装向导，将角色管理、任务管理、系统中控、团队通讯、思维行囊、超级小熊与主题联动整合为一个完整插件，以 @@角色名 显性自然语言 + 图形界面 + 上下文聚合打通全流程。",
+  "author": {
+    "name": "Harness Studio Contributors",
+    "url": "https://github.com/yiliqi78/harness-studio"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Harness Studio 引导中心并体检我的本地环境适配度",
+    "@@角色管理 帮我看看当前工作区有哪些角色，或创建一个新角色",
+    "@@任务管理 总结今天的会话进展并整理待办"
+  ]
+}

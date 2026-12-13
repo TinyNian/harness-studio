@@ -1,0 +1,31 @@
+name: "🐛 Bug 反馈"
+description: "某个模块功能异常、报错或交互不符合预期"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块
+      options:
+        - "引导中心 / 统一调度器 (harness-studio)"
+        - "角色管理 (role-manager)"
+        - "任务管理 (daily-session-hub)"
+        - "系统中控 (system-control)"
+        - "团队通讯 (tiny-inbox)"
+        - "思维行囊 (mind-pack)"
+        - "超级小熊 (praise-me)"
+        - "主题外观 (harness-theme)"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤与预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: 脱敏诊断报告（可选）
+      placeholder: "运行 harness-studio diagnostic 后粘贴..."

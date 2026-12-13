@@ -1,0 +1,15 @@
+{
+  "name": "system-control",
+  "displayName": "系统中控",
+  "version": "1.1.0",
+  "description": "本机运行的 Harness 综合中控台：涵盖迭代看板、六层模块结构、12 项健康体检、后台脚本管理、灵感池、上下文透视与测试观察池。",
+  "author": {
+    "name": "yiliqi78"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 系统中控查看最新系统健康分与待测需求",
+    "把当前体检里的警告项转成 Harness 迭代需求",
+    "查看后台定时任务与脚本运行状态"
+  ]
+}

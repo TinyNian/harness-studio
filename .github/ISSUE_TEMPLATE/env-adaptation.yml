@@ -1,0 +1,32 @@
+name: "🩺 环境适配一手资料上报"
+description: "安装或运行 Harness Studio 时遇到环境差异、面板未弹出或适配度低，提交脱敏诊断包帮助共创修复"
+title: "[Env] "
+labels: ["env-adaptation", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢提供一手环境资料！请先在引导中心点击「复制脱敏诊断包」，或在终端运行 `harness-studio diagnostic` 后粘贴到下方。
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: 脱敏诊断报告（harness-studio diagnostic 输出）
+      description: 报告已自动把你的主目录路径替换为 ~，不会包含密钥或私人文件内容
+      placeholder: "粘贴 harness-studio diagnostic 输出的 Markdown 内容..."
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 实际遇到的现象
+      description: 例如：左侧栏没有出现 Harness Studio 按钮 / 点击某个模块卡片后无法启动 / 提示端口占用
+    validations:
+      required: true
+  - type: dropdown
+    id: willing_pr
+    attributes:
+      label: 是否愿意协助测试修复分支或参与 PR？
+      options:
+        - "愿意帮忙验证修复版本"
+        - "我可以尝试自己提 PR"
+        - "仅提交资料供参考"

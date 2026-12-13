@@ -1,0 +1,295 @@
+// Harness Studio — Unified Orchestrator Sidecar Daemon (Node >= 22, zero dependencies)
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import {
+  initStarterWorkspace,
+  loadCatalog,
+  loadConfig,
+  REPO_ROOT,
+  resolveConfigPath,
+  resolveStudioHome,
+  saveConfig,
+} from '../../src/config.mjs';
+import {
+  detectLegacyPluginConflicts,
+  formatDiagnosticMarkdown,
+  runDoctor,
+} from '../../src/doctor.mjs';
+
+const require = createRequire(import.meta.url);
+const { readActivePort, listWorkbenchTargets, CdpSession } = require('../../src/cdp.cjs');
+
+const catalog = loadCatalog();
+const managedProcs = new Map(); // moduleId -> { backend: ChildProcess|null, sidecar: ChildProcess|null, startedAt: string }
+const sessions = new Map(); // wsUrl -> CdpSession
+let lastDoctorReport = null;
+let shuttingDown = false;
+
+function log(...args) {
+  console.log('[harness-studio]', ...args);
+}
+
+function buildModuleEnv(cfg) {
+  const studioHome = resolveStudioHome();
+  return {
+    ...process.env,
+    HARNESS_STUDIO_HOME: studioHome,
+    HARNESS_STUDIO_ROOT: REPO_ROOT,
+    HARNESS_WORKSPACE_DIR: cfg.workspaceDir || '',
+    HARNESS_USER_NAME: cfg.userName || '你',
+    HARNESS_ASSISTANT_NAME: cfg.assistantName || '助手',
+    // Legacy module env fallbacks
+    ROLE_MANAGER_WORKSPACE: cfg.workspaceDir || '',
+    SYSTEM_CONTROL_WORKSPACE: cfg.workspaceDir || '',
+    SESSION_HUB_WORKSPACE: cfg.workspaceDir || '',
+  };
+}
+
+function getRuntimeSummary() {
+  const out = {};
+  for (const mod of catalog.modules) {
+    const entry = managedProcs.get(mod.id);
+    const backendAlive = Boolean(entry?.backend && entry.backend.exitCode === null && !entry.backend.killed);
+    const sidecarAlive = Boolean(entry?.sidecar && entry.sidecar.exitCode === null && !entry.sidecar.killed);
+    out[mod.id] = {
+      running: Boolean(entry && (backendAlive || sidecarAlive)),
+      backendAlive,
+      sidecarAlive,
+      startedAt: entry?.startedAt || null,
+    };
+  }
+  return out;
+}
+
+function stopModule(moduleId) {
+  const entry = managedProcs.get(moduleId);
+  if (!entry) return;
+  managedProcs.delete(moduleId);
+  for (const proc of [entry.sidecar, entry.backend]) {
+    if (!proc || proc.killed || proc.exitCode !== null) continue;
+    try { proc.kill('SIGTERM'); } catch {}
+    setTimeout(() => {
+      if (proc.exitCode === null && !proc.killed) {
+        try { proc.kill('SIGKILL'); } catch {}
+      }
+    }, 3000);
+  }
+  log(`stopped module ${moduleId}`);
+}
+
+function startModule(mod, cfg) {
+  if (managedProcs.has(mod.id)) return;
+  const env = buildModuleEnv(cfg);
+  const entry = { backend: null, sidecar: null, startedAt: new Date().toISOString() };
+  managedProcs.set(mod.id, entry);
+
+  // 1) Start Python backend if declared
+  if (mod.backend && mod.backend.cli) {
+    const cliAbs = path.join(REPO_ROOT, mod.backend.cli);
+    if (fs.existsSync(cliAbs)) {
+      if (Array.isArray(mod.backend.initArgs) && mod.backend.initArgs.length > 0) {
+        try {
+          spawnSync('python3', [cliAbs, ...mod.backend.initArgs], {
+            env,
+            stdio: 'ignore',
+            timeout: 8000,
+          });
+        } catch {}
+      }
+      const py = spawn('python3', [cliAbs, ...mod.backend.serveArgs], {
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      entry.backend = py;
+      py.stderr.on('data', (chunk) => {
+        const txt = String(chunk).trim();
+        if (txt) log(`[${mod.id}:py]`, txt.slice(0, 240));
+      });
+      py.on('exit', (code) => {
+        if (!shuttingDown && managedProcs.get(mod.id) === entry) {
+          log(`[${mod.id}:py] exited (${code})`);
+        }
+      });
+    }
+  }
+
+  // 2) Start Node CDP sidecar
+  if (mod.sidecar) {
+    const sidecarAbs = path.join(REPO_ROOT, mod.sidecar);
+    if (fs.existsSync(sidecarAbs)) {
+      const nodeProc = spawn(process.execPath, ['--max-old-space-size=96', sidecarAbs], {
+        cwd: path.dirname(sidecarAbs),
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      entry.sidecar = nodeProc;
+      nodeProc.stderr.on('data', (chunk) => {
+        const txt = String(chunk).trim();
+        if (txt) log(`[${mod.id}:node]`, txt.slice(0, 240));
+      });
+      nodeProc.on('exit', (code) => {
+        if (!shuttingDown && managedProcs.get(mod.id) === entry) {
+          log(`[${mod.id}:node] exited (${code})`);
+        }
+      });
+    }
+  }
+
+  log(`started module ${mod.id}`);
+}
+
+function reconcileModules() {
+  if (shuttingDown) return;
+  const cfg = loadConfig();
+  const conflicts = cfg.autoSkipLegacyConflicts ? detectLegacyPluginConflicts() : [];
+  const conflictIds = new Set(conflicts.map((c) => c.moduleId));
+
+  for (const mod of catalog.modules) {
+    const wantOn = Boolean(cfg.enabledModules?.[mod.id]) && !conflictIds.has(mod.id);
+    if (wantOn) {
+      startModule(mod, cfg);
+    } else {
+      stopModule(mod.id);
+    }
+  }
+}
+
+async function handleRpc(rawPayload, session) {
+  let req;
+  try { req = JSON.parse(rawPayload); } catch { return; }
+  const { id, action, payload } = req || {};
+  let res = { ok: false, error: `未知动作: ${action}` };
+
+  try {
+    if (action === 'getState') {
+      if (!lastDoctorReport) lastDoctorReport = await runDoctor();
+      res = {
+        ok: true,
+        catalog,
+        config: loadConfig(),
+        doctor: lastDoctorReport,
+        runtime: getRuntimeSummary(),
+      };
+    } else if (action === 'runDoctor') {
+      lastDoctorReport = await runDoctor();
+      res = { ok: true, doctor: lastDoctorReport };
+    } else if (action === 'applyConfig') {
+      const next = saveConfig({
+        enabledModules: payload?.enabledModules || {},
+        onboardingCompleted: true,
+      });
+      reconcileModules();
+      res = { ok: true, config: next, runtime: getRuntimeSummary() };
+    } else if (action === 'saveIdentity') {
+      const next = saveConfig({
+        workspaceDir: payload?.workspaceDir,
+        userName: payload?.userName,
+        assistantName: payload?.assistantName,
+      });
+      lastDoctorReport = await runDoctor();
+      res = { ok: true, config: next, doctor: lastDoctorReport };
+    } else if (action === 'initWorkspace') {
+      saveConfig({
+        userName: payload?.userName,
+        assistantName: payload?.assistantName,
+      });
+      const initRes = initStarterWorkspace(payload?.workspaceDir);
+      lastDoctorReport = await runDoctor();
+      res = { ...initRes, doctor: lastDoctorReport };
+    } else if (action === 'exportDiagnostic') {
+      const report = await runDoctor();
+      lastDoctorReport = report;
+      res = { ok: true, markdown: formatDiagnosticMarkdown(report), report };
+    }
+  } catch (err) {
+    res = { ok: false, error: String(err?.message || err) };
+  }
+
+  try {
+    await session.evaluate(
+      `window.__harnessStudio && window.__harnessStudio.resolveRpc(${JSON.stringify(id)}, ${JSON.stringify(res)});`,
+    );
+  } catch {}
+}
+
+async function pollCdp() {
+  if (shuttingDown) return;
+  const port = readActivePort();
+  if (!port) return;
+  let targets = [];
+  try {
+    targets = await listWorkbenchTargets(port);
+  } catch {
+    return;
+  }
+
+  const cfg = loadConfig();
+  for (const t of targets) {
+    const wsUrl = t.webSocketDebuggerUrl;
+    if (!wsUrl || sessions.has(wsUrl)) continue;
+    const sess = new CdpSession(wsUrl, {
+      onBindingCalled: (payload, s) => { handleRpc(payload, s); },
+      onClose: () => { sessions.delete(wsUrl); },
+    });
+    sessions.set(wsUrl, sess);
+    try {
+      await sess.connect();
+      await sess.attachAndInject({
+        autoOpenOnboarding: !cfg.onboardingCompleted,
+      });
+      log(`injected onboarding UI into ${t.title || wsUrl}`);
+    } catch (err) {
+      sessions.delete(wsUrl);
+      sess.close();
+      log(`CDP attach failed: ${err.message}`);
+    }
+  }
+}
+
+function watchConfigFile() {
+  const cfgPath = resolveConfigPath();
+  const dir = path.dirname(cfgPath);
+  fs.mkdirSync(dir, { recursive: true });
+  let debounce = null;
+  try {
+    fs.watch(dir, (_, filename) => {
+      if (filename && filename !== 'config.json') return;
+      clearTimeout(debounce);
+      debounce = setTimeout(() => reconcileModules(), 400);
+    });
+  } catch {}
+}
+
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log('shutting down orchestrator and managed modules...');
+  for (const id of Array.from(managedProcs.keys())) {
+    stopModule(id);
+  }
+  for (const sess of sessions.values()) {
+    sess.close();
+  }
+  sessions.clear();
+  setTimeout(() => process.exit(0), 500);
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+async function boot() {
+  log(`starting Harness Studio v${catalog.version} (repo: ${REPO_ROOT})`);
+  lastDoctorReport = await runDoctor();
+  reconcileModules();
+  watchConfigFile();
+  await pollCdp();
+  setInterval(pollCdp, 5000);
+}
+
+boot().catch((err) => {
+  log('fatal error:', err?.message || err);
+  process.exit(1);
+});

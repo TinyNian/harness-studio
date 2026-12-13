@@ -1,0 +1,11 @@
+{
+  "command": "node",
+  "args": [
+    "--max-old-space-size=96",
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "系统中控",
+  "description": "Left-sidebar entry and floating popover for Harness Control aggregating iterations, module map, 12-item health score, scripts manager, and ideas pool.",
+  "has_web_ui": false
+}

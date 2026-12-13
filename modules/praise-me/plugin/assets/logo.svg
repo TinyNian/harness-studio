@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 100" aria-hidden="true">
+  <defs>
+    <radialGradient id="pm-sesame-logo" cx="0.42" cy="0.30" r="0.70">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.72" stop-color="#f3f3f6"/>
+      <stop offset="1" stop-color="#d7d8de"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="55" cy="86" rx="33" ry="6" fill="#18181b" opacity="0.16"/>
+  <circle cx="32" cy="31" r="11.5" fill="#222226" stroke="#ffffff" stroke-width="1.8"/>
+  <circle cx="78" cy="31" r="11.5" fill="#222226" stroke="#ffffff" stroke-width="1.8"/>
+  <circle cx="32" cy="31" r="5" fill="#52525b" opacity="0.45"/>
+  <circle cx="78" cy="31" r="5" fill="#52525b" opacity="0.45"/>
+  <path d="M19 63 C19 36 35 23 55 23 C75 23 91 36 91 63 C91 79 77 85 55 85 C33 85 19 79 19 63 Z" fill="url(#pm-sesame-logo)" stroke="#ffffff" stroke-width="2"/>
+  <path d="M34 36 C42 29 52 27 63 29" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.92" fill="none"/>
+  <ellipse cx="49" cy="38" rx="1.6" ry="2.4" transform="rotate(-16 49 38)" fill="#3f3f46" opacity="0.78"/>
+  <ellipse cx="55" cy="35" rx="1.5" ry="2.3" fill="#27272a" opacity="0.84"/>
+  <ellipse cx="61" cy="38" rx="1.6" ry="2.4" transform="rotate(16 61 38)" fill="#3f3f46" opacity="0.78"/>
+  <circle cx="43" cy="56" r="3.2" fill="#18181b"/>
+  <circle cx="67" cy="56" r="3.2" fill="#18181b"/>
+  <circle cx="41.8" cy="54.7" r="1.1" fill="#ffffff"/>
+  <circle cx="65.8" cy="54.7" r="1.1" fill="#ffffff"/>
+  <ellipse cx="35" cy="63" rx="5.5" ry="2.8" fill="#71717a" opacity="0.28"/>
+  <ellipse cx="75" cy="63" rx="5.5" ry="2.8" fill="#71717a" opacity="0.28"/>
+  <path d="M51 60 Q55 64 59 60" stroke="#18181b" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+</svg>

@@ -1,0 +1,15 @@
+{
+  "name": "mind-pack",
+  "displayName": "思维行囊",
+  "version": "0.1.0",
+  "description": "独立可挂载的思维行囊小插件：以圆形小背包按钮挂入各插件顶栏，支持悬浮 Pin 球、Antigravity 与 Codex 数据同步、处理后自动归档。",
+  "author": {
+    "name": "yiliqi78"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "把这段想法存进思维行囊",
+    "看看思维行囊里今天有哪些灵感",
+    "把行囊里已处理的便签归档"
+  ]
+}

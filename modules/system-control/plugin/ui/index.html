@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN" class="h-root" data-palette="her">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>系统中控</title>
+  <link rel="stylesheet" href="/design/tokens.css" />
+  <link rel="stylesheet" href="/design/base.css" />
+  <link rel="stylesheet" href="/design/patterns.css" />
+  <link rel="stylesheet" href="/core.css" />
+  <style>
+    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--paper); color: var(--ink); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="/design/icons.js"></script>
+  <script src="/design/knot.js"></script>
+  <script src="/design/lively.js"></script>
+  <script src="/core.js"></script>
+  <script>
+    (function () {
+      const qs = new URLSearchParams(location.search);
+      const token = qs.get('token') || '';
+      async function apiCall(method, path, body) {
+        const sep = path.includes('?') ? '&' : '?';
+        const url = `${path}${token ? sep + 'token=' + encodeURIComponent(token) : ''}`;
+        const res = await fetch(url, {
+          method,
+          headers: {
+            ...(token ? { 'X-Harness-Token': token } : {}),
+            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+        return res.json().catch(() => ({ ok: false, error: '响应解析失败' }));
+      }
+      async function rpc(action, payload = {}) {
+        switch (action) {
+          case 'snapshot': return apiCall('GET', `/api/snapshot?save_health=${payload.save_health ? '1' : '0'}`);
+          case 'board_pull': return apiCall('POST', '/api/board/pull', {});
+          case 'issue_create': return apiCall('POST', '/api/issues/create', payload);
+          case 'issue_status': return apiCall('POST', '/api/issues/status', payload);
+          case 'idea_create': return apiCall('POST', '/api/ideas/create', payload);
+          case 'idea_promote': return apiCall('POST', '/api/ideas/promote', payload);
+          case 'idea_delete': return apiCall('POST', '/api/ideas/delete', payload);
+          case 'health_run': return apiCall('POST', '/api/health/run', {});
+          case 'preview_file': return apiCall('GET', `/api/preview?path=${encodeURIComponent(payload.path || '')}`);
+          case 'save_file': return apiCall('POST', '/api/file/save', payload);
+          case 'skills_inventory': return apiCall('GET', `/api/skills?days=${encodeURIComponent(payload.days !== undefined ? payload.days : 30)}&force=${payload.force ? '1' : '0'}`);
+          case 'skill_remove': return apiCall('POST', '/api/skills/remove', payload);
+          case 'skill_cleanup': return apiCall('POST', '/api/skills/cleanup', payload);
+          case 'script_run': return apiCall('POST', '/api/scripts/run', payload);
+          case 'service_restart': return apiCall('POST', '/api/services/restart', payload);
+          case 'service_logs': return apiCall('GET', `/api/service-logs?label=${encodeURIComponent(payload.label || '')}`);
+          case 'start_conversation':
+            try { await navigator.clipboard.writeText(payload.prompt || ''); } catch {}
+            return { ok: true, copied: true };
+          case 'xray_sessions':
+            return apiCall('GET', '/api/xray/sessions');
+          case 'xray_analyze':
+            return apiCall('GET', `/api/xray/analyze?session_id=${encodeURIComponent(payload.session_id || '')}&hide_engineering=${payload.hide_engineering === false ? '0' : '1'}&turn=${encodeURIComponent(payload.turn || '')}`);
+          case 'xray_start_test': {
+            const built = await apiCall('POST', '/api/xray/build-test-prompt', payload);
+            if (built && built.ok && built.prompt) {
+              try { await navigator.clipboard.writeText(built.prompt); } catch {}
+              return { ok: true, copied: true, title: built.title };
+            }
+            return built || { ok: false, error: '构建失败' };
+          }
+          case 'xray_open_board': {
+            const pal = payload.palette ? `&palette=${encodeURIComponent(payload.palette)}` : '';
+            const url = `/xray?session_id=${encodeURIComponent(payload.session_id || '')}${pal}${token ? '&token=' + encodeURIComponent(token) : ''}`;
+            window.open(url, '_blank');
+            return { ok: true, url };
+          }
+          case 'loop_summary':
+            return apiCall('GET', `/api/loop/summary?status=${encodeURIComponent(payload.status || '')}&category=${encodeURIComponent(payload.category || '')}&min_count=${encodeURIComponent(payload.min_count || '')}`);
+          case 'loop_record':
+            return apiCall('POST', '/api/loop/record', payload);
+          case 'loop_status':
+            return apiCall('POST', '/api/loop/suggestion/status', payload);
+          case 'loop_promote':
+            return apiCall('POST', '/api/loop/suggestion/promote', payload);
+          case 'loop_delete_run':
+            return apiCall('POST', '/api/loop/run/delete', payload);
+          default: return { ok: false, error: '不支持的操作：' + action };
+        }
+      }
+      window.createHarnessControlUI({
+        mount: document.getElementById('app'),
+        rpc,
+        standalone: true,
+      });
+    })();
+  </script>
+</body>
+</html>

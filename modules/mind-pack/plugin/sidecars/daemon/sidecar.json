@@ -1,0 +1,11 @@
+{
+  "command": "node",
+  "args": [
+    "--max-old-space-size=64",
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "思维行囊",
+  "description": "Standalone mountable Mind Pack floating widget synced across Antigravity plugins and Codex.",
+  "has_web_ui": false
+}

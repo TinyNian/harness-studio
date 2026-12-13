@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>模拟 Antigravity 宿主</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; font: 14px/1.5 -apple-system, "PingFang SC", sans-serif; background: #fff; color: #18181b; }
+  body.dark { background: #0d0d0f; color: #e8e8ea; }
+  body[data-mochi] { background: linear-gradient(135deg, #ffd9cf, #ffe9c9 45%, #f3e3ff); }
+  body[data-mochi][data-mochi-variant="cloud"] { background: linear-gradient(135deg, #cfe4ff, #e6ecff 45%, #e3dcff); }
+  body[data-mochi].dark { background: linear-gradient(135deg, #2a2030, #1a1f2e); }
+  nav { width: 260px; padding: 140px 9px 0; border-right: 1px solid rgba(128,128,128,.2); flex: none; }
+  nav a { display: block; height: 32px; padding: 6px 8px; color: inherit; text-decoration: none; }
+  main { flex: 1; padding: 36px 40px; overflow-y: auto; }
+  main p { max-width: 640px; opacity: .7; }
+  .bar { position: fixed; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 20; }
+  .bar button { font: 12px ui-monospace, Menlo, monospace; padding: 4px 8px; cursor: pointer; }
+  .sim-panel { margin-top: 24px; max-width: 680px; border: 1px solid rgba(128,128,128,.24); border-radius: 14px; padding: 16px 18px; background: rgba(255,255,255,.72); backdrop-filter: blur(12px); }
+  body.dark .sim-panel { background: rgba(28,28,32,.78); }
+  .sim-panel[hidden] { display: none; }
+  .sim-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .sim-head b { font-size: 14px; }
+  .sim-head span { font-size: 12px; opacity: .65; }
+  .sim-head button { margin-left: auto; font-size: 12px; padding: 3px 9px; border-radius: 8px; border: 1px solid rgba(128,128,128,.3); background: transparent; color: inherit; cursor: pointer; }
+  .sim-pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; max-height: 320px; overflow-y: auto; padding: 10px 12px; border-radius: 10px; background: rgba(128,128,128,.09); }
+</style>
+</head>
+<body>
+<nav><div data-testid="sidebar-navigation-items"><a href="/customizations" onclick="return false">Customizations</a></div></nav>
+<main>
+  <h1>宿主页面（沙盒演示模式）</h1>
+  <p>左边是模拟导航栏，团队通讯入口由插件脚本自动挂载。点开浮窗可演示三档分流、悬停看全文、多选开新会话与「立即同步」模拟实时新消息。右下角可切换宿主皮肤。</p>
+  <textarea placeholder="宿主自己的输入框，用来确认弹窗开着时在这里打字不受影响" style="width:420px;height:72px"></textarea>
+  <section class="sim-panel" id="sim-session" hidden>
+    <div class="sim-head">
+      <b id="sim-title">已派发的新会话预览</b>
+      <span id="sim-meta"></span>
+      <button type="button" id="sim-copy">复制提示词</button>
+      <button type="button" id="sim-clear" style="margin-left:4px">关闭</button>
+    </div>
+    <pre class="sim-pre" id="sim-prompt"></pre>
+  </section>
+</main>
+<div class="bar">
+  <button onclick="skin('hos','light')">Harness 浅</button><button onclick="skin('hos','dark')">Harness 深</button>
+  <button onclick="skin('mochi','light','peach')">麻薯 白桃</button><button onclick="skin('mochi','light','cloud')">麻薯 云朵</button><button onclick="skin('mochi','dark','sesame')">麻薯 芝麻深</button>
+  <button onclick="skin('none','light')">都不开</button>
+</div>
+<script>
+  function skin(kind, mode, pal) {
+    const b = document.body;
+    ['data-hos', 'data-hos-theme', 'data-mochi', 'data-mochi-variant', 'data-mochi-theme'].forEach((a) => b.removeAttribute(a));
+    b.classList.toggle('dark', mode === 'dark');
+    if (kind === 'hos') { b.setAttribute('data-hos', ''); b.setAttribute('data-hos-theme', mode); }
+    if (kind === 'mochi') { b.setAttribute('data-mochi', ''); b.setAttribute('data-mochi-variant', pal); b.setAttribute('data-mochi-theme', mode); }
+  }
+  skin('hos', 'light');
+  const simBox = document.getElementById('sim-session');
+  const simTitle = document.getElementById('sim-title');
+  const simMeta = document.getElementById('sim-meta');
+  const simPrompt = document.getElementById('sim-prompt');
+  document.getElementById('sim-clear').onclick = () => { simBox.hidden = true; };
+  document.getElementById('sim-copy').onclick = () => {
+    navigator.clipboard?.writeText(simPrompt.textContent || '').catch(() => {});
+  };
+  function showStartedSession(p) {
+    simTitle.textContent = p.title || '新会话预览';
+    const uids = Array.isArray(p.uids) ? p.uids : [];
+    simMeta.textContent = uids.length ? `关联 ${uids.length} 条消息` : '汇总会话';
+    simPrompt.textContent = String(p.prompt || '');
+    simBox.hidden = false;
+  }
+
+  const enc = encodeURIComponent;
+  const H = { 'X-Inbox-Token': 'sandbox', 'Content-Type': 'application/json' };
+  const get = (p, q) => fetch(p + (q ? '?' + new URLSearchParams(q) : ''), { headers: H }).then((r) => r.json());
+  const post = (p, b) => fetch(p, { method: 'POST', headers: H, body: JSON.stringify(b || {}) }).then((r) => r.json());
+  const del = (p) => fetch(p, { method: 'DELETE', headers: H }).then((r) => r.json());
+  // 和 sidecars/daemon/main.mjs 的 handleRpc 对应
+  const R = {
+    health: () => get('/api/health'), threads: (p) => get('/api/threads', { q: p.q || '' }),
+    thread: (p) => get('/api/thread', { id: p.id || '', limit: p.limit || '', before: p.before || '', around: p.around || '' }),
+    today: (p) => get('/api/today', { period: p.period || 'today' }),
+    thread_ack: (p) => post('/api/threads/ack', p), thread_archive: (p) => post('/api/threads/archive', p), todo_done: (p) => post('/api/todos/done', p), triage: (p) => post('/api/messages/triage', p), action_add: (p) => post('/api/actions', p),
+    todo: (p) => post('/api/messages/todo', p), reply: (p) => post('/api/messages/reply', p), sync: () => post('/api/sync'),
+    media_ensure: (p) => post('/api/media/ensure', p),
+    media_b64: (p) => get(`/api/media/lark-b64/${enc(p.message_id)}/${enc(p.file_key)}`, { channel: p.channel || '' }),
+    avatars: (p) => post('/api/avatars/batch', p), shortcuts: () => get('/api/shortcuts'), save_shortcuts: (p) => post('/api/shortcuts', p),
+    feedback_list: (p) => get('/api/feedback', { status: p.status || 'open' }), feedback_add: (p) => post('/api/feedback', p), feedback_resolve: (p) => post('/api/feedback/resolve', p),
+    watcher_config: () => get('/api/watcher/config'), save_watcher_config: (p) => post('/api/watcher/config', p),
+    save_mail_account: (p) => post('/api/mail-accounts', p), test_mail_account: (p) => post('/api/mail-accounts/test', p),
+    delete_mail_account: (p) => del(`/api/mail-accounts/${enc(p.id || '')}`),
+    start_conversation: (p) => {
+      window.__started = (window.__started || []).concat([p]);
+      showStartedSession(p || {});
+      return Promise.resolve({ ok: true, message: '已在右侧模拟页预览新会话提示词' });
+    },
+  };
+  window.__tinyInboxRpc = (raw) => {
+    const { id, action, payload } = JSON.parse(raw);
+    (R[action] ? R[action](payload || {}) : Promise.resolve({ ok: false, error: '未知操作：' + action }))
+      .catch((e) => ({ ok: false, error: String(e) }))
+      .then((res) => window.__tinyInbox._resolve(id, res));
+  };
+  (async () => {
+    const css = await fetch('/core.css').then((r) => r.text());
+    window.__TINY_INBOX_BOOT__ = { binding: '__tinyInboxRpc', codeHash: 'sim', initialCounts: null, css };
+    for (const src of ['/core.js', '/_client.js']) await new Promise((ok) => { const s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); });
+    const es = new EventSource('/api/events?token=sandbox');
+    es.addEventListener('inbox', (e) => window.__tinyInbox.onCounts(JSON.parse(e.data).counts));
+  })();
+</script>
+</body>
+</html>
