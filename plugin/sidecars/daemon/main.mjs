@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 import {
   initStarterWorkspace,
   loadCatalog,
@@ -184,11 +185,15 @@ async function handleRpc(rawPayload, session) {
       reconcileModules();
       res = { ok: true, config: next, runtime: getRuntimeSummary() };
     } else if (action === 'saveIdentity') {
-      const next = saveConfig({
+      const updates = {
         workspaceDir: payload?.workspaceDir,
         userName: payload?.userName,
         assistantName: payload?.assistantName,
-      });
+      };
+      if (typeof payload?.renameModel === 'string') {
+        updates.renameModel = payload.renameModel.trim();
+      }
+      const next = saveConfig(updates);
       lastDoctorReport = await runDoctor();
       res = { ok: true, config: next, doctor: lastDoctorReport };
     } else if (action === 'initWorkspace') {
@@ -227,9 +232,31 @@ async function pollCdp() {
   }
 
   const cfg = loadConfig();
+  let currentHash = '';
+  try {
+    const clientCode = fs.readFileSync(path.join(REPO_ROOT, 'plugin', 'src', 'client.js'), 'utf8');
+    currentHash = crypto.createHash('sha1').update(clientCode).digest('hex').slice(0, 12);
+  } catch {}
+
   for (const t of targets) {
     const wsUrl = t.webSocketDebuggerUrl;
-    if (!wsUrl || sessions.has(wsUrl)) continue;
+    if (!wsUrl) continue;
+    if (sessions.has(wsUrl)) {
+      // Survive Cmd+R window reloads and hot-reload client.js edits automatically
+      const existingSess = sessions.get(wsUrl);
+      try {
+        const res = await existingSess.evaluate('(window.__harnessStudio && window.__harnessStudio.codeHash) || ""');
+        const loadedHash = String(res?.result?.value || '');
+        if (currentHash && loadedHash !== currentHash) {
+          await existingSess.attachAndInject({ autoOpenOnboarding: false });
+          log(`re-injected client.js (${loadedHash || 'none'} -> ${currentHash}) into ${t.title || wsUrl}`);
+        }
+      } catch {
+        sessions.delete(wsUrl);
+        try { existingSess.close(); } catch {}
+      }
+      continue;
+    }
     const sess = new CdpSession(wsUrl, {
       onBindingCalled: (payload, s) => { handleRpc(payload, s); },
       onClose: () => { sessions.delete(wsUrl); },

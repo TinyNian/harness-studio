@@ -528,6 +528,12 @@
   }
 
   function mountSettingsSection() {
+    // 当由 Harness Studio 套件统一托管时，外观与侧栏显示管理已收口至全局设置「Harness Studio → 外观与侧栏」，不再重复散落在原生「外观」页底部
+    if (window.__harnessStudio) {
+      const stale = document.getElementById(SETTINGS_SEC_ID)
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale)
+      return
+    }
     const container = findAppearanceContainer()
     if (!container) return
     ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS)
@@ -753,6 +759,26 @@
     getSettings: () => ({ ...cfg }),
     updateSettings,
     setPalette: (m) => { cfg.enabled = true; applyPalette(m, { persist: true, broadcast: true }) },
+    getSidebarItems: () => collectSidebarNavItems().map((it) => ({
+      key: it.key,
+      label: it.label,
+      visible: !(hiddenNav.has(it.key) || hiddenNav.has('text:' + it.label))
+    })),
+    setSidebarItemVisible: (key, visible) => {
+      if (!key) return
+      if (visible) {
+        hiddenNav.delete(key)
+      } else {
+        hiddenNav.add(key)
+      }
+      saveHiddenNav()
+      applyHiddenNav()
+    },
+    resetSidebarItems: () => {
+      hiddenNav.clear()
+      saveHiddenNav()
+      applyHiddenNav()
+    },
     stop
   }
 
