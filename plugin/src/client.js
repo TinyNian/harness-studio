@@ -414,7 +414,10 @@
   async function applyModules() {
     state.busy = true;
     renderAll();
-    const res = await rpc('saveModules', { enabledModules: state.draftEnabled });
+    const res = await rpc('applyConfig', {
+      enabledModules: state.draftEnabled,
+      onboardingCompleted: true,
+    });
     state.busy = false;
     if (res && res.ok) {
       state.config = res.config;
@@ -953,6 +956,16 @@
     if (embeddedOpen) syncPanePosition();
   }
 
+  let observerTimer = null;
+
+  function scheduleEnsureSettingsMenu() {
+    if (disposed || observerTimer) return;
+    observerTimer = setTimeout(() => {
+      observerTimer = null;
+      if (!disposed) ensureSettingsMenu();
+    }, 120);
+  }
+
   function start() {
     ensureSettingsMenu();
     scanTimer = setInterval(() => {
@@ -965,7 +978,7 @@
     }
     try {
       domObserver = new MutationObserver(() => {
-        if (!disposed) ensureSettingsMenu();
+        scheduleEnsureSettingsMenu();
       });
       domObserver.observe(document.body, { childList: true, subtree: true });
     } catch {}
@@ -979,6 +992,10 @@
   function stop() {
     disposed = true;
     if (scanTimer) clearInterval(scanTimer);
+    if (observerTimer) {
+      clearTimeout(observerTimer);
+      observerTimer = null;
+    }
     if (resizeBound) {
       window.removeEventListener('resize', onResize);
       resizeBound = false;

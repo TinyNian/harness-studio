@@ -177,7 +177,7 @@ async function handleRpc(rawPayload, session) {
     } else if (action === 'runDoctor') {
       lastDoctorReport = await runDoctor();
       res = { ok: true, doctor: lastDoctorReport };
-    } else if (action === 'applyConfig') {
+    } else if (action === 'applyConfig' || action === 'saveModules') {
       const next = saveConfig({
         enabledModules: payload?.enabledModules || {},
         onboardingCompleted: true,
@@ -197,10 +197,14 @@ async function handleRpc(rawPayload, session) {
       lastDoctorReport = await runDoctor();
       res = { ok: true, config: next, doctor: lastDoctorReport };
     } else if (action === 'initWorkspace') {
-      saveConfig({
+      const initUpdates = {
         userName: payload?.userName,
         assistantName: payload?.assistantName,
-      });
+      };
+      if (typeof payload?.renameModel === 'string') {
+        initUpdates.renameModel = payload.renameModel.trim();
+      }
+      saveConfig(initUpdates);
       const initRes = initStarterWorkspace(payload?.workspaceDir);
       lastDoctorReport = await runDoctor();
       res = { ...initRes, doctor: lastDoctorReport };
