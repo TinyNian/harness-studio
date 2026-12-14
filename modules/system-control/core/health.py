@@ -1,12 +1,14 @@
 """4 维度 12 项通用 Harness 健康度检验模型与历史走势记录。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import plistlib
 import re
 import shutil
 import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -22,10 +24,30 @@ from paths import (
     HOME,
     WORKSPACE,
 )
+from profile import (
+    GLOBAL_PROFILE_PATH,
+    detect_active_clients,
+    find_first_existing,
+    load_health_profile,
+    resolve_user_path,
+)
 
 STATUS_SCORE = {"PASS": 100, "WARN": 60, "FAIL": 20}
 _ICLOUD_CACHE: dict[str, Any] = {"ts": 0.0, "found": []}
 _ICLOUD_CACHE_TTL = 60.0
+
+
+def _skip_item(num: int, item_id: str, dim: str, name: str, reading: str, detail: str, target: str) -> dict[str, Any]:
+    return {
+        "id": item_id,
+        "num": num,
+        "dim": dim,
+        "name": name,
+        "status": "SKIP",
+        "reading": reading,
+        "detail": detail,
+        "target": target,
+    }
 
 
 def _file_kb(p: Path) -> float:
@@ -54,19 +76,19 @@ def _check_entry_size() -> dict[str, Any]:
     }
 
 
-def _check_memory_freshness() -> dict[str, Any]:
-    mem_path = WORKSPACE / "09_主助手" / "MEMORY.md"
-    if not mem_path.exists():
-        return {
-            "id": "memory-fresh",
-            "num": 2,
-            "dim": "上下文负载",
-            "name": "记忆新鲜度与容量",
-            "status": "WARN",
-            "reading": "未找到 MEMORY.md",
-            "detail": "检查 09_主助手/MEMORY.md 路径。",
-            "target": str(mem_path),
-        }
+def _check_memory_freshness(profile: dict[str, Any]) -> dict[str, Any]:
+    candidates = [str(p) for p in (profile.get("memory_paths") or []) if str(p).strip()]
+    mem_path = find_first_existing(candidates, WORKSPACE)
+    if mem_path is None:
+        return _skip_item(
+            num=2,
+            item_id="memory-fresh",
+            dim="上下文负载",
+            name="记忆新鲜度与容量",
+            reading="未配置长期记忆文件",
+            detail=f"未在工作区发现记忆文件，可在 {GLOBAL_PROFILE_PATH.name} 中通过 memory_paths 指定路径，或在工作区创建 MEMORY.md。",
+            target=str(GLOBAL_PROFILE_PATH),
+        )
     text = mem_path.read_text(encoding="utf-8", errors="ignore")
     kb = _file_kb(mem_path)
     dates = re.findall(r"last_activated\*{0,2}\s*[:：]\s*(\d{4}-\d{2}-\d{2})", text)
@@ -84,20 +106,32 @@ def _check_memory_freshness() -> dict[str, Any]:
         except ValueError:
             pass
     stale_pct = round(stale * 100 / total) if total else 0
-    if stale_pct >= 50 or kb > 50:
+    if (total > 0 and stale_pct >= 50) or kb > 50:
         st = "WARN" if kb <= 60 else "FAIL"
     else:
         st = "PASS"
+    reading = (
+        f"{kb} KB · {total} 条（{stale} 条超 28 天，近 7 天激活 {recent7} 条）"
+        if total > 0
+        else f"{kb} KB · 常规格式（≤ 50 KB 健康）"
+    )
     return {
         "id": "memory-fresh",
         "num": 2,
         "dim": "上下文负载",
         "name": "记忆新鲜度与容量",
         "status": st,
-        "reading": f"{kb} KB · {total} 条（{stale} 条超 28 天，近 7 天激活 {recent7} 条）",
-        "detail": "超 28 天未激活记忆占比偏高时，需检查激活追踪或做一次记忆归档瘦身。",
+        "reading": reading,
+        "detail": "超 28 天未激活记忆占比偏高或体积超过 50 KB 时，建议做一次记忆归档瘦身。",
         "target": str(mem_path),
     }
+
+
+def _file_sha256(p: Path) -> str:
+    try:
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    except Exception:
+        return ""
 
 
 def _check_roles_and_skills() -> dict[str, Any]:
@@ -107,7 +141,7 @@ def _check_roles_and_skills() -> dict[str, Any]:
         WORKSPACE / ".agents" / "skills",
         WORKSPACE / ".claude" / "skills",
     ]
-    seen_targets: dict[str, set[str]] = {}
+    seen_targets: dict[str, dict[str, str]] = {}
     broken_links: list[str] = []
     for root in skill_roots:
         if not root.exists():
@@ -118,25 +152,39 @@ def _check_roles_and_skills() -> dict[str, Any]:
             if item.is_symlink() and not item.exists():
                 broken_links.append(item.name)
                 continue
-            if (item / "SKILL.md").exists():
+            skill_md = item / "SKILL.md"
+            if skill_md.exists():
                 try:
                     real_target = str(item.resolve())
                 except Exception:
                     real_target = str(item)
-                seen_targets.setdefault(item.name, set()).add(real_target)
-    # 指向不同物理目录才算真正同名重复；指向同一源目录的软链属于跨端共享
-    real_dups = [k for k, targets in seen_targets.items() if len(targets) > 1]
+                seen_targets.setdefault(item.name, {})[real_target] = _file_sha256(skill_md)
+    # 指向不同物理目录且 SKILL.md 内容不同才算真正冲突拷贝；内容完全一致的属于跨端同步副本（如工具多端安装）
+    divergent_dups: list[str] = []
+    identical_dups: list[str] = []
+    for k, target_hashes in seen_targets.items():
+        if len(target_hashes) <= 1:
+            continue
+        unique_hashes = {h for h in target_hashes.values() if h}
+        if len(unique_hashes) > 1:
+            divergent_dups.append(k)
+        else:
+            identical_dups.append(k)
     role_over = []
     if AGENTS_DIR.exists():
         for d in AGENTS_DIR.iterdir():
             if d.is_dir() and not d.name.startswith("_"):
-                m = d / "MEMORY.md"
-                if m.exists() and m.stat().st_size > 15 * 1024:
-                    role_over.append(d.name)
-    st = "FAIL" if len(broken_links) > 2 else ("WARN" if (broken_links or len(real_dups) > 5 or role_over) else "PASS")
+                for fname in ("MEMORY.md", "memory.md"):
+                    m = d / fname
+                    if m.exists() and m.stat().st_size > 15 * 1024:
+                        role_over.append(d.name)
+                        break
+    st = "FAIL" if len(broken_links) > 2 else ("WARN" if (broken_links or divergent_dups or role_over) else "PASS")
     detail_parts = []
-    if real_dups:
-        detail_parts.append(f"多份实体拷贝：{', '.join(real_dups[:5])}")
+    if divergent_dups:
+        detail_parts.append(f"同名异容冲突拷贝：{', '.join(divergent_dups[:5])}")
+    if identical_dups:
+        detail_parts.append(f"跨端同内容物理副本 {len(identical_dups)} 处（{', '.join(identical_dups[:4])}，可按需改软链）")
     if broken_links:
         detail_parts.append(f"失效软链：{', '.join(broken_links[:5])}")
     if role_over:
@@ -147,13 +195,15 @@ def _check_roles_and_skills() -> dict[str, Any]:
         "dim": "上下文负载",
         "name": "角色与技能冗余度",
         "status": st,
-        "reading": f"{len(seen_targets)} 个技能 · {len(real_dups)} 处重复拷贝 · {len(broken_links)} 处失效软链 · {len(role_over)} 角色记忆超限",
-        "detail": "；".join(detail_parts) + "。" if detail_parts else "技能目录整洁，跨端软链共享正常，无角色记忆超限。",
+        "reading": f"{len(seen_targets)} 个技能 · {len(divergent_dups)} 处冲突拷贝 · {len(broken_links)} 处失效软链 · {len(role_over)} 角色记忆超限",
+        "detail": "；".join(detail_parts) + "。" if detail_parts else "技能目录整洁，跨端共享正常，无角色记忆超限。",
         "target": "~/.agents/skills & 06_Agents/",
     }
 
 
-def _check_hooks_effective() -> dict[str, Any]:
+def _check_hooks_effective(profile: dict[str, Any]) -> dict[str, Any]:
+    active_clients = detect_active_clients(profile)
+    claude_needed = "claude" in active_clients
     claude_cfg = WORKSPACE / ".claude" / "settings.json"
     gemini_cfg = HOME / ".gemini" / "config" / "hooks.json"
     plugins_dir = HOME / ".gemini" / "config" / "plugins"
@@ -168,25 +218,40 @@ def _check_hooks_effective() -> dict[str, Any]:
     if plugins_dir.exists():
         plugin_cnt = sum(1 for d in plugins_dir.iterdir() if d.is_dir() and not d.name.startswith("."))
     agy_ok = gemini_has or plugin_cnt > 0
-    st = "PASS" if (claude_ok and agy_ok) else "WARN"
+    if claude_needed:
+        st = "PASS" if (claude_ok and agy_ok) else "WARN"
+    else:
+        st = "PASS" if agy_ok else "WARN"
     agy_txt = "已挂 Hook" if gemini_has else (f"已挂 {plugin_cnt} 个插件" if plugin_cnt > 0 else "未配置")
+    claude_txt = f"Claude {'已挂' if claude_ok else '未挂'}" if claude_needed else "Claude 未启用"
     return {
         "id": "hooks-effective",
         "num": 4,
         "dim": "运行与自动化",
         "name": "多端扩展与 Hook",
         "status": st,
-        "reading": f"Claude {'已挂' if claude_ok else '未挂'} / Antigravity {agy_txt}",
-        "detail": "Claude 端通过 settings.json 触发钩子，Antigravity 端优先通过已挂载插件与全局规则协同。",
+        "reading": f"Antigravity {agy_txt} / {claude_txt}",
+        "detail": "按当前已使用的客户端检测扩展状态；仅使用 Antigravity 时不强制要求配置 Claude Hook。",
         "target": "~/.gemini/config/plugins & hooks.json",
     }
 
 
-def _check_launchagents() -> dict[str, Any]:
+def _check_launchagents(profile: dict[str, Any]) -> dict[str, Any]:
+    if sys.platform != "darwin":
+        return _skip_item(
+            num=5,
+            item_id="launchagents",
+            dim="运行与自动化",
+            name="守护进程与定时任务",
+            reading="非 macOS 平台（由统一调度器托管）",
+            detail="Harness Studio 跨平台由统一调度器托管模块进程，无需 macOS launchd。",
+            target="Harness Studio Orchestrator",
+        )
+    keywords = tuple(str(k).lower() for k in (profile.get("launchagent_keywords") or []) if str(k).strip())
     la_dir = HOME / "Library" / "LaunchAgents"
     plists = sorted(
         p for p in la_dir.glob("*.plist")
-        if any(k in p.name for k in ("se77en", "tiemei", "tiny", "tokenic", "harness", "role", "daily", "ceo"))
+        if keywords and any(k in p.name.lower() for k in keywords)
     ) if la_dir.exists() else []
     res = subprocess.run(["launchctl", "list"], capture_output=True, text=True)
     status_map: dict[str, tuple[str, int]] = {}
@@ -216,35 +281,39 @@ def _check_launchagents() -> dict[str, Any]:
         elif code not in (0, -1):
             failed.append(f"{label}(退出码 {code})")
     st = "FAIL" if len(failed) >= 2 else ("WARN" if failed else "PASS")
+    reading = (
+        f"共 {len(plists)} 项 · {running} 项运行中 · {len(failed)} 项异常"
+        if plists
+        else "由统一调度器托管 · 无异常 LaunchAgent"
+    )
     return {
         "id": "launchagents",
         "num": 5,
         "dim": "运行与自动化",
         "name": "守护进程与定时任务",
         "status": st,
-        "reading": f"共 {len(plists)} 项 · {running} 项运行中 · {len(failed)} 项异常",
-        "detail": ("离线异常项：" + "、".join(failed)) if failed else "全部自定义后台服务与定时任务运行正常。",
+        "reading": reading,
+        "detail": ("离线异常项：" + "、".join(failed)) if failed else "相关后台服务与定时任务运行正常。",
         "target": "~/Library/LaunchAgents/",
     }
 
 
-def _check_cli_smoke() -> dict[str, Any]:
-    checks = ["lark-cli", "python3", "node", "gh"]
-    missing = [c for c in checks if not shutil.which(c)]
-    lark_ver = ""
-    if "lark-cli" not in missing:
-        r = subprocess.run(["lark-cli", "--version"], capture_output=True, text=True, timeout=5)
-        lark_ver = (r.stdout or r.stderr).strip().splitlines()[0] if (r.stdout or r.stderr).strip() else ""
-    st = "FAIL" if "lark-cli" in missing or "python3" in missing else ("WARN" if missing else "PASS")
+def _check_cli_smoke(profile: dict[str, Any]) -> dict[str, Any]:
+    required = [str(c) for c in (profile.get("required_clis") or ["python3", "node"]) if str(c).strip()]
+    optional = [str(c) for c in (profile.get("optional_clis") or []) if str(c).strip() and str(c) not in required]
+    missing_req = [c for c in required if not shutil.which(c)]
+    avail_opt = [c for c in optional if shutil.which(c)]
+    st = "FAIL" if missing_req else "PASS"
+    opt_txt = f" · 可选可用 {', '.join(avail_opt)}" if avail_opt else ""
     return {
         "id": "cli-smoke",
         "num": 6,
         "dim": "运行与自动化",
         "name": "外部 CLI 契约冒烟",
         "status": st,
-        "reading": f"核心 CLI {len(checks)-len(missing)}/{len(checks)} 可用" + (f" · {lark_ver}" if lark_ver else ""),
-        "detail": ("缺失：" + ", ".join(missing)) if missing else "常用外部命令行均可正常调用。",
-        "target": "lark-cli / python3 / node / gh",
+        "reading": f"核心 CLI {len(required) - len(missing_req)}/{len(required)} 可用{opt_txt}",
+        "detail": ("缺少核心依赖：" + ", ".join(missing_req)) if missing_req else "核心运行时均可用；未安装的可选集成 CLI 不扣分。",
+        "target": " / ".join(required + optional),
     }
 
 
@@ -279,9 +348,20 @@ def _check_icloud_conflicts(force_refresh: bool = False) -> dict[str, Any]:
     }
 
 
-def _check_bitable_sync(board: dict[str, Any]) -> dict[str, Any]:
-    csv_p = CSV_FILES["issues"]
-    age_hours = round((time.time() - csv_p.stat().st_mtime) / 3600, 1) if csv_p.exists() else 999
+def _check_bitable_sync(board: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+    board_dir = resolve_user_path(str(profile.get("board_dir") or CSV_FILES["issues"].parent), WORKSPACE)
+    csv_p = board_dir / CSV_FILES["issues"].name
+    if not csv_p.exists():
+        return _skip_item(
+            num=8,
+            item_id="bitable-sync",
+            dim="数据与同步",
+            name="飞书与本地同步新鲜度",
+            reading="未接入飞书双轨看板",
+            detail="未检测到本地双轨看板 CSV，如需启用请配置飞书多维表同步或在 profile.json 指定 board_dir。",
+            target=str(csv_p),
+        )
+    age_hours = round((time.time() - csv_p.stat().st_mtime) / 3600, 1)
     bad_data = [c for c in board["conflicts"] if c["type"] in ("编号重复", "空壳记录")]
     if bad_data:
         st = "FAIL"
@@ -301,34 +381,44 @@ def _check_bitable_sync(board: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _check_backup_coverage() -> dict[str, Any]:
-    cnt = len(list(BACKUP_DIR.iterdir())) if BACKUP_DIR.exists() else 0
-    st = "PASS" if cnt > 0 else "WARN"
+def _check_backup_coverage(profile: dict[str, Any]) -> dict[str, Any]:
+    bdir = resolve_user_path(str(profile.get("backup_dir") or BACKUP_DIR), WORKSPACE)
+    cnt = len(list(bdir.iterdir())) if bdir.exists() else 0
+    if cnt == 0:
+        return _skip_item(
+            num=9,
+            item_id="backup-coverage",
+            dim="数据与同步",
+            name="关键备份覆盖度",
+            reading="尚无规则变更备份（全新环境）",
+            detail="首次通过系统中控修改规则配置时将自动生成回滚备份，空工作区不计入警告。",
+            target=str(bdir),
+        )
     return {
         "id": "backup-coverage",
         "num": 9,
         "dim": "数据与同步",
         "name": "关键备份覆盖度",
-        "status": st,
+        "status": "PASS",
         "reading": f"已有 {cnt} 份规则配置备份",
         "detail": "每次正式修改系统规则前保留可回滚备份。",
-        "target": str(BACKUP_DIR),
+        "target": str(bdir),
     }
 
 
-def _check_weekly_rhythm() -> dict[str, Any]:
-    wk = WORKSPACE / "00_专注区" / "_本周.md"
-    if not wk.exists():
-        return {
-            "id": "weekly-rhythm",
-            "num": 10,
-            "dim": "节奏与迭代",
-            "name": "周节奏新鲜度",
-            "status": "WARN",
-            "reading": "未找到 _本周.md",
-            "detail": "检查 00_专注区/_本周.md。",
-            "target": str(wk),
-        }
+def _check_weekly_rhythm(profile: dict[str, Any]) -> dict[str, Any]:
+    candidates = [str(p) for p in (profile.get("rhythm_paths") or []) if str(p).strip()]
+    wk = find_first_existing(candidates, WORKSPACE)
+    if wk is None:
+        return _skip_item(
+            num=10,
+            item_id="weekly-rhythm",
+            dim="节奏与迭代",
+            name="周节奏新鲜度",
+            reading="未配置周节奏文件",
+            detail=f"未在工作区发现周节奏文件，如需启用可在 {GLOBAL_PROFILE_PATH.name} 通过 rhythm_paths 指定路径。",
+            target=str(GLOBAL_PROFILE_PATH),
+        )
     days = round((time.time() - wk.stat().st_mtime) / 86400, 1)
     st = "PASS" if days <= 3 else ("WARN" if days <= 7 else "FAIL")
     return {
@@ -343,22 +433,32 @@ def _check_weekly_rhythm() -> dict[str, Any]:
     }
 
 
-def _check_stalled_projects() -> dict[str, Any]:
-    proj_csv = CSV_FILES["projects"]
+def _check_stalled_projects(profile: dict[str, Any]) -> dict[str, Any]:
+    board_dir = resolve_user_path(str(profile.get("board_dir") or CSV_FILES["projects"].parent), WORKSPACE)
+    proj_csv = board_dir / CSV_FILES["projects"].name
+    if not proj_csv.exists():
+        return _skip_item(
+            num=11,
+            item_id="stalled-projects",
+            dim="节奏与迭代",
+            name="停滞项目检查",
+            reading="未接入项目总表",
+            detail="未检测到本地项目总表 CSV，接入看板后将自动追踪超 5 天未推进的项目。",
+            target=str(proj_csv),
+        )
     stalled = []
-    if proj_csv.exists():
-        import csv
-        now = datetime.now()
-        with proj_csv.open("r", encoding="utf-8-sig") as f:
-            for row in csv.DictReader(f):
-                if (row.get("状态") or "").strip() != "推进中":
-                    continue
-                dt_str = (row.get("最后活跃日期") or "").strip()
-                try:
-                    if (now - datetime.strptime(dt_str, "%Y-%m-%d")).days > 5:
-                        stalled.append(row.get("项目名称") or row.get("项目编号"))
-                except ValueError:
-                    pass
+    import csv
+    now = datetime.now()
+    with proj_csv.open("r", encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            if (row.get("状态") or "").strip() != "推进中":
+                continue
+            dt_str = (row.get("最后活跃日期") or "").strip()
+            try:
+                if (now - datetime.strptime(dt_str, "%Y-%m-%d")).days > 5:
+                    stalled.append(row.get("项目名称") or row.get("项目编号"))
+            except ValueError:
+                pass
     st = "WARN" if stalled else "PASS"
     return {
         "id": "stalled-projects",
@@ -372,7 +472,19 @@ def _check_stalled_projects() -> dict[str, Any]:
     }
 
 
-def _check_backlog(board: dict[str, Any]) -> dict[str, Any]:
+def _check_backlog(board: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+    board_dir = resolve_user_path(str(profile.get("board_dir") or CSV_FILES["issues"].parent), WORKSPACE)
+    issues_csv = board_dir / CSV_FILES["issues"].name
+    if not issues_csv.exists():
+        return _skip_item(
+            num=12,
+            item_id="backlog",
+            dim="节奏与迭代",
+            name="改进看板积压",
+            reading="未接入改进看板",
+            detail="未检测到改进看板数据源，接入后将自动统计待处理与待实测积压。",
+            target=str(issues_csv),
+        )
     pending = board["counts"]["pending"]
     testing = board["counts"]["testing"]
     total_open = pending + testing
@@ -385,18 +497,18 @@ def _check_backlog(board: dict[str, Any]) -> dict[str, Any]:
         "status": st,
         "reading": f"待处理 {pending} 条 · 待实测 {testing} 条",
         "detail": "建议每批实测项及时验收闭环，控制未闭环总数在 12 条以内。",
-        "target": str(CSV_FILES["issues"]),
+        "target": str(issues_csv),
     }
 
 
-def _load_recent_insights() -> list[dict[str, str]]:
+def _load_recent_insights(profile: dict[str, Any]) -> list[dict[str, str]]:
     insights: list[dict[str, str]] = []
-    # 读取后台日志末尾异常或提示
-    log_sources = [
-        ("飞书机器人", HOME / ".tiemei-feishu-bot" / "daemon.log"),
-        ("记忆维护", WORKSPACE / ".claude" / "scripts" / "maintenance.log"),
-        ("收件箱后台", HOME / ".agent-inbox" / "daemon.log"),
-    ]
+    # 读取配置化的后台日志源（跳过不存在的路径）
+    raw_sources = profile.get("log_sources") or []
+    log_sources: list[tuple[str, Path]] = []
+    for entry in raw_sources:
+        if isinstance(entry, dict) and entry.get("label") and entry.get("path"):
+            log_sources.append((str(entry["label"]), resolve_user_path(str(entry["path"]), WORKSPACE)))
     for label, p in log_sources:
         if not p.exists():
             continue
@@ -436,36 +548,49 @@ def load_health_history(limit: int = 14) -> list[dict[str, Any]]:
 
 
 def run_health_check(save_snapshot: bool = False, force_refresh: bool = False) -> dict[str, Any]:
+    profile = load_health_profile()
+    disabled = {str(x).strip() for x in (profile.get("disabled_checks") or []) if str(x).strip()}
     board = load_board_data()
     items = [
         _check_entry_size(),
-        _check_memory_freshness(),
+        _check_memory_freshness(profile),
         _check_roles_and_skills(),
-        _check_hooks_effective(),
-        _check_launchagents(),
-        _check_cli_smoke(),
+        _check_hooks_effective(profile),
+        _check_launchagents(profile),
+        _check_cli_smoke(profile),
         _check_icloud_conflicts(force_refresh=force_refresh or save_snapshot),
-        _check_bitable_sync(board),
-        _check_backup_coverage(),
-        _check_weekly_rhythm(),
-        _check_stalled_projects(),
-        _check_backlog(board),
+        _check_bitable_sync(board, profile),
+        _check_backup_coverage(profile),
+        _check_weekly_rhythm(profile),
+        _check_stalled_projects(profile),
+        _check_backlog(board, profile),
     ]
+    for it in items:
+        if it["id"] in disabled and it["status"] != "SKIP":
+            it["status"] = "SKIP"
+            it["reading"] = "已在配置中静默"
+            it["detail"] = f"已通过 disabled_checks 静默此项（{GLOBAL_PROFILE_PATH.name}）。"
 
     dim_names = ["上下文负载", "运行与自动化", "数据与同步", "节奏与迭代"]
     dims = []
+    scored_dims = []
     for dn in dim_names:
         sub = [x for x in items if x["dim"] == dn]
-        score = round(sum(STATUS_SCORE[x["status"]] for x in sub) / len(sub)) if sub else 100
+        active = [x for x in sub if x["status"] in STATUS_SCORE]
+        score = round(sum(STATUS_SCORE[x["status"]] for x in active) / len(active)) if active else 100
+        if active:
+            scored_dims.append(score)
         dims.append({
             "name": dn,
             "score": score,
+            "active": len(active),
             "pass": sum(1 for x in sub if x["status"] == "PASS"),
             "warn": sum(1 for x in sub if x["status"] == "WARN"),
             "fail": sum(1 for x in sub if x["status"] == "FAIL"),
+            "skip": sum(1 for x in sub if x["status"] == "SKIP"),
         })
 
-    overall = round(sum(d["score"] for d in dims) / len(dims)) if dims else 100
+    overall = round(sum(scored_dims) / len(scored_dims)) if scored_dims else 100
     now_str = time.strftime("%Y-%m-%d %H:%M")
 
     if save_snapshot:
@@ -477,6 +602,7 @@ def run_health_check(save_snapshot: bool = False, force_refresh: bool = False) -
             "pass": sum(1 for x in items if x["status"] == "PASS"),
             "warn": sum(1 for x in items if x["status"] == "WARN"),
             "fail": sum(1 for x in items if x["status"] == "FAIL"),
+            "skip": sum(1 for x in items if x["status"] == "SKIP"),
         }
         with HEALTH_HISTORY_PATH.open("a", encoding="utf-8") as f:
             f.write(json.dumps(snap, ensure_ascii=False) + "\n")
@@ -489,13 +615,15 @@ def run_health_check(save_snapshot: bool = False, force_refresh: bool = False) -
         "ok": True,
         "checked_at": now_str,
         "score": overall,
+        "profile_sources": profile.get("_sources") or [],
         "counts": {
             "pass": sum(1 for x in items if x["status"] == "PASS"),
             "warn": sum(1 for x in items if x["status"] == "WARN"),
             "fail": sum(1 for x in items if x["status"] == "FAIL"),
+            "skip": sum(1 for x in items if x["status"] == "SKIP"),
         },
         "dimensions": dims,
         "items": items,
         "history": history,
-        "insights": _load_recent_insights(),
+        "insights": _load_recent_insights(profile),
     }
