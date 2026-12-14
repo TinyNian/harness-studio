@@ -258,6 +258,7 @@
       // 菜单、弹窗与提示
       openMenuKey: '',
       settingsOpen: false,
+      skinMenuOpen: false,
       skinDrop: '',
       modal: null,
       toast: '',
@@ -1822,9 +1823,9 @@
             <div class="h-panel__acts">
               ${an.total > 0 ? `<button class="h-badge h-badge--danger" data-act="open-alerts" aria-label="${an.total} 项告警" title="检测到 ${an.total} 项自检警告或架构提醒，点击查看"><i class="h-i" data-i="alert" data-s="14"></i>${an.total}</button>` : ''}
               <div class="hc-settings-wrap">
-                <button class="h-ibtn ${state.settingsOpen ? 'is-on' : ''}" data-act="toggle-settings" title="设置与换肤" aria-label="设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
-                ${state.settingsOpen ? `
-                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="外观与操作" style="min-width:252px;">
+                <button class="h-ibtn ${state.skinMenuOpen ? 'is-on' : ''}" data-act="toggle-skin" title="外观主题" aria-label="外观主题" aria-expanded="${state.skinMenuOpen}"><i class="h-i" data-i="palette" data-s="17"></i></button>
+                ${state.skinMenuOpen ? `
+                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="外观主题" style="min-width:252px;">
                     ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
                       ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
                       : `<div class="hc-theme-opts">
@@ -1833,7 +1834,13 @@
                           <button class="hc-theme-opt ${state.paletteMode === 'spring' ? 'is-on' : ''}" data-pal="spring"><span class="hc-swatch hc-swatch--spring"></span>春带彩</button>
                           <button class="hc-theme-opt ${state.paletteMode === 'night' ? 'is-on' : ''}" data-pal="night"><span class="hc-swatch hc-swatch--night"></span>暗夜</button>
                         </div>`}
-                    <hr class="h-sep" />
+                  </div>
+                ` : ''}
+              </div>
+              <div class="hc-settings-wrap">
+                <button class="h-ibtn ${state.settingsOpen ? 'is-on' : ''}" data-act="toggle-settings" title="设置与操作" aria-label="设置与操作" aria-expanded="${state.settingsOpen}"><i class="h-i" data-i="gear" data-s="18"></i></button>
+                ${state.settingsOpen ? `
+                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="设置与操作" style="min-width:176px;">
                     <button class="h-btn h-btn--soft h-btn--sm hc-full-btn" data-act="refresh-all" title="重新扫描本机状态"><i class="h-i" data-i="sync" data-s="14"></i>${state.loading ? '正在刷新…' : '刷新本机状态'}</button>
                   </div>
                 ` : ''}
@@ -1897,11 +1904,11 @@
     });
 
     root.addEventListener('click', async (e) => {
-      if (state.settingsOpen && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+      if (state.skinMenuOpen && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
         const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
           state.skinDrop = skinRes.openDrop;
-          if (skinRes.closeMenu) state.settingsOpen = false;
+          if (skinRes.closeMenu) state.skinMenuOpen = false;
           if (skinRes.changed) applyThemeAttributes();
           render();
           return;
@@ -1921,13 +1928,16 @@
 
       const btn = e.target.closest('[data-act],[data-open-view],[data-sub],[data-pal],[data-status],[data-idea-filter],[data-loop-status],[data-sk-days],[data-sk-filter],[data-sk-sort]');
       if (!btn) {
-        if (state.openMenuKey || state.settingsOpen) { state.openMenuKey = ''; state.settingsOpen = false; state.skinDrop = ''; render(); }
+        if (state.openMenuKey || state.settingsOpen || state.skinMenuOpen) { state.openMenuKey = ''; state.settingsOpen = false; state.skinMenuOpen = false; state.skinDrop = ''; render(); }
         return;
       }
 
       if (state.openMenuKey) state.openMenuKey = '';
-      if (state.settingsOpen && btn.dataset.act !== 'toggle-settings' && !btn.dataset.pal) {
+      if (state.settingsOpen && btn.dataset.act !== 'toggle-settings') {
         state.settingsOpen = false;
+      }
+      if (state.skinMenuOpen && btn.dataset.act !== 'toggle-skin' && !btn.dataset.pal) {
+        state.skinMenuOpen = false;
         state.skinDrop = '';
       }
 
@@ -1948,7 +1958,7 @@
       }
       if (btn.dataset.pal) {
         applyPaletteMode(btn.dataset.pal, { broadcast: true, persist: true });
-        state.settingsOpen = false;
+        state.skinMenuOpen = false;
         render();
         return;
       }
@@ -1990,7 +2000,8 @@
 
       const act = btn.dataset.act;
       if (act === 'close-pop') { api.close(); return; }
-      if (act === 'toggle-settings') { state.settingsOpen = !state.settingsOpen; render(); return; }
+      if (act === 'toggle-skin') { state.skinMenuOpen = !state.skinMenuOpen; state.settingsOpen = false; state.skinDrop = ''; render(); return; }
+      if (act === 'toggle-settings') { state.settingsOpen = !state.settingsOpen; state.skinMenuOpen = false; state.skinDrop = ''; render(); return; }
       if (act === 'open-alerts') { state.modal = { type: 'alerts' }; render(); return; }
       if (act === 'close-modal') {
         if (state.modal && state.modal.submitting) return;
@@ -2547,11 +2558,13 @@
         }
         return;
       }
-      if (state.openMenuKey || state.settingsOpen) {
+      if (state.openMenuKey || state.settingsOpen || state.skinMenuOpen) {
         e.preventDefault();
         e.stopPropagation();
         state.openMenuKey = '';
         state.settingsOpen = false;
+        state.skinMenuOpen = false;
+        state.skinDrop = '';
         render();
         return;
       }
@@ -2628,6 +2641,8 @@
         state.open = false;
         state.openMenuKey = '';
         state.settingsOpen = false;
+        state.skinMenuOpen = false;
+        state.skinDrop = '';
         if (window.__mindPack?.close) window.__mindPack.close();
         if (window.__praiseMe?.close) window.__praiseMe.close();
         if (onOpenChange) onOpenChange(false);

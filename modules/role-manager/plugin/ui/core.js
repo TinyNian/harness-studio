@@ -670,7 +670,7 @@
     if (window.HarnessThemeBus) {
       unsubThemeBus = window.HarnessThemeBus.subscribe(() => {
         syncPaletteAttr();
-        if (state.openMenu === 'global' || state.view === 'settings') render();
+        if (state.openMenu === 'skin' || state.view === 'settings') render();
       });
     }
 
@@ -2734,19 +2734,23 @@
           <div class="h-panel__acts rm-hd-r">
             <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="open_personality_workshop" title="打开人格工坊"><i class="h-i" data-i="spark" data-s="14"></i>人格工坊</button>
             <div class="rm-menu-wrap">
-              <button type="button" class="h-ibtn" data-toggle-menu="global" title="菜单与设置" aria-label="菜单与设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
+              <button type="button" class="h-ibtn" data-toggle-menu="skin" title="外观主题" aria-label="外观主题" aria-expanded="${state.openMenu === 'skin' ? 'true' : 'false'}"><i class="h-i" data-i="palette" data-s="18"></i></button>
+              ${state.openMenu === 'skin' ? `
+                <div class="h-menu h-glass h-glass--pop rm-menu" style="min-width:252px;padding:10px 12px;">
+                  ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
+                    ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
+                    : `<div class="h-seg h-seg--sm rm-skin-seg">
+                        ${SKINS.map((s) => `
+                          <button type="button" class="${state.skin === s.id ? 'is-on' : ''}" data-skin-pick="${s.id}">${s.label}</button>
+                        `).join('')}
+                      </div>`}
+                </div>
+              ` : ''}
+            </div>
+            <div class="rm-menu-wrap">
+              <button type="button" class="h-ibtn" data-toggle-menu="global" title="菜单与设置" aria-label="菜单与设置" aria-expanded="${state.openMenu === 'global' ? 'true' : 'false'}"><i class="h-i" data-i="gear" data-s="18"></i></button>
               ${state.openMenu === 'global' ? `
-                <div class="h-menu h-glass h-glass--pop rm-menu" style="min-width:252px;">
-                  <div class="rm-menu-skin" style="flex-direction:column;align-items:stretch;gap:0;padding:4px 6px;">
-                    ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
-                      ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
-                      : `<div class="h-seg h-seg--sm rm-skin-seg">
-                          ${SKINS.map((s) => `
-                            <button type="button" class="${state.skin === s.id ? 'is-on' : ''}" data-skin-pick="${s.id}">${s.label}</button>
-                          `).join('')}
-                        </div>`}
-                  </div>
-                  <div class="h-menu__sep"></div>
+                <div class="h-menu h-glass h-glass--pop rm-menu">
                   <div class="h-menu__cap">创建与迭代</div>
                   <button type="button" class="h-menu__item" data-action="open_wizard"><span>新建角色</span><span class="h-menu__note">4 步向导</span></button>
                   <button type="button" class="h-menu__item" data-action="start_interview"><span>通过对话创建</span><span class="h-menu__note">边聊边建</span></button>
@@ -2908,7 +2912,7 @@
         e.stopPropagation();
         return;
       }
-      if ((state.openMenu === 'global' || state.view === 'settings') && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+      if ((state.openMenu === 'skin' || state.view === 'settings') && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
         const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
           state.skinDrop = skinRes.openDrop;
@@ -4000,7 +4004,7 @@
       },
       syncTheme: () => {
         syncPaletteAttr();
-        if (state.openMenu === 'global' || state.view === 'settings') render();
+        if (state.openMenu === 'skin' || state.view === 'settings') render();
       },
       destroy: () => {
         if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }

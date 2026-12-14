@@ -543,6 +543,7 @@
         ? '<button class="h-ibtn h-ibtn--ghost" data-do="pop:close" type="button" title="关闭" aria-label="关闭"><i class="h-i" data-i="x" data-s="18"></i></button>'
         : '';
       return `<div class="top-actions">
+        <button class="h-ibtn" data-menu="skin" type="button" title="外观主题" aria-label="外观主题" aria-expanded="${!!menuEl?.classList.contains('skin-menu')}"><i class="h-i" data-i="palette" data-s="18"></i></button>
         <button class="h-ibtn" data-menu="inbox" type="button" title="设置与规则" aria-label="设置" aria-expanded="${!!menuEl?.classList.contains('inbox-menu')}"><i class="h-i" data-i="gear" data-s="18"></i></button>
         ${praise}${pack}${closeBtn}
       </div>`;
@@ -1326,10 +1327,14 @@
       { label: `${AN()}经手`, av: XN(), do: 'more:log' }, { label: `${AN()}值守与规则`, icon: 'pencil', do: 'more:watch' }, { label: '邮箱与工作流', icon: 'mail', do: 'more:setup' },
       { sep: 1 }, { label: '立即同步', icon: 'sync', do: 'sync' }, { label: '清理右上角红点', icon: 'brush', do: 'badges:clear' },
     ];
+    function openSkinMenu(button) {
+      win.__praiseMe?.close?.();
+      win.__mindPack?.close?.();
+      openMenu(null, button, { cls: 'skin-menu', prefer: 'left', html: paletteSegHtml() });
+    }
     function openInboxMenu(button) {
       win.__praiseMe?.close?.();
       win.__mindPack?.close?.();
-      const skinRows = `<div class="menu-row menu-row--col">${paletteSegHtml()}</div>`;
       const d = data.today[state.period];
       const items = inboxMenu();
       let home = '';
@@ -1342,8 +1347,7 @@
           home += `<button type="button" data-do="digest:hand" ${handed || state.busy.hand ? 'disabled' : ''}>${icon(handed ? 'check' : 'session')}${esc(label)}</button>`;
         }
       }
-      const headHtml = `${skinRows}${home}`;
-      const html = `${headHtml}${headHtml ? '<div class="menu-sep"></div>' : ''}${itemsHtml(items)}`;
+      const html = `${home}${home ? '<div class="menu-sep"></div>' : ''}${itemsHtml(items)}`;
       openMenu(null, button, { cls: 'inbox-menu', prefer: 'left', html });
       $('button[aria-pressed="true"], button[data-do]', menuEl)?.focus({ preventScroll: true });
     }
@@ -1768,6 +1772,7 @@
         const msg = msgEl ? msgByUid(msgEl.dataset.uid) : null;
         if (kind === 'msg') { openMenu(msgMenu(), menuBtn, { prefer: 'left', ctx: { msg, anchor: menuBtn } }); msgEl.classList.add('menu-on'); }
         else if (kind === 'thread') openMenu(threadMenu(), menuBtn, { prefer: 'left' });
+        else if (kind === 'skin') openSkinMenu(menuBtn);
         else if (kind === 'inbox') openInboxMenu(menuBtn);
         else if (kind === 'pflow') openMenu(flowItems('p').length ? flowItems('p') : [{ cap: '还没有快捷工作流，在「邮箱与工作流」里加' }], menuBtn);
         else if (kind === 'pfix') openMenu(null, menuBtn, { html: fixHtml(pickedMsgs()[0]), ctx: { msg: pickedMsgs()[0] } });

@@ -322,6 +322,7 @@
 }
 [data-theme-family="mochi"] .h-menu,
 [data-theme-family="mochi"] .h-dd__list {
+  background: var(--raise);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   box-shadow: var(--sh-pop);
@@ -376,6 +377,7 @@
 .ti-pop.pop[data-theme-family="mochi"] .tools,
 .ti-pop.pop[data-theme-family="mochi"] .toast,
 .ti-pop.pop[data-theme-family="mochi"] .peek {
+  background: var(--raise);
   backdrop-filter: blur(26px) saturate(180%);
   -webkit-backdrop-filter: blur(26px) saturate(180%);
 }

@@ -715,7 +715,7 @@
               <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="digest" ${state.digestSubmitting ? 'disabled' : ''}>${state.digestSubmitting ? '整理中…' : '今日整理'}</button>
               <button type="button" class="h-ibtn h-ibtn--sm${state.pinWidget.pinned ? ' mp-pin-active' : ''}" aria-pressed="${state.pinWidget.pinned ? 'true' : 'false'}" data-action="toggle-pin" title="${state.pinWidget.pinned ? '已悬浮钉住，点击取消' : '悬浮为圆形小背包'}" aria-label="悬浮钉住"><i class="h-i" data-i="pin" data-s="14"></i></button>
               <div class="mp-pop-wrap">
-                <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" title="切换皮肤" aria-label="切换皮肤" aria-expanded="${state.paletteMenuOpen ? 'true' : 'false'}"><i class="h-i" data-i="sliders" data-s="14"></i></button>
+                <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" title="外观主题" aria-label="外观主题" aria-expanded="${state.paletteMenuOpen ? 'true' : 'false'}"><i class="h-i" data-i="palette" data-s="14"></i></button>
                 ${renderPaletteMenuHtml()}
               </div>
               <button type="button" class="h-ibtn h-ibtn--sm" data-action="close" title="关闭 (Esc)" aria-label="关闭"><i class="h-i" data-i="x" data-s="14"></i></button>

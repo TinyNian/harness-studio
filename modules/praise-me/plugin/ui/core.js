@@ -199,7 +199,7 @@
             <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="harvest" data-el="harvest-btn" title="检查刚刚完成的会话并同步最新记录">更新记录</button>
             <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="dispatch-pm-overview" data-el="pm-head-btn" hidden title="把全量汇总发给 Harness 产品经理开启新会话">发给产品经理评估 ↗</button>
             <div class="pm-pop-wrap">
-              <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" data-el="palette-btn" title="切换皮肤" aria-label="切换皮肤" aria-expanded="false"><i class="h-i" data-i="sliders" data-s="14"></i></button>
+              <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" data-el="palette-btn" title="外观主题" aria-label="外观主题" aria-expanded="false"><i class="h-i" data-i="palette" data-s="14"></i></button>
               <div class="h-menu h-glass h-glass--pop pm-palette-menu" data-el="palette-menu" hidden role="menu"></div>
             </div>
             <button type="button" class="h-ibtn h-ibtn--sm" data-action="close" title="关闭（Esc）" aria-label="关闭"><i class="h-i" data-i="x" data-s="14"></i></button>
