@@ -378,3 +378,54 @@ export function formatDiagnosticMarkdown(report) {
   ];
   return lines.join('\n');
 }
+
+export function formatFeedbackBundleMarkdown(report, opts = {}) {
+  const category = String(opts.category || opts.type || '体验建议').trim() || '体验建议';
+  const summary = String(opts.summary || opts.title || '').trim() || '（待补充一句话描述）';
+  const detail = String(opts.detail || '').trim() || '（可补充复现步骤、截图说明或期望体验）';
+  const now = new Date().toISOString();
+
+  return [
+    `# Harness Studio 用户反馈包（免 GitHub 提交）`,
+    '',
+    `- **反馈类型**：${category}`,
+    `- **问题摘要**：${summary}`,
+    `- **生成时间**：${now}`,
+    '',
+    '## 详细说明',
+    '',
+    detail,
+    '',
+    '---',
+    '',
+    formatDiagnosticMarkdown(report),
+    '',
+  ].join('\n');
+}
+
+export function exportFeedbackFile(report, opts = {}, env = process.env) {
+  const markdown = formatFeedbackBundleMarkdown(report, opts);
+  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const defaultFileName = `harness-studio-feedback-${ts}.md`;
+
+  let outPath = String(opts.outPath || '').trim();
+  if (outPath) {
+    outPath = outPath.startsWith('~/') ? path.join(os.homedir(), outPath.slice(2)) : path.resolve(outPath);
+  } else {
+    const desktopDir = path.join(os.homedir(), 'Desktop');
+    const baseDir = fs.existsSync(desktopDir)
+      ? desktopDir
+      : path.join(resolveStudioHome(env), 'feedback');
+    outPath = path.join(baseDir, defaultFileName);
+  }
+
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, markdown, 'utf8');
+
+  return {
+    ok: true,
+    filePath: outPath,
+    displayPath: sanitizePath(outPath),
+    markdown,
+  };
+}

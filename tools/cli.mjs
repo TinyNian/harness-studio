@@ -9,7 +9,12 @@ import {
   saveConfig,
   resolveConfigPath,
 } from '../plugin/src/config.mjs';
-import { formatDiagnosticMarkdown, runDoctor } from '../plugin/src/doctor.mjs';
+import {
+  exportFeedbackFile,
+  formatDiagnosticMarkdown,
+  runDoctor,
+} from '../plugin/src/doctor.mjs';
+import { checkUpdate, performUpdate } from '../plugin/src/updater.mjs';
 
 const args = process.argv.slice(2);
 const cmd = args[0] || 'help';
@@ -48,6 +53,62 @@ async function main() {
     } else {
       console.log(formatDiagnosticMarkdown(report));
     }
+    return;
+  }
+
+  if (cmd === 'feedback') {
+    const report = await runDoctor();
+    const res = exportFeedbackFile(report, {
+      category: flagValue('--type') || '体验建议',
+      summary: flagValue('--title') || '',
+      detail: flagValue('--detail') || '',
+      outPath: flagValue('--out') || '',
+    });
+    if (hasFlag('--json')) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`\n已生成脱敏反馈包（无需 GitHub 账号）：${res.displayPath}`);
+      console.log('可直接将该文件拖进飞书/微信群发给维护者，或复制内容提交 Issue。\n');
+    }
+    return;
+  }
+
+  if (cmd === 'update') {
+    const checkOnly = hasFlag('--check');
+    const dryRun = hasFlag('--dry-run');
+    const res = checkOnly ? checkUpdate() : performUpdate({ dryRun });
+    if (hasFlag('--json')) {
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.ok) process.exit(1);
+      return;
+    }
+    if (!res.ok) {
+      console.error(`\n[更新未执行] ${res.error}\n`);
+      process.exit(1);
+    }
+    if (checkOnly) {
+      if (!res.hasUpdate) {
+        console.log(`\nHarness Studio 已是最新版本（v${res.version} @ ${res.localSha}）。\n`);
+      } else {
+        console.log(`\n发现新版本：当前 ${res.localSha} -> 远端 ${res.remoteSha}（落后 ${res.behind} 个提交）`);
+        if (res.pendingCommits?.length) {
+          console.log('\n待更新内容：');
+          for (const line of res.pendingCommits.slice(0, 10)) console.log(`  - ${line}`);
+        }
+        console.log(`\n生效预判：${res.impact?.reloadHint || ''}`);
+        console.log('运行 harness-studio update 即可一键安全升级。\n');
+      }
+      return;
+    }
+    console.log(`\n${res.message}`);
+    if (res.pendingCommits?.length) {
+      console.log('\n包含提交：');
+      for (const line of res.pendingCommits.slice(0, 10)) console.log(`  - ${line}`);
+    }
+    if (res.impact?.reloadHint) {
+      console.log(`\n生效提示：${res.impact.reloadHint}`);
+    }
+    console.log('');
     return;
   }
 
@@ -118,10 +179,12 @@ async function main() {
 用法:
   harness-studio doctor [--json]               检测本地 Antigravity 环境与适配度
   harness-studio status                        查看当前配置与 7 个模块状态
+  harness-studio update [--check] [--dry-run]  检查或一键更新 Harness Studio 到最新版
   harness-studio enable <module-id>            启用指定模块
   harness-studio disable <module-id>           停用指定模块
   harness-studio init-workspace [--dir PATH]   初始化 Harness 角色工程工作区基座
   harness-studio diagnostic [--json]           生成脱敏诊断包（用于提 GitHub Issue）
+  harness-studio feedback [--title T] [--out]  导出脱敏反馈文件（免 GitHub 账号发群用）
   harness-studio config [--workspace PATH] [--user-name NAME] [--assistant-name NAME]
 `);
 }

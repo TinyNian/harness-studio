@@ -71,10 +71,12 @@ cd harness-studio
 ```bash
 harness-studio doctor                  # 检测本地 Antigravity 环境与适配度
 harness-studio status                  # 查看配置与 7 个模块实时状态
+harness-studio update                  # 一键安全更新到最新版（支持 --check / --dry-run）
 harness-studio enable role-manager     # 启用单个模块
 harness-studio disable tiny-inbox      # 停用单个模块
 harness-studio init-workspace          # 初始化标准角色工作区基座
 harness-studio diagnostic              # 生成已自动脱敏的 Markdown 诊断报告
+harness-studio feedback                # 导出本地脱敏反馈文件（无需 GitHub 账号，可直接发群）
 ```
 
 ---
@@ -83,7 +85,8 @@ harness-studio diagnostic              # 生成已自动脱敏的 Markdown 诊�
 
 这套套件目前在 macOS + Antigravity 环境下完成了首轮整合验证。非常欢迎你在自己的系统（macOS / Windows / Linux）和工作流里实测并参与共创：
 
-- **遇到环境适配卡点 / 面板没弹出**：点击引导中心里的 **「一键复制脱敏诊断包」**（或运行 `harness-studio diagnostic`），在 [Issues](https://github.com/yiliqi78/harness-studio/issues/new/choose) 选择「环境适配一手资料上报」粘贴提交。
+- **没有 GitHub 账号也能反馈**：在全局设置「体检与反馈」页点击 **「导出反馈文件（发群用）」**，或运行 `harness-studio feedback --title "你的问题"`，会自动在桌面生成一份已脱敏的 `.md` 反馈包，直接拖进协作群发给维护者即可。
+- **有 GitHub 账号**：点击 **「复制脱敏诊断包」**（或运行 `harness-studio diagnostic`），在 [Issues](https://github.com/yiliqi78/harness-studio/issues/new/choose) 选择对应模板（Bug / 功能建议 / 环境适配）粘贴提交。
 - **有能力自己修复或增强某个模块**：每个模块都独立放在 `modules/<module-id>/` 下，边界清晰、互不踩脚。请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 直接发起 PR！
 
 ## License

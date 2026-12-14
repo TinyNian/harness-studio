@@ -56,6 +56,11 @@
     config: null,
     doctor: null,
     runtime: {},
+    localVersion: null,
+    updateInfo: null,
+    feedbackCategory: '体验建议',
+    feedbackSummary: '',
+    feedbackExportPath: '',
     draftEnabled: {},
     dirty: false,
     busy: false,
@@ -402,6 +407,7 @@
       state.config = res.config;
       state.doctor = res.doctor;
       state.runtime = res.runtime || {};
+      state.localVersion = res.localVersion || null;
       if (!state.dirty) {
         state.draftEnabled = { ...(res.config?.enabledModules || {}) };
       }
@@ -478,10 +484,82 @@
     }
     try {
       await navigator.clipboard.writeText(res.markdown || '');
-      showToast('已复制脱敏诊断报告，可直接粘贴到 GitHub Issue');
+      showToast('已复制脱敏诊断报告，可直接粘贴到 GitHub Issue 或群聊');
     } catch {
       showToast('请通过 CLI 运行 harness-studio diagnostic 复制');
     }
+  }
+
+  async function checkUpdateNow() {
+    state.busy = true;
+    renderAll();
+    const res = await rpc('checkUpdate');
+    state.busy = false;
+    state.updateInfo = res || null;
+    if (res && res.ok) {
+      showToast(res.hasUpdate ? `发现 ${res.behind} 个新提交（${res.localSha} -> ${res.remoteSha}）` : `已是最新版（v${res.version} @ ${res.localSha}）`);
+    } else {
+      showToast(res?.error || '检查更新失败');
+    }
+    renderAll();
+  }
+
+  async function runUpdateNow() {
+    state.busy = true;
+    renderAll();
+    const res = await rpc('runUpdate');
+    state.busy = false;
+    state.updateInfo = res || null;
+    if (res && res.ok) {
+      if (res.localSha) {
+        state.localVersion = { ...(state.localVersion || {}), version: res.version, localSha: res.localSha };
+      }
+      showToast(res.impact?.reloadHint || res.message || '更新完成');
+    } else {
+      showToast(res?.error || '更新失败');
+    }
+    renderAll();
+  }
+
+  async function copyUpdateCmd() {
+    try {
+      await navigator.clipboard.writeText('harness-studio update');
+      showToast('已复制命令：harness-studio update');
+    } catch {
+      showToast('请在终端运行：harness-studio update');
+    }
+  }
+
+  async function handleFeedbackAction(saveFile, rootEl) {
+    const category = rootEl?.getElementById('hs-fb-cat')?.value || state.feedbackCategory || '体验建议';
+    const summary = rootEl?.getElementById('hs-fb-summary')?.value?.trim() || state.feedbackSummary || '';
+    state.feedbackCategory = category;
+    state.feedbackSummary = summary;
+    state.busy = true;
+    renderAll();
+    const res = await rpc('exportFeedback', {
+      category,
+      summary,
+      saveFile: Boolean(saveFile),
+    });
+    state.busy = false;
+    if (!res || !res.ok) {
+      showToast(res?.error || '生成反馈包失败');
+      renderAll();
+      return;
+    }
+    if (saveFile) {
+      state.feedbackExportPath = res.displayPath || res.filePath || '';
+      showToast(`已导出反馈文件：${state.feedbackExportPath}（可直接发飞书/微信群）`);
+    } else {
+      try {
+        await navigator.clipboard.writeText(res.markdown || '');
+        showToast('已复制完整脱敏反馈包，可直接发群里或粘贴提交');
+      } catch {
+        showToast('请运行 harness-studio feedback 导出本地文件');
+      }
+    }
+    renderAll();
   }
 
   function renderModulesTab() {
@@ -689,28 +767,70 @@
       `;
     }).join('');
 
+    const ver = state.localVersion?.version || state.catalog?.version || '0.1.0';
+    const localSha = state.localVersion?.localSha || '';
+    const upd = state.updateInfo;
+    let updSummary = `当前版本 v${ver}${localSha ? ` @ ${localSha}` : ''}，点击检测远端是否有新版本。`;
+    if (upd) {
+      if (!upd.ok) {
+        updSummary = upd.error || '检查更新失败，可稍后重试或运行 harness-studio update。';
+      } else if (upd.updated) {
+        updSummary = `${upd.message || '更新完成'} ${upd.impact?.reloadHint || ''}`;
+      } else if (upd.hasUpdate) {
+        updSummary = `发现 ${upd.behind} 个新提交（${upd.localSha} → ${upd.remoteSha}）。${upd.impact?.reloadHint || ''}`;
+      } else {
+        updSummary = `已是最新版本（v${upd.version || ver}${upd.localSha ? ` @ ${upd.localSha}` : ''}）。`;
+      }
+    }
+
     return `
       <div class="sec-head">
         <div>
           <h3>环境体检与开源共创</h3>
-          <p class="sub">当前本地适配度 <b>${esc(score)}/100（${esc(gradeLabel)}）</b>，遇到问题可一键复制脱敏诊断包。</p>
+          <p class="sub">当前本地适配度 <b>${esc(score)}/100（${esc(gradeLabel)}）</b>，遇到问题可一键导出脱敏诊断包。</p>
         </div>
         <div class="btn-row">
           <button class="btn btn-ghost" id="hs-recheck-btn" ${state.busy ? 'disabled' : ''}>重新体检</button>
           <button class="btn btn-primary" id="hs-copy-diag-btn">复制脱敏诊断包</button>
         </div>
       </div>
-      <div class="checks-list">${rows}</div>
-      <div class="setting-group" style="margin-top:14px;">
+
+      <div class="setting-group" style="margin-bottom:14px;">
         <div class="setting-row" style="border-top:0;padding-top:0;">
           <div class="setting-label">
-            <b>参与 Harness Studio 开源共创</b>
-            <small>欢迎提交环境适配一手资料、产品体验建议或直接发起 PR。</small>
+            <b>版本检测与一键更新</b>
+            <small>${esc(updSummary)}</small>
           </div>
           <div class="btn-row">
-            <a class="btn btn-ghost" href="https://github.com/yiliqi78/harness-studio/issues/new/choose" target="_blank" rel="noreferrer">提交 Issue ↗</a>
-            <a class="btn btn-ghost" href="https://github.com/yiliqi78/harness-studio" target="_blank" rel="noreferrer">GitHub 仓库 ↗</a>
+            <button class="btn btn-ghost" id="hs-check-upd-btn" ${state.busy ? 'disabled' : ''}>检测更新</button>
+            ${upd?.ok && upd?.hasUpdate && !upd?.updated ? `<button class="btn btn-primary" id="hs-run-upd-btn" ${state.busy ? 'disabled' : ''}>一键更新</button>` : ''}
+            <button class="btn btn-ghost" id="hs-copy-upd-btn">复制更新命令</button>
           </div>
+        </div>
+      </div>
+
+      <div class="checks-list">${rows}</div>
+
+      <div class="setting-group" style="margin-top:14px;">
+        <div class="setting-row" style="border-top:0;padding-top:0;align-items:flex-start;">
+          <div class="setting-label">
+            <b>免 GitHub 账号快速反馈（推荐内部同事使用）</b>
+            <small>无需登录 GitHub：写一句话即可一键导出本地脱敏反馈文件，直接拖进飞书/微信群发给维护者。${state.feedbackExportPath ? ` 最近导出：${esc(state.feedbackExportPath)}` : ''}</small>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <select id="hs-fb-cat" class="field-input" style="width:132px;flex:none;">
+            <option value="体验建议" ${state.feedbackCategory === '体验建议' ? 'selected' : ''}>体验建议</option>
+            <option value="Bug 报错" ${state.feedbackCategory === 'Bug 报错' ? 'selected' : ''}>Bug 报错</option>
+            <option value="环境适配" ${state.feedbackCategory === '环境适配' ? 'selected' : ''}>环境适配</option>
+          </select>
+          <input id="hs-fb-summary" class="field-input" style="flex:1;min-width:200px;" placeholder="一句话说说遇到的问题或建议（可留空直接导出诊断）" value="${esc(state.feedbackSummary)}" />
+        </div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn btn-primary" id="hs-fb-export-btn" ${state.busy ? 'disabled' : ''}>导出反馈文件（发群用）</button>
+          <button class="btn btn-ghost" id="hs-fb-copy-btn" ${state.busy ? 'disabled' : ''}>复制完整反馈</button>
+          <a class="btn btn-ghost" href="https://github.com/yiliqi78/harness-studio/issues/new/choose" target="_blank" rel="noreferrer">GitHub 提交 Issue ↗</a>
+          <a class="btn btn-ghost" href="https://github.com/yiliqi78/harness-studio" target="_blank" rel="noreferrer">GitHub 仓库 ↗</a>
         </div>
       </div>
     `;
@@ -889,6 +1009,17 @@
     root.getElementById('hs-init-ws-btn')?.addEventListener('click', () => saveWorkspaceAndInit(true, root));
     root.getElementById('hs-save-id-btn')?.addEventListener('click', () => saveWorkspaceAndInit(false, root));
     root.getElementById('hs-copy-diag-btn')?.addEventListener('click', copyDiagnostic);
+    root.getElementById('hs-check-upd-btn')?.addEventListener('click', checkUpdateNow);
+    root.getElementById('hs-run-upd-btn')?.addEventListener('click', runUpdateNow);
+    root.getElementById('hs-copy-upd-btn')?.addEventListener('click', copyUpdateCmd);
+    root.getElementById('hs-fb-cat')?.addEventListener('change', (e) => {
+      state.feedbackCategory = e.target.value || '体验建议';
+    });
+    root.getElementById('hs-fb-summary')?.addEventListener('input', (e) => {
+      state.feedbackSummary = e.target.value || '';
+    });
+    root.getElementById('hs-fb-export-btn')?.addEventListener('click', () => handleFeedbackAction(true, root));
+    root.getElementById('hs-fb-copy-btn')?.addEventListener('click', () => handleFeedbackAction(false, root));
 
     root.getElementById('hs-theme-enable')?.addEventListener('change', (e) => {
       const api = window.__harnessTheme;

@@ -1,0 +1,40 @@
+name: "✨ 功能与体验建议"
+description: "分享使用体验、交互打磨想法，或建议新增某个实用能力"
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块
+      options:
+        - "引导中心 / 全局设置 (harness-studio)"
+        - "角色管理 (role-manager)"
+        - "任务管理 (daily-session-hub)"
+        - "系统中控 (system-control)"
+        - "团队通讯 (tiny-inbox)"
+        - "思维行囊 (mind-pack)"
+        - "超级小熊 (praise-me)"
+        - "主题外观 (harness-theme)"
+        - "全局架构 / 安装升级体验"
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: 使用场景与当前痛点
+      placeholder: "例如：在什么情况下卡住了，或者觉得哪一步不够顺手..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望体验或建议方案
+      placeholder: "你希望它变成什么样？"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: 脱敏诊断报告（可选）
+      placeholder: "如需附带环境信息，可运行 harness-studio diagnostic 或在设置页点击「复制脱敏诊断包」后粘贴..."

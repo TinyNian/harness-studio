@@ -16,9 +16,12 @@ import {
 } from '../../src/config.mjs';
 import {
   detectLegacyPluginConflicts,
+  exportFeedbackFile,
   formatDiagnosticMarkdown,
+  formatFeedbackBundleMarkdown,
   runDoctor,
 } from '../../src/doctor.mjs';
+import { checkUpdate, getLocalVersionInfo, performUpdate } from '../../src/updater.mjs';
 
 const require = createRequire(import.meta.url);
 const { readActivePort, listWorkbenchTargets, CdpSession } = require('../../src/cdp.cjs');
@@ -173,6 +176,7 @@ async function handleRpc(rawPayload, session) {
         config: loadConfig(),
         doctor: lastDoctorReport,
         runtime: getRuntimeSummary(),
+        localVersion: getLocalVersionInfo(),
       };
     } else if (action === 'runDoctor') {
       lastDoctorReport = await runDoctor();
@@ -212,6 +216,28 @@ async function handleRpc(rawPayload, session) {
       const report = await runDoctor();
       lastDoctorReport = report;
       res = { ok: true, markdown: formatDiagnosticMarkdown(report), report };
+    } else if (action === 'exportFeedback') {
+      const report = await runDoctor();
+      lastDoctorReport = report;
+      const opts = {
+        category: payload?.category || '体验建议',
+        summary: payload?.summary || '',
+        detail: payload?.detail || '',
+      };
+      if (payload?.saveFile) {
+        const saved = exportFeedbackFile(report, opts);
+        res = { ...saved, report };
+      } else {
+        res = { ok: true, markdown: formatFeedbackBundleMarkdown(report, opts), report };
+      }
+    } else if (action === 'checkUpdate') {
+      res = checkUpdate();
+    } else if (action === 'runUpdate') {
+      const upd = performUpdate({ dryRun: Boolean(payload?.dryRun) });
+      if (upd.ok && upd.updated && !upd.impact?.needsAppRestart && upd.impact?.affectedModules?.length) {
+        try { reconcileModules(); } catch {}
+      }
+      res = upd;
     }
   } catch (err) {
     res = { ok: false, error: String(err?.message || err) };
