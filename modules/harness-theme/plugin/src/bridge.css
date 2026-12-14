@@ -256,9 +256,9 @@ body[data-harness-theme="1"] :is(
   font-weight: 600 !important;
 }
 
-/* 会话列表行：默认透明，鼠标经过浮起白底（--raise + --ht-sh-ctl） */
+/* 会话列表行：默认透明，鼠标经过浮起白底胶囊（与选中态 --r-pill 轮廓完全一致） */
 body[data-harness-theme="1"] :is([data-testid="conversation-row-sidebar"], .agy-sidebar-row) {
-  border-radius: var(--r-sm) !important;
+  border-radius: var(--r-pill) !important;
   color: var(--ink-2) !important;
   overflow: hidden !important;
   border-top: 0 !important;
@@ -317,7 +317,7 @@ body[data-harness-theme="1"] :is([data-testid="conversation-row-sidebar"], .agy-
 
 body[data-harness-theme="1"] :is([data-testid="conversation-row-sidebar"], .agy-sidebar-row, [data-testid="conversation-row-history"]) :is(.agy-row-actions, .agy-row-shortcut-badge)::before {
   background: linear-gradient(var(--ht-row-bg, var(--paper)), var(--ht-row-bg, var(--paper))), var(--paper) !important;
-  border-radius: 0 var(--r-sm) var(--r-sm) 0 !important;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0 !important;
 }
 
 body[data-harness-theme="1"] :is(
