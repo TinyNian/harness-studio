@@ -167,6 +167,12 @@ class RoleHandler(BaseHTTPRequestHandler):
             EVENTS.unsubscribe(q)
 
     def do_GET(self) -> None:  # noqa: N802
+        try:
+            self._handle_get()
+        except Exception as exc:
+            self._send_json(500, {"ok": False, "error": str(exc) or type(exc).__name__})
+
+    def _handle_get(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
@@ -284,6 +290,12 @@ class RoleHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"ok": False, "error": f"Unknown endpoint: {path}"})
 
     def do_POST(self) -> None:  # noqa: N802
+        try:
+            self._handle_post()
+        except Exception as exc:
+            self._send_json(500, {"ok": False, "error": str(exc) or type(exc).__name__})
+
+    def _handle_post(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
@@ -418,16 +430,13 @@ class RoleHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/avatars/generate":
-            try:
-                res = avatar_gen.generate_preview_avatar(
-                    name=str(body.get("name") or ""),
-                    summary=str(body.get("summary") or ""),
-                    scenarios=str(body.get("scenarios") or ""),
-                    values=str(body.get("values") or ""),
-                    extra_prompt=str(body.get("prompt") or ""),
-                )
-            except Exception as exc:
-                res = {"ok": False, "error": str(exc)}
+            res = avatar_gen.generate_preview_avatar(
+                name=str(body.get("name") or ""),
+                summary=str(body.get("summary") or ""),
+                scenarios=str(body.get("scenarios") or ""),
+                values=str(body.get("values") or ""),
+                extra_prompt=str(body.get("prompt") or ""),
+            )
             if res.get("ok"):
                 _notify_counts()
             self._send_json(200 if res.get("ok") else 400, res)
@@ -471,14 +480,11 @@ class RoleHandler(BaseHTTPRequestHandler):
                 self._send_json(200 if res.get("ok") else 400, res)
                 return
             if len(parts) == 2 and parts[1] == "avatar":
-                try:
-                    res = avatar_gen.generate_role_avatar(
-                        parts[0],
-                        extra_prompt=str(body.get("prompt") or ""),
-                        force=True,
-                    )
-                except Exception as exc:
-                    res = {"ok": False, "error": str(exc)}
+                res = avatar_gen.generate_role_avatar(
+                    parts[0],
+                    extra_prompt=str(body.get("prompt") or ""),
+                    force=True,
+                )
                 if res.get("ok"):
                     _notify_counts()
                 self._send_json(200 if res.get("ok") else 400, res)

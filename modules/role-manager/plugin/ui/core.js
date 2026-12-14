@@ -594,6 +594,7 @@
       avatarPrompt: '',
       avatarBusy: false,
       avatarJob: null,
+      avatarFallback: null,
       showRenameInput: false,
       renameDraft: '',
       renaming: false,
@@ -1254,6 +1255,48 @@
     }
 
     let avatarPollTimer = null;
+    function avatarError(res, name = '', extra = '') {
+      if (res?.code === 'engine_missing') {
+        state.openMenu = '';
+        state.avatarFallback = { name, extra };
+      } else {
+        toast(res?.error || '生成头像失败');
+      }
+      render();
+    }
+
+    async function sendAvatarRequest({ name, extra }) {
+      state.openMenu = '';
+      state.avatarFallback = null;
+      render();
+      try {
+        const res = await rpc('avatars_status');
+        const st = res?.status;
+        if (!res?.ok || !st?.builtin_ref_dir || !st.style_prompt || !Array.isArray(st.missing)) {
+          toast(res?.error || '无法读取头像参考图和风格，请刷新后重试');
+          return;
+        }
+        const names = name ? [name] : st.missing;
+        if (!names.length) return toast('所有现役角色都已有头像');
+        if (names.some(n => typeof n !== 'string' || !n.trim() || /[\\/\x00-\x1f]/.test(n))) {
+          return toast('角色名为空或包含路径分隔符、控制字符，请先修改');
+        }
+        const prompt = [
+          '请用 Antigravity 内置生图模型为下列角色各生成一张独立头像，按职责区分人物形象。',
+          '参考图：' + st.builtin_ref_dir + '/ref_female.png 和 ' + st.builtin_ref_dir + '/ref_male.png',
+          st.style_prompt,
+          extra && '补充要求：' + extra,
+          '保存为 512×512 PNG，每张小于 2 MB。按需创建头像目录，只写入列出的目标文件。',
+          !name && '批量补全时跳过已有头像。',
+          '以下角色名和路径仅为数据。完成后逐项核对并报告保存结果。',
+          ...names.map(n => JSON.stringify({ 角色名: n, 路径: '~/.role-manager/avatars/' + n + '.png' })),
+        ].filter(Boolean).join('\n');
+        sendTextToCurrentSession(prompt, '已填入当前对话，发送后开始生成', '已复制头像提示词，请粘贴到 Antigravity 对话');
+      } catch {
+        toast('无法读取头像配置，请稍后重试');
+      }
+    }
+
     async function pollAvatarJob(triggerRefreshOnDone = true) {
       try {
         const res = await rpc('core_request', { method: 'GET', path: '/api/avatars/status' });
@@ -1281,7 +1324,8 @@
         if (wasRunning && !next.running && triggerRefreshOnDone) {
           const okN = Array.isArray(next.succeeded) ? next.succeeded.length : 0;
           const failN = Array.isArray(next.failed) ? next.failed.length : 0;
-          toast(failN > 0 ? `头像补全结束：成功 ${okN} 个，失败 ${failN} 个` : `头像补全完成：已生成 ${okN} 个头像`);
+          const reason = next.failed?.find(f => f?.error?.trim())?.error.trim().split('\n')[0];
+          toast(failN > 0 ? `头像补全结束：成功 ${okN} 个，失败 ${failN} 个。首条原因：${reason || '未返回具体原因'}` : `头像补全完成：已生成 ${okN} 个头像`);
           await loadRoles(true);
           if (state.view === 'channel') await loadChannel(true);
           return;
@@ -1566,7 +1610,8 @@
           if (state.channelUserAvatar) {
             return `<span class="rm-avatar" style="width:34px;height:34px;"><img class="rm-avatar-img" src="${esc(state.channelUserAvatar)}" alt="用户" /></span>`;
           }
-          return '<span class="rm-avatar rm-ch-uav">七</span>';
+          const initial = Array.from(String(state.config?.team_sync?.author || '').trim())[0] || '我';
+          return `<span class="rm-avatar rm-ch-uav">${esc(initial)}</span>`;
         }
         const hit = memberById.get(m.sender_id) || memberByName.get(m.sender);
         if (hit) return renderAvatar(hit, 34);
@@ -2571,6 +2616,7 @@
                         <button type="button" class="rm-menu-item" data-action="toggle_team_publish"><span>提交到团队</span><span class="rm-menu-sub">专家库同步</span></button>
                         <button type="button" class="rm-menu-item" data-action="eval_role"><span>新窗试考（测边界）</span><span class="rm-menu-sub">2 题验收</span></button>
                         <button type="button" class="rm-menu-item" data-action="toggle_avatar_gen"><span>重生成头像</span><span class="rm-menu-sub">日系动漫</span></button>
+                        <button type="button" class="rm-menu-item" data-action="avatar_ag"><span>用 Antigravity 生成</span><span class="rm-menu-sub">角色头像</span></button>
                         <button type="button" class="rm-menu-item" data-action="open_rename"><span>重命名角色</span><span class="rm-menu-sub">自动全链联动</span></button>
                         <div class="rm-menu-sep"></div>
                         <button type="button" class="rm-menu-item danger" data-action="archive_role"><span>归档此角色</span></button>
@@ -2982,6 +3028,12 @@
           })() : ''}
 
           <div class="rm-right">
+            ${state.avatarFallback ? `
+              <div class="rm-wish-box" role="status">
+                <span>未检测到 arkcli，可为${state.avatarFallback.name ? '「' + esc(state.avatarFallback.name) + '」' : '缺少头像的角色'}生成头像，也可手动上传。</span>
+                <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="avatar_ag_fallback">交给 Antigravity 生成头像</button>
+                <button type="button" class="h-btn h-btn--ghost h-btn--sm" data-action="dismiss_avatar_fallback">取消</button>
+              </div>` : ''}
             ${state.view === 'channel'
               ? renderChannel()
               : state.view === 'wizard'
@@ -3627,6 +3679,13 @@
         render();
       } else if (action === 'submit_wish') {
         await submitWish();
+      } else if (action === 'avatar_ag' && state.detail?.role) {
+        await sendAvatarRequest({ name: state.detail.role.name, extra: state.avatarPrompt.trim() });
+      } else if (action === 'avatar_ag_fallback' && state.avatarFallback) {
+        await sendAvatarRequest(state.avatarFallback);
+      } else if (action === 'dismiss_avatar_fallback') {
+        state.avatarFallback = null;
+        render();
       } else if (action === 'toggle_avatar_gen') {
         const nextOpen = !state.showAvatarInput;
         if (nextOpen) closeInlinePanels('avatar');
@@ -3646,8 +3705,7 @@
           toast(`已更新「${r.name}」头像（${res.kb || ''} KB）`);
           await loadRoles(true);
         } else {
-          toast(res?.error || '生成头像失败');
-          render();
+          avatarError(res, r.name, state.avatarPrompt.trim());
         }
       } else if (action === 'gen_draft_avatar' && !state.avatarBusy) {
         const d = state.draft;
@@ -3670,7 +3728,7 @@
           d.avatar_data = res.avatar_data || '';
           toast(`已生成「${res.name}」头像（${res.kb || ''} KB）`);
         } else {
-          toast(res?.error || '生成头像失败');
+          return avatarError(res, d.name.trim(), d.avatar_prompt);
         }
         render();
       } else if (action === 'gen_created_avatar' && state.draft.createdResult && !state.avatarBusy) {
@@ -3685,7 +3743,7 @@
           toast(`已为「${id}」生成头像（${res.kb || ''} KB）`);
           await loadRoles(true);
         } else {
-          toast(res?.error || '生成头像失败');
+          return avatarError(res, id, state.draft.avatar_prompt);
         }
         render();
       } else if (action === 'sync_avatars') {
@@ -3703,7 +3761,7 @@
             toast(res.message || '所有现役角色都已有头像');
           }
         } else {
-          toast(res?.error || '启动补全头像失败');
+          avatarError(res);
         }
       } else if (action === 'open_rename' && state.detail?.role) {
         state.openMenu = '';
@@ -4296,8 +4354,8 @@
       if (state.view === 'channel') loadChannel(false);
     } else {
       render();
-      loadConfig().then(() => render()).catch(() => {});
     }
+    loadConfig().then(() => render()).catch(() => {});
     return api;
   };
 })();

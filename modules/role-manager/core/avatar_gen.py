@@ -115,9 +115,17 @@ def _find_arkcli() -> str:
         Path("/usr/local/bin/arkcli"),
     ]
     for c in candidates:
-        if c.exists() and os.access(c, os.X_OK):
+        if c.is_file() and os.access(c, os.X_OK):
             return str(c)
     return ""
+
+
+def _engine_missing() -> dict[str, Any]:
+    return {
+        "ok": False,
+        "code": "engine_missing",
+        "error": "当前未检测到 arkcli 生图工具，可使用「交给 Antigravity 生成头像」或手动上传",
+    }
 
 
 def _resolve_ref_paths(cfg: dict[str, Any], profile: dict[str, Any]) -> list[Path]:
@@ -393,6 +401,8 @@ def generate_role_avatar(
     force: bool = True,
 ) -> dict[str, Any]:
     """Generate (or regenerate) a single role's avatar and save to ~/.role-manager/avatars/<role>.png."""
+    if not _find_arkcli():
+        return _engine_missing()
     detail = role_store.get_role_detail(role_name)
     if not detail.get("ok"):
         return {"ok": False, "error": detail.get("error") or f"未找到角色：{role_name}"}
@@ -441,6 +451,8 @@ def generate_preview_avatar(
     extra_prompt: str = "",
 ) -> dict[str, Any]:
     """Generate an avatar during manual role creation (before or after role folder exists)."""
+    if not _find_arkcli():
+        return _engine_missing()
     clean_name = re.sub(r'[\\/:*?"<>|]+', "", str(name or "").strip())
     if not clean_name:
         return {"ok": False, "error": "请先填写角色名称，再点击生成头像"}
@@ -510,6 +522,12 @@ def get_job_status() -> dict[str, Any]:
         st["succeeded"] = list(_JOB_STATE["succeeded"])
         st["failed"] = list(_JOB_STATE["failed"])
     missing = [r["name"] for r in list_missing_avatars()]
+    st.update(
+        engine_available=bool(_find_arkcli()),
+        engine="arkcli",
+        builtin_ref_dir=str(BUILTIN_REF_DIR),
+        style_prompt=DEFAULT_STYLE_PROMPT,
+    )
     st["missing"] = missing
     st["missing_count"] = len(missing)
     return {"ok": True, "status": st}
@@ -522,6 +540,8 @@ def batch_generate_avatars(
     workers: int = 3,
 ) -> dict[str, Any]:
     """Generate avatars for missing or selected active roles (supports concurrent workers)."""
+    if not _find_arkcli():
+        return _engine_missing()
     data = role_store.list_roles()
     active_roles = data.get("roles") or []
     targets: list[dict[str, Any]] = []
@@ -596,6 +616,8 @@ def start_sync_job_async(
         if _JOB_STATE["running"]:
             return {"ok": True, "already_running": True, "status": dict(_JOB_STATE)}
 
+    if not _find_arkcli():
+        return _engine_missing()
     targets = list_missing_avatars() if only_missing else (role_store.list_roles().get("roles") or [])
     if not targets:
         return {"ok": True, "started": False, "total": 0, "message": "所有现役角色都已有头像"}

@@ -14,6 +14,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "modules" / "role-manager" / "core"))
 
+import avatar_gen
 import role_api
 import role_store
 import team_sync
@@ -204,7 +205,7 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(role_store.read_role_file("旧入口", "@local/PERSONA.md")["content"], "唤醒词：@@系统中控")
         self.assertNotEqual(detail["default_content"], "唤醒词：@@系统中控")
 
-    def test_http_permissions_and_revision_conflict(self):
+    def http_client(self):
         server = role_api.QuietThreadingHTTPServer(("127.0.0.1", 0), role_api.RoleHandler)
         self.addCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
@@ -218,6 +219,89 @@ class RoleTests(unittest.TestCase):
             res = conn.getresponse()
             return res.status, json.loads(res.read())
 
+        return request
+
+    def test_project_discovery_and_initialization(self):
+        request = self.http_client()
+        project = self.ws / "01_项目" / "样例"
+        other = self.ws / "01_进行中" / "已有"
+        project.mkdir(parents=True)
+        (other / "_项目经理").mkdir(parents=True)
+        (other.parent / "_隐藏").mkdir()
+        (other.parent / "文件").touch()
+        status, data = request("GET", "/api/projects/discover")
+        self.assertEqual(status, 200)
+        self.assertCountEqual([(r["name"], r["has_pm"], r["registered"]) for r in data["candidates"]],
+                              [("已有", True, False), ("样例", False, False)])
+
+        role_store.save_config({"project_roots": [str(project.parent)]})
+        self.assertEqual(len(role_store.discover_project_candidates()["candidates"]), 2)
+        body = {"project_root": str(project), "name": "进度管理"}
+        status, data = request("POST", "/api/projects/init-pm", body)
+        self.assertEqual(status, 200, data)
+        files = {"identity.md", "MILESTONES.md", "TIMELINE.md", "MEMORY.md", "WISH.md"}
+        pm = project / "_项目经理"
+        self.assertEqual(set(data["created_files"]), files)
+        self.assertEqual({f.name for f in pm.iterdir()}, files)
+        self.assertEqual(data["role_id"], body["name"])
+        self.assertIn("@@进度管理", (pm / "identity.md").read_text())
+        (pm / "MEMORY.md").write_text("保留原文")
+        again = role_store.init_project_manager(str(project / ".." / project.name))
+        self.assertTrue(again["already_existed"])
+        self.assertEqual(again["role_name"], body["name"])
+        self.assertEqual((pm / "MEMORY.md").read_text(), "保留原文")
+        self.assertEqual([r["path"] for r in json.loads(self.local.read_text())["projects"]], [str(pm)])
+        roles = [r for r in role_store.list_roles()["roles"] if r["org_tier"] == "project"]
+        self.assertEqual([(r["id"], r["project_root"]) for r in roles], [(body["name"], str(project))])
+        registered = [r for r in role_store.discover_project_candidates()["candidates"] if r["registered"]]
+        self.assertEqual([r["path"] for r in registered], [str(project)])
+        adopted = role_store.init_project_manager(str(other))
+        self.assertEqual(adopted["role_id"], "已有项目经理")
+        self.assertEqual(set(adopted["created_files"]), files)
+        conflict = self.ws / "另一个项目"
+        conflict.mkdir()
+        self.assertFalse(role_store.init_project_manager(str(conflict), body["name"])["ok"])
+        self.assertFalse((conflict / "_项目经理").exists())
+
+    def test_project_invalid_targets(self):
+        for path in ("", "/", str(self.home), str(self.ws / "missing")):
+            self.assertFalse(role_store.init_project_manager(path)["ok"])
+        (self.ws / "_项目经理").symlink_to(self.home)
+        self.assertFalse(role_store.init_project_manager(str(self.ws))["ok"])
+        self.assertFalse((self.home / "identity.md").exists())
+
+    def test_http_unexpected_errors(self):
+        request = self.http_client()
+        for method, path, fn in (("GET", "/api/projects/discover", "discover_project_candidates"),
+                                 ("POST", "/api/projects/init-pm", "init_project_manager")):
+            with patch.object(role_store, fn, side_effect=RuntimeError("测试异常")):
+                self.assertEqual(request(method, path), (500, {"ok": False, "error": "测试异常"}))
+
+    def test_avatar_engine_missing(self):
+        request = self.http_client()
+        with patch.object(avatar_gen, "_find_arkcli", return_value=""):
+            status, data = request("GET", "/api/avatars/status")
+            self.assertEqual(status, 200)
+            st = data["status"]
+            self.assertFalse(st["engine_available"])
+            self.assertEqual(st["engine"], "arkcli")
+            self.assertIn("莫兰迪", st["style_prompt"])
+            for filename in ("ref_female.png", "ref_male.png"):
+                self.assertTrue((Path(st["builtin_ref_dir"]) / filename).is_file())
+            with patch.object(avatar_gen, "batch_generate_avatars") as batch:
+                for path in ("/api/avatars/sync", "/api/avatars/generate", "/api/roles/sample/avatar"):
+                    status, res = request("POST", path, {"name": "sample"})
+                    self.assertEqual(status, 400)
+                    self.assertFalse(res["ok"])
+                    self.assertEqual(res["code"], "engine_missing")
+                    self.assertIn("Antigravity", res["error"])
+                batch.assert_not_called()
+            with patch.object(avatar_gen, "ThreadPoolExecutor") as pool:
+                self.assertEqual(avatar_gen.batch_generate_avatars()["code"], "engine_missing")
+                pool.assert_not_called()
+
+    def test_http_permissions_and_revision_conflict(self):
+        request = self.http_client()
         status, data = request("GET", "/api/roles")
         self.assertEqual(status, 200)
         plugin = next(r for r in data["roles"] if r["plugin_id"] == "system-control")

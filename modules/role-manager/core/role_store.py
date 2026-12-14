@@ -2155,7 +2155,7 @@ def discover_project_candidates() -> dict[str, Any]:
     """Scan the active workspace and configured project roots for projects suitable for a PM role."""
     cfg = load_config()
     workspace = _expand(cfg.get("workspaceDir") or "")
-    roles = list_roles().get("active") or []
+    roles = list_roles()["roles"]
     registered_roots: set[str] = set()
     registered_pm_dirs: set[str] = set()
     for r in roles:
@@ -2293,11 +2293,21 @@ def init_project_manager(project_root: str, name: str = "") -> dict[str, Any]:
 
     proj_name = proj_real.name
     role_name = str(name or "").strip() or f"{proj_name}项目经理"
-    trigger = f"@@{role_name}"
+    if any(c in role_name for c in ("/", "\\", "\0", "\n", "\r")):
+        return {"ok": False, "error": "角色名不能包含路径分隔符或换行符"}
     pm_dir = proj_real / "_项目经理"
-    pm_dir.mkdir(parents=True, exist_ok=True)
+    if pm_dir.is_symlink() or (pm_dir.exists() and not pm_dir.is_dir()):
+        return {"ok": False, "error": "_项目经理 必须是项目内的普通目录"}
+    for role in list_roles()["roles"]:
+        if role["real_path"] == str(pm_dir) and role["org_tier"] == "project":
+            role_name = role["name"]
+            break
+        if role["name"] == role_name:
+            return {"ok": False, "error": f"已有同名角色，请换一个名称：{role_name}"}
+    trigger = f"@@{role_name}"
+    pm_dir.mkdir(exist_ok=True)
 
-    today = time.strftime("%Y-%m-%d")
+    today = datetime.now().strftime("%Y-%m-%d")
     templates = {
         "identity.md": (
             f"# {role_name}\n\n"
@@ -2335,9 +2345,14 @@ def init_project_manager(project_root: str, name: str = "") -> dict[str, Any]:
     created_files: list[str] = []
     for fname, content in templates.items():
         fpath = pm_dir / fname
-        if not fpath.exists():
-            fpath.write_text(content, encoding="utf-8")
-            created_files.append(fname)
+        try:
+            with fpath.open("x", encoding="utf-8") as fp:
+                fp.write(content)
+        except FileExistsError:
+            if not fpath.is_file() or fpath.is_symlink():
+                return {"ok": False, "error": f"无法初始化，{fname} 不是普通文件"}
+            continue
+        created_files.append(fname)
 
     # Register into local config projects list (dedup by resolved path)
     cfg = _local_config()
@@ -2367,7 +2382,7 @@ def init_project_manager(project_root: str, name: str = "") -> dict[str, Any]:
         save_config({"projects": projects})
 
     # Resolve the newly scanned role id so UI can select it immediately
-    roles = list_roles().get("active") or []
+    roles = list_roles()["roles"]
     matched = next(
         (r for r in roles if r.get("org_tier") == "project" and str(r.get("real_path") or "") == pm_real_str),
         None,
