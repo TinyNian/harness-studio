@@ -45,6 +45,15 @@
     '#' + NAV_POP_ID + ' .ht-pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:inherit;padding:7px 8px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left}',
     '#' + NAV_POP_ID + ' .ht-pop-item:hover{background:var(--fill-1,rgba(125,125,135,.12))}',
     '#' + NAV_POP_ID + ' .ht-pop-chk{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--acc,#3b6cf6)}',
+    // 原版状态下左下角快捷切肤条自包含样式（不依赖 bridge.css，点「原版」后仍可随时一键切回皮肤）
+    '#' + DOCK_ID + '{display:flex;align-items:center;gap:6px;margin:8px 10px 10px;padding:4px 6px;border-radius:999px;border:1px solid var(--line,rgba(125,125,135,.18));background:var(--surface,rgba(128,128,138,.08));color:var(--ink,inherit);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);box-sizing:border-box;flex-shrink:0}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]) #' + DOCK_ID + '{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f4f4f6}',
+    '#' + DOCK_ID + ' .ht-nav-btn{appearance:none;border:0;background:transparent;color:inherit;opacity:.72;width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}',
+    '#' + DOCK_ID + ' .ht-nav-btn:hover{opacity:1;background:rgba(125,125,135,.14)}',
+    '#' + DOCK_ID + ' .ht-seg{display:inline-flex;flex:1;min-width:0;gap:2px;padding:2px;border-radius:999px;background:var(--fill-2,rgba(125,125,135,.1))}',
+    '#' + DOCK_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:inherit;opacity:.74;flex:1;height:24px;padding:0 6px;border-radius:999px;font-size:11.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,opacity .14s ease}',
+    '#' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:var(--raise,#ffffff);color:var(--ink,#18181b);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]) #' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
   ].join('\n');
 
   let stopped = false;
@@ -140,13 +149,15 @@
     }
   }
 
-  function teardownSuiteHost() {
+  function teardownSuiteHost(keepDock = false) {
     removeStyle(SPEC_STYLE_ID);
     removeStyle(BRIDGE_STYLE_ID);
     const brand = document.getElementById(BRAND_ID);
     if (brand && brand.parentNode) brand.parentNode.removeChild(brand);
-    const dock = document.getElementById(DOCK_ID);
-    if (dock && dock.parentNode) dock.parentNode.removeChild(dock);
+    if (!keepDock) {
+      const dock = document.getElementById(DOCK_ID);
+      if (dock && dock.parentNode) dock.parentNode.removeChild(dock);
+    }
     const html = document.documentElement;
     const body = document.body;
     if (html) {
@@ -358,19 +369,23 @@
   }
 
   function mountSuiteSidebarDock(eff) {
-    if (!eff.active || eff.family !== 'suite' || !eff.options.showSidebarPill) {
+    const allowDock = (!eff.active || eff.family === 'suite') && eff.options.showSidebarPill;
+    if (!allowDock) {
       const existing = document.getElementById(DOCK_ID);
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
       return;
     }
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS);
     const sidebarCol = findSidebarColumn();
     if (!sidebarCol) return;
     let dock = document.getElementById(DOCK_ID);
     if (dock) {
       if (dock.parentElement !== sidebarCol) sidebarCol.appendChild(dock);
       dock.querySelectorAll('[data-ht-mode]').forEach((b) => {
-        b.setAttribute('aria-pressed', String(b.getAttribute('data-ht-mode') === eff.variant));
+        b.setAttribute('aria-pressed', String(eff.active && b.getAttribute('data-ht-mode') === eff.variant));
       });
+      const offEl = dock.querySelector('[data-ht-off]');
+      if (offEl) offEl.setAttribute('aria-pressed', String(!eff.active));
       return;
     }
 
@@ -398,7 +413,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.setAttribute('data-ht-mode', it.id);
-      b.setAttribute('aria-pressed', String(eff.variant === it.id));
+      b.setAttribute('aria-pressed', String(eff.active && eff.variant === it.id));
       b.textContent = it.label;
       b.addEventListener('click', () => Bus.setGlobal({ enabled: true, family: 'suite', variant: it.id }));
       seg.appendChild(b);
@@ -407,7 +422,8 @@
     const offBtn = document.createElement('button');
     offBtn.type = 'button';
     offBtn.setAttribute('data-ht-off', '1');
-    offBtn.title = '关闭主题并还原 Antigravity 原版界面';
+    offBtn.setAttribute('aria-pressed', String(!eff.active));
+    offBtn.title = '关闭主题并还原 Antigravity 原版界面（左下角切肤条仍保留，随时可一键切回）';
     offBtn.textContent = '原版';
     offBtn.addEventListener('click', () => Bus.disableHost());
     seg.appendChild(offBtn);
@@ -424,7 +440,7 @@
     const body = document.body;
 
     if (!eff.active) {
-      teardownSuiteHost();
+      teardownSuiteHost(true);
       teardownExternalEngine();
       if (html) {
         html.removeAttribute('data-theme-family');
@@ -437,6 +453,7 @@
         body.removeAttribute('data-theme-mode');
       }
       applyHiddenNav();
+      mountSuiteSidebarDock(eff);
       mountFallbackSettingsSection();
       return;
     }
@@ -668,6 +685,8 @@
       if (eff.active && eff.family === 'suite') {
         if (!document.getElementById(BRAND_ID)) mountSuiteBrandHeader();
         if (!document.getElementById(DOCK_ID)) mountSuiteSidebarDock(eff);
+      } else if (!eff.active && eff.options.showSidebarPill && !document.getElementById(DOCK_ID)) {
+        mountSuiteSidebarDock(eff);
       }
       if (!window.__harnessStudio && !document.getElementById(SETTINGS_SEC_ID)) {
         mountFallbackSettingsSection();
