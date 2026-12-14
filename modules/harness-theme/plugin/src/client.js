@@ -13,6 +13,7 @@
   const SPEC_STYLE_ID = 'harness-theme-spec-css';
   const BRIDGE_STYLE_ID = 'harness-theme-bridge-css';
   const BRAND_ID = 'harness-theme-brand';
+  const FLOAT_NAV_BTN_ID = 'harness-theme-float-nav-btn';
   const SETTINGS_STYLE_ID = 'harness-theme-settings-css';
   const DOCK_ID = 'harness-theme-dock';
   const NAV_POP_ID = 'harness-theme-nav-pop';
@@ -38,23 +39,37 @@
     '#' + SETTINGS_SEC_ID + ' .ht-seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:999px;background:var(--fill-2,var(--ht-seg));flex-wrap:wrap}',
     '#' + SETTINGS_SEC_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:var(--ink-3,var(--ht-muted));height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}',
     '#' + SETTINGS_SEC_ID + ' .ht-seg button[aria-pressed="true"]{background:var(--raise,var(--ht-btn));color:var(--ink,var(--ht-btn-ink));font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}',
+    // 极淡微光呼吸动效（常驻入口轻提示，悬停/展开时静止，遵循减弱动效偏好）
+    '@keyframes ht-subtle-breathe{0%,72%,100%{box-shadow:0 0 0 0 rgba(124,92,250,0);opacity:.82}86%{box-shadow:0 0 0 4px rgba(124,92,250,.14);opacity:1}}',
+    '#' + BRAND_ID + ' .ht-brand-icon-btn, #' + FLOAT_NAV_BTN_ID + '{animation:ht-subtle-breathe 6.5s ease-in-out infinite}',
+    '#' + BRAND_ID + ' .ht-brand-icon-btn:hover, #' + BRAND_ID + ' .ht-brand-icon-btn[aria-expanded="true"], #' + FLOAT_NAV_BTN_ID + ':hover, #' + FLOAT_NAV_BTN_ID + '[aria-expanded="true"]{animation:none;opacity:1}',
+    '@media (prefers-reduced-motion: reduce){#' + BRAND_ID + ' .ht-brand-icon-btn, #' + FLOAT_NAV_BTN_ID + '{animation:none}}',
+    // 原版/非套件皮肤下的常驻悬浮入口按钮
+    '#' + FLOAT_NAV_BTN_ID + '{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:20;appearance:none;border:1px solid rgba(125,125,135,.2);background:rgba(255,255,255,.78);color:#27272a;width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(8px);transition:background-color .15s ease,border-color .15s ease}',
+    '#' + FLOAT_NAV_BTN_ID + ' svg{width:14px;height:14px}',
+    '#' + FLOAT_NAV_BTN_ID + ':hover{background:#ffffff;border-color:rgba(124,92,250,.45)}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]) #' + FLOAT_NAV_BTN_ID + '{background:rgba(36,38,44,.82);color:#e4e4e7;border-color:rgba(255,255,255,.16)}',
+    // 弹窗内快捷外观切换区 + 底部全局设置快捷跳转（套件与原版共用结构）
+    '#' + NAV_POP_ID + ' .ht-pop-theme-sec{padding:2px 2px 10px;margin-bottom:8px;border-bottom:1px solid var(--line,rgba(125,125,135,.16))}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;padding:0 2px}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:999px;background:var(--fill-2,rgba(125,125,135,.11))}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-seg button{appearance:none;border:0;background:transparent;color:var(--ink-2,inherit);height:26px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-seg button:hover{color:var(--ink,inherit)}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-seg button[aria-pressed="true"]{background:var(--raise,#ffffff);color:var(--ink,#18181b);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-theme-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
+    '#' + NAV_POP_ID + ' .ht-pop-foot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line,rgba(125,125,135,.16))}',
+    '#' + NAV_POP_ID + ' .ht-pop-settings-btn{display:flex;align-items:center;justify-content:space-between;width:100%;appearance:none;border:0;background:var(--fill-1,rgba(125,125,135,.08));color:var(--ink,inherit);padding:8px 10px;border-radius:10px;font-size:12px;font-weight:500;font-family:inherit;cursor:pointer;transition:background-color .14s ease}',
+    '#' + NAV_POP_ID + ' .ht-pop-settings-btn:hover{background:var(--fill-2,rgba(125,125,135,.16))}',
     // 以下兜底样式仅在「原版无皮肤」状态生效（body:not([data-harness-theme="1"])），绝不覆盖 bridge.css 的精美视觉
-    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:248px;max-height:70vh;overflow:auto;padding:12px;border-radius:18px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:254px;max-height:76vh;overflow:auto;padding:12px;border-radius:18px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + NAV_POP_ID + '{background:#1e2026;color:#f4f4f6;border-color:rgba(255,255,255,.14)}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 10px;border-bottom:1px solid var(--line,rgba(125,125,135,.16));margin-bottom:6px}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-title{font-size:12.5px;font-weight:600}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-reset{border:0;background:rgba(125,125,135,.12);color:inherit;font-size:11.5px;cursor:pointer;padding:3px 10px;border-radius:999px}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:inherit;padding:7px 8px;border-radius:10px;font-size:12.5px;cursor:pointer;text-align:left}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item:hover{background:rgba(125,125,135,.1)}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-chk{width:18px;height:18px;border-radius:999px;border:1.5px solid rgba(125,125,135,.35);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#ffffff}',
-    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item[data-visible="1"] .ht-pop-chk{background:#3b6cf6;border-color:#3b6cf6;color:#ffffff}',
-    'body:not([data-harness-theme="1"]) #' + DOCK_ID + '{display:flex;align-items:center;gap:6px;margin:8px 10px 10px;padding:4px 6px;border-radius:999px;border:1px solid rgba(125,125,135,.18);background:rgba(128,128,138,.08);color:inherit;font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);box-sizing:border-box;flex-shrink:0}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + DOCK_ID + '{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f4f4f6}',
-    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-nav-btn{appearance:none;border:0;background:transparent;color:inherit;opacity:.72;width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}',
-    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-nav-btn:hover{opacity:1;background:rgba(125,125,135,.14)}',
-    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg{display:inline-flex;flex:1;min-width:0;gap:2px;padding:2px;border-radius:999px;background:rgba(125,125,135,.1)}',
-    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:inherit;opacity:.74;flex:1;height:24px;padding:0 6px;border-radius:999px;font-size:11.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,opacity .14s ease}',
-    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:#ffffff;color:#18181b;opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item[data-visible="1"] .ht-pop-chk{background:#7c5cfa;border-color:#7c5cfa;color:#ffffff}',
   ].join('\n');
 
   let stopped = false;
@@ -184,7 +199,57 @@
     return el;
   }
 
+  function makeSlidersIcon() {
+    return svgNode('svg', {
+      viewBox: '0 0 16 16',
+      fill: 'none',
+      'aria-hidden': 'true',
+    }, [
+      svgNode('path', { d: 'M2.5 4.2h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
+      svgNode('path', { d: 'M2.5 8h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
+      svgNode('path', { d: 'M2.5 11.8h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
+      svgNode('circle', { cx: '5.5', cy: '4.2', r: '1.35', fill: 'currentColor' }),
+      svgNode('circle', { cx: '10.5', cy: '8', r: '1.35', fill: 'currentColor' }),
+      svgNode('circle', { cx: '6.8', cy: '11.8', r: '1.35', fill: 'currentColor' }),
+    ]);
+  }
+
+  function removeFloatingNavTrigger() {
+    const el = document.getElementById(FLOAT_NAV_BTN_ID);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function mountFloatingNavTrigger() {
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS);
+    const navWrap = document.querySelector('[data-testid="sidebar-navigation-items"]');
+    if (!navWrap || !navWrap.parentElement) return;
+    const targetRow = navWrap.previousElementSibling || navWrap.parentElement;
+    if (!targetRow) return;
+    const existing = document.getElementById(FLOAT_NAV_BTN_ID);
+    if (existing) {
+      if (existing.parentElement !== targetRow) targetRow.appendChild(existing);
+      return;
+    }
+    if (getComputedStyle(targetRow).position === 'static') {
+      targetRow.style.position = 'relative';
+    }
+    const btn = document.createElement('button');
+    btn.id = FLOAT_NAV_BTN_ID;
+    btn.type = 'button';
+    btn.title = '外观切换与侧栏菜单管理';
+    btn.setAttribute('aria-label', '外观切换与侧栏菜单管理');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.appendChild(makeSlidersIcon());
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openNavPopover(btn);
+    });
+    targetRow.appendChild(btn);
+  }
+
   function mountSuiteBrandHeader() {
+    removeFloatingNavTrigger();
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS);
     const navWrap = document.querySelector('[data-testid="sidebar-navigation-items"]');
     if (!navWrap || !navWrap.parentElement) return;
     const host = navWrap.parentElement;
@@ -232,21 +297,10 @@
     custBtn.id = 'harness-theme-brand-nav-btn';
     custBtn.type = 'button';
     custBtn.className = 'ht-brand-icon-btn';
-    custBtn.title = '自定义侧栏显示项';
-    custBtn.setAttribute('aria-label', '自定义侧栏显示项');
+    custBtn.title = '外观切换与侧栏菜单管理';
+    custBtn.setAttribute('aria-label', '外观切换与侧栏菜单管理');
     custBtn.setAttribute('aria-expanded', 'false');
-    custBtn.appendChild(svgNode('svg', {
-      viewBox: '0 0 16 16',
-      fill: 'none',
-      'aria-hidden': 'true',
-    }, [
-      svgNode('path', { d: 'M2.5 4.2h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
-      svgNode('path', { d: 'M2.5 8h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
-      svgNode('path', { d: 'M2.5 11.8h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
-      svgNode('circle', { cx: '5.5', cy: '4.2', r: '1.35', fill: 'currentColor' }),
-      svgNode('circle', { cx: '10.5', cy: '8', r: '1.35', fill: 'currentColor' }),
-      svgNode('circle', { cx: '6.8', cy: '11.8', r: '1.35', fill: 'currentColor' }),
-    ]));
+    custBtn.appendChild(makeSlidersIcon());
     custBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       openNavPopover(custBtn);
@@ -280,8 +334,10 @@
   function closeNavPopover() {
     const pop = document.getElementById(NAV_POP_ID);
     if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
-    const btn = document.getElementById('harness-theme-nav-cust-btn');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
+    for (const id of ['harness-theme-brand-nav-btn', FLOAT_NAV_BTN_ID]) {
+      const btn = document.getElementById(id);
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
     if (outsideClickHandler) {
       document.removeEventListener('pointerdown', outsideClickHandler, true);
       outsideClickHandler = null;
@@ -295,9 +351,53 @@
       return;
     }
     const items = collectSidebarNavItems();
+    const eff = Bus.getEffective('host');
     const pop = document.createElement('div');
     pop.id = NAV_POP_ID;
 
+    // 区块 1：快捷外观切换（素白 / 春带彩 / 暗夜 + 右侧轻量原版还原）
+    const themeSec = document.createElement('div');
+    themeSec.className = 'ht-pop-theme-sec';
+    const themeRow = document.createElement('div');
+    themeRow.className = 'ht-pop-theme-row';
+    const themeTitle = document.createElement('span');
+    themeTitle.className = 'ht-pop-title';
+    themeTitle.textContent = '外观风格';
+    const nativeBtn = document.createElement('button');
+    nativeBtn.type = 'button';
+    nativeBtn.className = 'ht-pop-reset';
+    nativeBtn.textContent = !eff.active ? '当前原版' : '恢复原版';
+    nativeBtn.addEventListener('click', () => {
+      Bus.disableHost();
+      closeNavPopover();
+    });
+    themeRow.appendChild(themeTitle);
+    themeRow.appendChild(nativeBtn);
+    themeSec.appendChild(themeRow);
+
+    const themeSeg = document.createElement('div');
+    themeSeg.className = 'ht-pop-theme-seg';
+    const quickThemes = [
+      { id: 'her', label: '素白' },
+      { id: 'spring', label: '春带彩' },
+      { id: 'night', label: '暗夜' },
+    ];
+    for (const qt of quickThemes) {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.textContent = qt.label;
+      tb.setAttribute('aria-pressed', String(eff.active && eff.family === 'suite' && eff.variant === qt.id));
+      tb.addEventListener('click', () => {
+        Bus.setGlobal({ enabled: true, family: 'suite', variant: qt.id });
+        themeSeg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === tb)));
+        nativeBtn.textContent = '恢复原版';
+      });
+      themeSeg.appendChild(tb);
+    }
+    themeSec.appendChild(themeSeg);
+    pop.appendChild(themeSec);
+
+    // 区块 2：侧栏菜单显示管理
     const head = document.createElement('div');
     head.className = 'ht-pop-head';
     const title = document.createElement('span');
@@ -311,8 +411,11 @@
       hiddenNav.clear();
       saveHiddenNav();
       applyHiddenNav();
+      const liveAnchor = (anchorEl && document.contains(anchorEl))
+        ? anchorEl
+        : (document.getElementById('harness-theme-brand-nav-btn') || document.getElementById(FLOAT_NAV_BTN_ID));
       closeNavPopover();
-      openNavPopover(anchorEl);
+      openNavPopover(liveAnchor);
     });
     head.appendChild(title);
     head.appendChild(resetBtn);
@@ -353,6 +456,27 @@
       pop.appendChild(row);
     }
 
+    // 区块 3：快捷直达 Harness Studio 全局设置
+    const foot = document.createElement('div');
+    foot.className = 'ht-pop-foot';
+    const settingsBtn = document.createElement('button');
+    settingsBtn.type = 'button';
+    settingsBtn.className = 'ht-pop-settings-btn';
+    const sLbl = document.createElement('span');
+    sLbl.textContent = 'Harness Studio 全局设置';
+    const sArr = document.createElement('span');
+    sArr.textContent = '→';
+    settingsBtn.appendChild(sLbl);
+    settingsBtn.appendChild(sArr);
+    settingsBtn.addEventListener('click', () => {
+      closeNavPopover();
+      if (window.__harnessStudio && typeof window.__harnessStudio.open === 'function') {
+        window.__harnessStudio.open('appearance');
+      }
+    });
+    foot.appendChild(settingsBtn);
+    pop.appendChild(foot);
+
     document.body.appendChild(pop);
     const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: 16, top: window.innerHeight - 60, bottom: window.innerHeight - 28 };
     const popRect = pop.getBoundingClientRect();
@@ -372,69 +496,10 @@
     document.addEventListener('pointerdown', outsideClickHandler, true);
   }
 
-  function mountSuiteSidebarDock(eff) {
-    const allowDock = (!eff.active || eff.family === 'suite') && eff.options.showSidebarPill;
-    if (!allowDock) {
-      const existing = document.getElementById(DOCK_ID);
-      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-      return;
-    }
-    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS);
-    const sidebarCol = findSidebarColumn();
-    if (!sidebarCol) return;
-    let dock = document.getElementById(DOCK_ID);
-    if (dock) {
-      if (dock.parentElement !== sidebarCol) sidebarCol.appendChild(dock);
-      dock.querySelectorAll('[data-ht-mode]').forEach((b) => {
-        b.setAttribute('aria-pressed', String(eff.active && b.getAttribute('data-ht-mode') === eff.variant));
-      });
-      const offEl = dock.querySelector('[data-ht-off]');
-      if (offEl) offEl.setAttribute('aria-pressed', String(!eff.active));
-      return;
-    }
-
-    dock = document.createElement('div');
-    dock.id = DOCK_ID;
-
-    const navBtn = document.createElement('button');
-    navBtn.id = 'harness-theme-nav-cust-btn';
-    navBtn.type = 'button';
-    navBtn.className = 'ht-nav-btn';
-    navBtn.title = '自定义侧栏显示项';
-    navBtn.setAttribute('aria-label', '自定义侧栏显示项');
-    navBtn.setAttribute('aria-expanded', 'false');
-    navBtn.textContent = '☰';
-    navBtn.addEventListener('click', () => openNavPopover(navBtn));
-
-    const seg = document.createElement('div');
-    seg.className = 'ht-seg';
-    const quickItems = [
-      { id: 'her', label: '素白' },
-      { id: 'spring', label: '春带彩' },
-      { id: 'night', label: '暗夜' },
-    ];
-    for (const it of quickItems) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('data-ht-mode', it.id);
-      b.setAttribute('aria-pressed', String(eff.active && eff.variant === it.id));
-      b.textContent = it.label;
-      b.addEventListener('click', () => Bus.setGlobal({ enabled: true, family: 'suite', variant: it.id }));
-      seg.appendChild(b);
-    }
-
-    const offBtn = document.createElement('button');
-    offBtn.type = 'button';
-    offBtn.setAttribute('data-ht-off', '1');
-    offBtn.setAttribute('aria-pressed', String(!eff.active));
-    offBtn.title = '关闭主题并还原 Antigravity 原版界面（左下角切肤条仍保留，随时可一键切回）';
-    offBtn.textContent = '原版';
-    offBtn.addEventListener('click', () => Bus.disableHost());
-    seg.appendChild(offBtn);
-
-    dock.appendChild(navBtn);
-    dock.appendChild(seg);
-    sidebarCol.appendChild(dock);
+  function mountSuiteSidebarDock() {
+    // 底部重复切肤条已收拢至左上角常驻菜单入口，把左下角空间完整还给原生 Settings
+    const existing = document.getElementById(DOCK_ID);
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
   }
 
   function applyHostState() {
@@ -444,7 +509,7 @@
     const body = document.body;
 
     if (!eff.active) {
-      teardownSuiteHost(true);
+      teardownSuiteHost();
       teardownExternalEngine();
       if (html) {
         html.removeAttribute('data-theme-family');
@@ -457,7 +522,7 @@
         body.removeAttribute('data-theme-mode');
       }
       applyHiddenNav();
-      mountSuiteSidebarDock(eff);
+      mountFloatingNavTrigger();
       mountFallbackSettingsSection();
       return;
     }
@@ -491,6 +556,7 @@
       mountSuiteSidebarDock(eff);
     } else if (eff.family === 'archive') {
       teardownSuiteHost();
+      mountFloatingNavTrigger();
       const engineCfg = {
         managedByUnified: true,
         enabled: true,
@@ -512,6 +578,7 @@
       }
     } else if (eff.family === 'mochi') {
       teardownSuiteHost();
+      mountFloatingNavTrigger();
       const engineCfg = {
         managedByUnified: true,
         enabled: true,
@@ -688,9 +755,8 @@
       const eff = Bus.getEffective('host');
       if (eff.active && eff.family === 'suite') {
         if (!document.getElementById(BRAND_ID)) mountSuiteBrandHeader();
-        if (!document.getElementById(DOCK_ID)) mountSuiteSidebarDock(eff);
-      } else if (!eff.active && eff.options.showSidebarPill && !document.getElementById(DOCK_ID)) {
-        mountSuiteSidebarDock(eff);
+      } else if (!document.getElementById(FLOAT_NAV_BTN_ID)) {
+        mountFloatingNavTrigger();
       }
       if (!window.__harnessStudio && !document.getElementById(SETTINGS_SEC_ID)) {
         mountFallbackSettingsSection();
@@ -740,6 +806,7 @@
     }
     teardownSuiteHost();
     teardownExternalEngine();
+    removeFloatingNavTrigger();
     removeStyle(NAV_HIDE_STYLE_ID);
     removeStyle(SETTINGS_STYLE_ID);
     restoreHiddenNav();
