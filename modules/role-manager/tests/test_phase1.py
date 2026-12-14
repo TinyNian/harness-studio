@@ -1,4 +1,5 @@
 """Phase 1 integration tests. All configuration and writes live in a temporary HOME."""
+import base64
 import json
 import os
 import shutil
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "modules" / "role-manager" / "core"))
 
 import avatar_gen
+import channel_store
 import role_api
 import role_store
 import team_sync
@@ -276,6 +278,43 @@ class RoleTests(unittest.TestCase):
                                  ("POST", "/api/projects/init-pm", "init_project_manager")):
             with patch.object(role_store, fn, side_effect=RuntimeError("测试异常")):
                 self.assertEqual(request(method, path), (500, {"ok": False, "error": "测试异常"}))
+
+    def test_builtin_avatars(self):
+        expected = {
+            "role-manager": "角色管理", "daily-session-hub": "任务管理",
+            "system-control": "系统中控", "tiny-inbox": "团队通讯",
+            "mind-pack": "思维行囊", "praise-me": "超级小熊",
+        }
+        self.cfg["enabledModules"] = dict.fromkeys(expected, True)
+        self.studio.write_text(json.dumps(self.cfg))
+        self.assertFalse(list(avatar_gen.avatars_dir().iterdir()))
+        with patch.object(channel_store, "_check_port", return_value=False):
+            members = {m["plugin_id"]: m for m in channel_store.list_members()}
+        missing = avatar_gen.get_job_status()["status"]["missing"]
+        for pid, name in expected.items():
+            with self.subTest(pid=pid):
+                role = self.plugin(pid)
+                uri = role["avatar_data"]
+                self.assertTrue(uri.startswith("data:image/png;base64,"))
+                raw = base64.b64decode(uri.split(",", 1)[1], validate=True)
+                self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual(raw, (role_store.BUILTIN_AVATARS_DIR / f"{name}.png").read_bytes())
+                self.assertEqual(role_store._find_avatar_data(pid, None), uri)
+                self.assertEqual(role_store.get_role_detail(role["id"])["role"]["avatar_data"], uri)
+                self.assertEqual(members[pid]["avatar_data"], uri)
+                self.assertTrue(avatar_gen.has_avatar(name))
+                self.assertNotIn(role["name"], missing)
+        for alias, pid in (("Harness产品经理", "system-control"), ("Tiny Inbox", "tiny-inbox")):
+            self.assertEqual(role_store._find_avatar_data(alias, None), members[pid]["avatar_data"])
+
+    def test_local_avatar_overrides_builtin(self):
+        role = self.plugin("role-manager")
+        custom = self.plugin("mind-pack")["avatar_data"]
+        self.assertNotEqual(role["avatar_data"], custom)
+        avatar_gen.avatar_file_path(role["name"]).write_bytes(base64.b64decode(custom.split(",")[1]))
+        self.assertEqual(self.plugin("role-manager")["avatar_data"], custom)
+        self.assertEqual(role_store.get_role_detail(role["id"])["role"]["avatar_data"], custom)
+        self.assertNotIn(role["name"], avatar_gen.get_job_status()["status"]["missing"])
 
     def test_avatar_engine_missing(self):
         request = self.http_client()

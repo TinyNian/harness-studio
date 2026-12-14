@@ -903,16 +903,20 @@
       return list.find((x) => x.id === roleId) || null;
     }
 
-    async function loadRoles(keepSelection = true) {
-      loadIdeas().then(() => {
-        const cntEl = shell.querySelector('.rm-idea-cnt');
-        if (cntEl) {
-          cntEl.textContent = String(state.ideasOpenCount);
-          cntEl.hidden = state.ideasOpenCount <= 0;
-        }
-      });
-      loadInsights(false, true);
+    async function loadRoles(keepSelection = true, { resume = false } = {}) {
+      const detailSeq = detailReqSeq;
+      if (!resume) {
+        loadIdeas().then(() => {
+          const cntEl = shell.querySelector('.rm-idea-cnt');
+          if (cntEl) {
+            cntEl.textContent = String(state.ideasOpenCount);
+            cntEl.hidden = state.ideasOpenCount <= 0;
+          }
+        });
+        loadInsights(false, true);
+      }
       const res = await rpc('roles_list');
+      if (resume && (!canResume() || detailSeq !== detailReqSeq || !res?.ok)) return;
       if (!res?.ok) {
         toast(res?.error || '加载角色列表失败');
         return;
@@ -927,6 +931,13 @@
       state.counts = res.counts || state.counts;
       if (typeof onCountsChange === 'function') onCountsChange(state.counts);
 
+      // Keep the current document and scroll position when the host regains focus.
+      if (resume) {
+        const current = [...state.roles, ...state.archivedRoles].find(r => r.id === state.detail?.role?.id);
+        if (current) state.detail.role.avatar_data = current.avatar_data;
+        if (state.view !== 'channel') render();
+        return;
+      }
       if (!state.configured && !state.roles.length && state.view === 'detail') {
         await loadConfig();
         state.view = 'settings';
@@ -987,6 +998,13 @@
         return;
       }
       state.detail = res;
+      if (res.role) {
+        const { id, avatar_data, warnings, summary } = res.role;
+        for (const list of [state.roles, state.archivedRoles]) {
+          const row = list.find(r => r.id === id);
+          if (row) Object.assign(row, { avatar_data, warnings, summary });
+        }
+      }
       state.activeFile = res.default_file || '';
       state.fileContent = res.default_preview ?? res.default_content ?? '';
       state.fileMtimeNs = res.default_revision ?? res.default_mtime_ns ?? null;
@@ -1358,7 +1376,7 @@
             channelPollTimer = null;
             return;
           }
-          loadChannel(true);
+          loadChannel(true, { poll: true });
         }, 1600);
       } else if (!needPoll && channelPollTimer) {
         clearInterval(channelPollTimer);
@@ -1366,13 +1384,12 @@
       }
     }
 
-    async function loadChannel(silent = false) {
+    async function loadChannel(silent = false, { poll = false } = {}) {
       if (!silent) { state.channelLoading = true; render(); }
       const prevLen = (state.channelMessages || []).length;
       const prevLastId = prevLen > 0 ? String(state.channelMessages[prevLen - 1]?.id || '') : '';
       const prevTypingSig = JSON.stringify(state.channelTyping || {});
-      const cachedAvatars = new Map((state.channelMembers || []).filter((m) => m.avatar_data).map((m) => [m.id, m.avatar_data]));
-      const hasAvatars = cachedAvatars.size > 0 && Boolean(state.channelUserAvatar);
+      const hasAvatars = poll && state.channelMembers.some(m => m.avatar_data) && Boolean(state.channelUserAvatar);
       const res = await rpc('core_request', {
         method: 'GET',
         path: '/api/channel',
@@ -1380,11 +1397,14 @@
       });
       state.channelLoading = false;
       if (res && res.ok) {
-        const nextMembers = (res.members || []).map((m) => (
-          m.avatar_data ? m : Object.assign({}, m, { avatar_data: cachedAvatars.get(m.id) || '' })
-        ));
-        state.channelMembers = nextMembers;
-        if (res.user_avatar_data) state.channelUserAvatar = res.user_avatar_data;
+        const members = res.members || [];
+        if (hasAvatars) {
+          const current = new Map(state.channelMembers.map(m => [m.id, m.avatar_data]));
+          for (const m of members) m.avatar_data = current.get(m.id) || '';
+        } else {
+          state.channelUserAvatar = res.user_avatar_data || '';
+        }
+        state.channelMembers = members;
         state.channelMessages = res.messages || [];
         state.channelTyping = res.typing || { active: false, actors: [], phase: '' };
       }
@@ -1394,7 +1414,7 @@
       const hasNew = nextLen !== prevLen || nextLastId !== prevLastId;
       const typingChanged = JSON.stringify(state.channelTyping || {}) !== prevTypingSig;
       const menuOpen = Boolean(state.openMenu || state.skinDrop);
-      if (!silent || ((hasNew || typingChanged) && !menuOpen)) {
+      if (!silent || ((hasNew || typingChanged || !poll) && !menuOpen && canResume())) {
         render();
         if (!silent || hasNew) {
           const feed = shell.querySelector('[data-ch-feed]');
@@ -3378,15 +3398,7 @@
           if (!confirmDiscardDirty('切换到角色档案')) return;
           state.view = 'detail';
           state.channelConfirmClear = false;
-          if (!state.selectedId) {
-            const vis = filteredList();
-            const firstId = vis[0]?.id || '';
-            if (firstId) {
-              await loadDetail(firstId, { skipDirtyCheck: true });
-              return;
-            }
-          }
-          render();
+          await loadRoles(true);
         }
       } else if (action === 'view_channel' || action === 'toggle_channel') {
         if (state.view !== 'channel') {
@@ -3419,7 +3431,7 @@
       } else if (action === 'toggle_insights') {
         if (state.view === 'insights') {
           state.view = 'detail';
-          render();
+          await loadRoles(true);
         } else {
           if (!confirmDiscardDirty('切换到角色洞察')) return;
           state.view = 'insights';
@@ -4333,6 +4345,11 @@
         if (state.openMenu === 'skin' || state.view === 'settings') render();
       },
       destroy: () => {
+        state.open = false;
+        window.removeEventListener('focus', autoRefreshOnResume);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        clearInterval(channelPollTimer);
+        clearInterval(avatarPollTimer);
         if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }
         window.removeEventListener(PALETTE_EVENT, onGlobalPaletteChange);
         window.removeEventListener('storage', onStoragePaletteChange);
@@ -4340,23 +4357,23 @@
     };
 
     let lastAutoRefreshAt = 0;
-    function autoRefreshOnResume() {
-      if (!state.open) return;
-      const now = Date.now();
-      if (now - lastAutoRefreshAt < 3000) return;
-      if (state.view === 'channel') {
-        if (state.channelSending) return;
-        lastAutoRefreshAt = now;
-        loadChannel(true);
-        return;
-      }
-      if (state.editMode || state.fileDirty || state.showRenameInput || state.showTeamPublish || state.showWishInput || state.showAvatarInput || state.view !== 'detail') return;
-      lastAutoRefreshAt = now;
-      loadRoles(true);
+    function canResume() {
+      return state.open && ['detail', 'channel', 'insights'].includes(state.view)
+        && !state.editMode && !state.fileDirty && !state.openMenu && !state.skinDrop
+        && !state.showRenameInput && !state.showTeamPublish && !state.showWishInput
+        && !state.showAvatarInput && !state.channelSending && !state.channelCtxMenu && !state.channelAtOpen;
     }
-    document.addEventListener('visibilitychange', () => {
+    function autoRefreshOnResume() {
+      const now = Date.now();
+      if (!canResume() || now - lastAutoRefreshAt < 3000) return;
+      lastAutoRefreshAt = now;
+      loadRoles(true, { resume: true });
+      if (state.view === 'channel') loadChannel(true);
+    }
+    function onVisibilityChange() {
       if (document.visibilityState === 'visible') autoRefreshOnResume();
-    });
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('focus', autoRefreshOnResume);
 
     if (standalone) {

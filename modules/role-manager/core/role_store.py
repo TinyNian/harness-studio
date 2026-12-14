@@ -25,6 +25,20 @@ from workflow_discovery import declared_triggers, scan_plugin_personas, studio_c
 
 PARTNER_FILES = ("AGENTS.md", "SOUL.md", "USER.md", "MEMORY.md")
 OVERRIDE = "@override"
+BUILTIN_AVATARS_DIR = REPO_ROOT / "plugin" / "assets" / "builtin-avatars"
+BUILTIN_AVATAR_NAMES = {
+    "role-manager": "角色管理",
+    "daily-session-hub": "任务管理",
+    "system-control": "系统中控",
+    "harness产品经理": "系统中控",
+    "系统主管": "系统中控",
+    "tiny-inbox": "团队通讯",
+    "tiny inbox": "团队通讯",
+    "收件箱": "团队通讯",
+    "mind-pack": "思维行囊",
+    "praise-me": "超级小熊",
+    "我厉害吧": "超级小熊",
+}
 TEMPLATES_DIR = REPO_ROOT / "templates"
 MEMORY_LIMIT_BYTES = 15 * 1024  # 15 KB hard guideline from Role Designer v2
 
@@ -304,17 +318,24 @@ def _count_wish_items(wish_path: Path) -> dict[str, int]:
     return {"open": open_cnt, "pending_verify": pending_verify, "total": open_cnt + done_cnt}
 
 
-def _find_avatar_data(role_name: str, real_dir: Path) -> str:
-    """Return data URI for role avatar if present in role dir or ~/.role-manager/avatars/."""
-    candidates: list[Path] = []
-    for ext in (".png", ".webp", ".jpg", ".jpeg"):
-        candidates.append(real_dir / f"avatar{ext}")
-        candidates.append(data_dir() / "avatars" / f"{role_name}{ext}")
+def _find_avatar_data(role_name: str, real_dir: Path | None) -> str:
+    extensions = (".png", ".webp", ".jpg", ".jpeg")
+    local = data_dir() / "avatars"
+    candidates = []
+    if role_name and Path(role_name).name == role_name:
+        candidates.extend(local / f"{role_name}{ext}" for ext in extensions)
+    if real_dir:
+        candidates.extend(real_dir / f"avatar{ext}" for ext in extensions)
+    if role_name and Path(role_name).name == role_name:
+        candidates.append(BUILTIN_AVATARS_DIR / f"{role_name}.png")
+    alias = BUILTIN_AVATAR_NAMES.get(role_name.casefold())
+    if alias:
+        candidates.append(BUILTIN_AVATARS_DIR / f"{alias}.png")
     for fp in candidates:
         if fp.exists() and fp.is_file():
             try:
                 raw = fp.read_bytes()
-                if len(raw) > 2 * 1024 * 1024:
+                if not raw or len(raw) > 2 * 1024 * 1024:
                     continue
                 mime, _ = mimetypes.guess_type(str(fp))
                 mime = mime or "image/png"
@@ -670,6 +691,9 @@ def list_roles() -> dict[str, Any]:
             seen.add(name)
         override = (Path.home() / ".agent-inbox" / "persona.md" if pid == "tiny-inbox"
                     else data_dir() / "overrides" / f"{pid}.md")
+        # A workspace role matched by trigger can have a custom display name.
+        if not entry["avatar_data"]:
+            entry["avatar_data"] = _find_avatar_data(pid, None)
         entry.update(
             org_tier="plugin", is_plugin_persona=True, plugin_id=pid,
             plugin_display_name=display, plugin_repo_path=str(folder),

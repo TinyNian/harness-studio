@@ -353,7 +353,7 @@ def _shrink_avatar_data(data_url: str, key: str) -> str:
     """将动辄 400-500 KB 的 PNG base64 头像一次性缩成 96x96 JPEG（约 4-8 KB），防止撑爆 Sidecar 96MB 堆内存。"""
     if not data_url or len(data_url) < 24000 or not data_url.startswith("data:image/"):
         return data_url
-    sig = hashlib.md5(data_url[:256].encode("utf-8", errors="ignore") + str(len(data_url)).encode()).hexdigest()[:12]
+    sig = hashlib.sha256(data_url.encode("utf-8")).hexdigest()[:12]
     mem_key = f"{key}:{sig}"
     if mem_key in _THUMB_MEM_CACHE:
         return _THUMB_MEM_CACHE[mem_key]

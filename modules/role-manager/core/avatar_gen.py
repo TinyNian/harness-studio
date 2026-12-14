@@ -95,12 +95,7 @@ def avatar_file_path(role_name: str) -> Path:
 
 
 def has_avatar(role_name: str, real_dir: Path | None = None) -> bool:
-    for ext in (".png", ".webp", ".jpg", ".jpeg"):
-        if real_dir and (real_dir / f"avatar{ext}").is_file():
-            return True
-        if (avatars_dir() / f"{role_name}{ext}").is_file():
-            return True
-    return False
+    return bool(role_store._find_avatar_data(role_name, real_dir))
 
 
 def _find_arkcli() -> str:
@@ -434,10 +429,9 @@ def generate_role_avatar(
         return {"ok": False, "error": detail.get("error") or f"未找到角色：{role_name}"}
 
     role = detail["role"]
-    real_dir = Path(str(role.get("real_path") or ""))
     dst = avatar_file_path(role["name"])
 
-    if not force and has_avatar(role["name"], real_dir):
+    if not force and role.get("avatar_data"):
         return {
             "ok": True,
             "skipped": True,
@@ -537,7 +531,7 @@ def list_missing_avatars() -> list[dict[str, Any]]:
     data = role_store.list_roles()
     missing: list[dict[str, Any]] = []
     for r in data.get("roles") or []:
-        if not has_avatar(r["name"], Path(str(r.get("real_path") or ""))):
+        if not r.get("avatar_data"):
             missing.append(r)
     return missing
 
@@ -574,7 +568,7 @@ def batch_generate_avatars(
     for r in active_roles:
         if role_names is not None and r["name"] not in role_names:
             continue
-        if only_missing and has_avatar(r["name"], Path(str(r.get("real_path") or ""))):
+        if only_missing and r.get("avatar_data"):
             continue
         targets.append(r)
 
