@@ -1468,7 +1468,15 @@
                   </div>
                 </article>
               `;
-            }).join('') || '<div class="h-empty"><p class="h-empty__line">当前筛选下没有需求记录。</p></div>'}
+            }).join('') || (
+              !board.sync_configured && !(board.issues || []).length
+                ? `<div class="h-empty" style="max-width:460px;margin:28px auto;align-items:flex-start;text-align:left;padding:18px 20px;border-radius:14px;border:1px solid var(--line);background:var(--surface);">
+                    <div style="font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:6px;">尚未接入飞书双轨看板（可选高级联动）</div>
+                    <p class="h-empty__line" style="margin:0 0 8px;line-height:1.6;">这里支持打通飞书多维表格，用来集中同步和沉淀你的 Harness 迭代需求与改动记录。未接入飞书不影响其他模块正常使用。</p>
+                    <p class="h-empty__line" style="margin:0;font-size:12px;opacity:.78;line-height:1.55;">如需启用：在工作区 <code>06_Agents/_机制/双轨看板/</code> 配置 <code>sync_bitable.py</code> 并完成 <code>lark-cli auth login</code>，再点右上角「同步飞书」即可。</p>
+                  </div>`
+                : '<div class="h-empty"><p class="h-empty__line">当前筛选下没有需求记录。</p></div>'
+            )}
           </div>
         `;
       }

@@ -14,6 +14,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -140,6 +141,92 @@ def _build_exec_env() -> dict[str, str]:
             parts.insert(0, p)
     env["PATH"] = ":".join(parts)
     return env
+
+
+_FEISHU_PROBE_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def _probe_feishu_cli(force: bool = False) -> dict[str, Any]:
+    """轻量探测本机 lark-cli 安装与登录状态（15 秒 TTL 缓存，绝不泄露敏感 token）。"""
+    now = time.time()
+    if not force and _FEISHU_PROBE_CACHE["data"] is not None and now - float(_FEISHU_PROBE_CACHE["ts"]) < 15.0:
+        return dict(_FEISHU_PROBE_CACHE["data"])
+
+    env = _build_exec_env()
+    lark_bin = shutil.which("lark-cli", path=env.get("PATH", ""))
+    if not lark_bin:
+        for cand in (
+            Path("/opt/homebrew/bin/lark-cli"),
+            Path("/usr/local/bin/lark-cli"),
+            Path.home() / ".local" / "bin" / "lark-cli",
+            Path.home() / ".npm-global" / "bin" / "lark-cli",
+        ):
+            if cand.is_file() and os.access(cand, os.X_OK):
+                lark_bin = str(cand)
+                break
+
+    if not lark_bin:
+        res = {
+            "installed": False,
+            "version": "",
+            "logged_in": False,
+            "status": "not_installed",
+            "summary": "未安装 lark-cli",
+            "hint": "先在终端安装飞书 CLI，再执行 lark-cli auth login 完成授权。",
+            "command": "npm install -g @larksuite/cli",
+        }
+        _FEISHU_PROBE_CACHE["ts"] = now
+        _FEISHU_PROBE_CACHE["data"] = res
+        return dict(res)
+
+    version = ""
+    try:
+        vr = subprocess.run([lark_bin, "--version"], capture_output=True, text=True, timeout=3, env=env)
+        if vr.returncode == 0:
+            raw_v = (vr.stdout or vr.stderr or "").strip().splitlines()[0]
+            version = raw_v.replace("lark-cli", "").replace("version", "").strip()
+    except Exception:
+        pass
+
+    logged_in = False
+    try:
+        ar = subprocess.run([lark_bin, "auth", "status"], capture_output=True, text=True, timeout=3, env=env)
+        out = ((ar.stdout or "") + "\n" + (ar.stderr or "")).lower()
+        if ar.returncode == 0 and (
+            "logged in" in out
+            or "authenticated" in out
+            or "valid" in out
+            or "已登录" in out
+            or ("not logged" not in out and "unauthenticated" not in out and "unauthorized" not in out and out.strip() != "")
+        ):
+            logged_in = True
+    except Exception:
+        logged_in = False
+
+    if logged_in:
+        res = {
+            "installed": True,
+            "version": version,
+            "logged_in": True,
+            "status": "ready",
+            "summary": f"已打通（lark-cli {version}）".strip() if version else "已打通",
+            "hint": "本机飞书已授权，点击「立即同步」即可拉取最新群聊与私聊消息。",
+            "command": "",
+        }
+    else:
+        res = {
+            "installed": True,
+            "version": version,
+            "logged_in": False,
+            "status": "need_login",
+            "summary": f"已安装 {version}，待登录授权".strip() if version else "已安装，待登录授权",
+            "hint": "在终端运行一次 lark-cli auth login 完成飞书授权，再点「立即同步」。",
+            "command": "lark-cli auth login",
+        }
+
+    _FEISHU_PROBE_CACHE["ts"] = now
+    _FEISHU_PROBE_CACHE["data"] = res
+    return dict(res)
 
 
 def _load_json_file(path: Path, default: Any) -> Any:
@@ -886,12 +973,14 @@ def make_handler(token: str, sync_callback: Callable[[], dict[str, Any]] | None 
                 watcher_state = _load_json_file(WATCHER_STATE_PATH, {})
                 rules = _load_json_file(WATCHER_RULES_PATH, {})
                 counts = inbox_store.get_counts()
+                force_probe = (qs.get("refresh") or [""])[0] in ("1", "true")
                 self._send_json(
                     {
                         "ok": True,
                         "pid": os.getpid(),
                         "counts": counts,
                         "channels": state.get("health") or {},
+                        "feishu_cli": _probe_feishu_cli(force=force_probe),
                         "lark_quota": state.get("lark_quota") or {},
                         "watcher": {
                             "state": watcher_state,

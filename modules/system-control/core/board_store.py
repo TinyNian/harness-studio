@@ -283,6 +283,7 @@ def load_board_data() -> dict[str, Any]:
 
     return {
         "ok": True,
+        "sync_configured": SYNC_BITABLE.is_file(),
         "updated_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(csv_mtime)) if csv_mtime else "",
         "categories": CATEGORIES,
         "next_issue_code": f"H-{next_issue_num:03d}",

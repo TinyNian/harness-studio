@@ -555,6 +555,9 @@
         return `<div class="home"><header class="topbar" data-drag><span class="sp"></span>${topActions()}</header>
           <div class="home-body" id="stream"><p class="blank">${state.error ? esc(state.error) : '正在整理今天的消息…'}</p></div></div>`;
       }
+      if (data.loaded && !(data.threads || []).length && m.s.total === 0) {
+        return onboardingHtml();
+      }
       const n = m.open.length;
       return `<div class="home">
         <header class="topbar" data-drag><span class="home-date">${m.today ? m.date : `本周 ${esc(m.range)}`}</span><span class="sp"></span>${topActions()}</header>
@@ -797,13 +800,93 @@
           <button class="btn plain" data-do="flow:cancel" type="button">取消</button><button class="btn solid" type="submit">保存</button></div>
       </form>`;
     }
+    let healthBooting = false;
+    function ensureHealthLoaded(force = false) {
+      if (healthBooting) return;
+      if (!force && data.health) return;
+      healthBooting = true;
+      call('health', force ? { refresh: '1' } : {}).then((r) => {
+        healthBooting = false;
+        if (r && r.ok) {
+          data.health = r;
+          if (!disposed && (state.view === 'more' || state.view === 'home' || (state.view === 'inbox' && !cur()))) {
+            fillMain({ keepScroll: true });
+          }
+        }
+      }).catch(() => { healthBooting = false; });
+    }
+    function feishuBannerHtml() {
+      const h = data.health;
+      const fc = h && h.feishu_cli;
+      if (!fc) return '<p class="blank">正在探测本机飞书（lark-cli）状态…</p>';
+      const ok = fc.status === 'ready';
+      const cmdBtn = fc.command
+        ? `<button class="btn plain" data-do="copy:lark" type="button">复制命令</button>`
+        : '';
+      return `<div class="acct">
+        <span class="flow-ic">${icon(ok ? 'check' : 'bolt')}</span>
+        <div class="acct-t">飞书（lark-cli）<span>${esc(fc.hint || '')}</span></div>
+        <span class="${ok ? 'ok' : 'idle'}">${esc(fc.summary || '')}</span>
+        ${cmdBtn}
+      </div>`;
+    }
+    function onboardingHtml() {
+      ensureHealthLoaded(false);
+      const h = data.health;
+      const fc = (h && h.feishu_cli) || null;
+      const accts = (h && h.mail_accounts) || [];
+      const activeMail = accts.filter((a) => a.has_password && a.enabled).length;
+      const feishuOk = fc && fc.status === 'ready';
+      const step1Action = !fc ? ''
+        : fc.status === 'ready'
+          ? '<span class="ok">已完成</span>'
+          : `<button class="btn plain" data-do="copy:lark" type="button">复制：${esc(fc.command || 'lark-cli auth login')}</button>`;
+      return `<div class="more">
+        <div class="topbar" data-drag>
+          <span class="head-name">接入飞书与邮箱</span>
+          <span class="sp"></span>
+          <button class="btn plain" data-do="health:refresh" type="button">${icon('sync')}重新检测</button>
+          ${topActions()}
+        </div>
+        <div class="more-body" id="stream"><div>
+          <section class="sec sec--first">
+            <h3 class="sec-h">本机接入源状态<span class="sp"></span><button class="btn solid" data-do="sync" type="button">${icon('sync')}立即同步</button></h3>
+            ${feishuBannerHtml()}
+            <div class="acct">
+              <span class="flow-ic">${icon('mail')}</span>
+              <div class="acct-t">邮箱（IMAP / Gmail）<span>${activeMail > 0 ? `已接入 ${activeMail} 个邮箱并后台轮询中` : '可按需接入常用工作邮箱或 Agent 邮箱'}</span></div>
+              <span class="${activeMail > 0 ? 'ok' : 'idle'}">${activeMail > 0 ? `已接入 ${activeMail} 个` : '未配置'}</span>
+              <button class="btn plain" data-do="setup:mail" type="button">${activeMail > 0 ? '管理邮箱' : '去配置'}</button>
+            </div>
+          </section>
+          <section class="sec">
+            <h3 class="sec-h">三步快速上手</h3>
+            <div class="acct">
+              <span class="flow-ic">1</span>
+              <div class="acct-t">打通本机飞书（lark-cli）<span>${feishuOk ? '本机飞书已授权就绪，可直接同步群聊与私聊。' : '在终端完成一次 lark-cli 授权，即可安全拉取你的飞书消息。'}</span></div>
+              ${step1Action}
+            </div>
+            <div class="acct">
+              <span class="flow-ic">2</span>
+              <div class="acct-t">按需接入工作邮箱（可选）<span>在「设置 → 邮箱」中填写应用密码或触发 Gmail 同步。</span></div>
+              <button class="btn plain" data-do="setup:mail" type="button">打开邮箱设置</button>
+            </div>
+            <div class="acct">
+              <span class="flow-ic">3</span>
+              <div class="acct-t">拉取首批消息并交给助手值守<span>点击「立即同步」后，可在左侧浏览消息、一键转待办或开新会话处理。</span></div>
+              <button class="btn plain" data-do="sync" type="button">${icon('sync')}立即同步</button>
+            </div>
+          </section>
+        </div></div>
+      </div>`;
+    }
     function setupHtml() {
       const h = data.health;
       const ch = (h && h.channels) || {};
       const state1 = (key, label) => {
         const info = ch[key];
         const ok = info && info.ok !== false;
-        const text = !info ? '没有记录' : !info.ok ? (info.detail || '异常')
+        const text = !info ? '尚未同步' : !info.ok ? (info.detail || '异常')
           : key === 'imap_mail' && String(info.detail || '').includes('no enabled') ? '还没填应用密码' : '正常';
         return `<span class="kv${info && !ok ? ' bad' : ''}"><i></i>${label}<b>${esc(text)}</b></span>`;
       };
@@ -815,8 +898,9 @@
         : `<div class="acct"><span class="flow-ic">${icon('bolt')}</span><div class="acct-t">${esc(f.label)}<span>${esc(f.prompt)}</span></div><button class="btn plain" data-do="flow:edit:${esc(f.id)}" type="button">改提示词</button></div>`)).join('');
       const targets = opts.targets ? `<section class="sec"><h3 class="sec-h">新会话开在哪里</h3><div class="h-seg h-seg--sm">${opts.targets.map((t) => `<button class="${opts.getTarget() === t.id ? 'is-on' : ''}" data-target="${esc(t.id)}" aria-pressed="${opts.getTarget() === t.id}" type="button">${esc(t.label)}</button>`).join('')}</div></section>` : '';
       const looks = `<section class="sec"><h3 class="sec-h">外观主题</h3><div class="skin-row">${paletteSegHtml()}</div></section>`;
-      return `<section class="sec sec--first"><h3 class="sec-h">通道<span class="sp"></span><button class="btn plain" data-do="sync" type="button">${icon('sync')}立即同步</button></h3>
-          <div class="kvs">${h ? state1('lark_ws', '飞书长连接') + state1('lark', '飞书增量补查') + state1('agently_mail', 'agent.qq 邮箱') + state1('imap_mail', '通用邮箱') : '<p class="blank">正在读取…</p>'}</div></section>
+      return `<section class="sec sec--first"><h3 class="sec-h">本机飞书与通道<span class="sp"></span><button class="btn plain" data-do="health:refresh" type="button">${icon('sync')}刷新检测</button><button class="btn plain" data-do="sync" type="button">${icon('sync')}立即同步</button></h3>
+          ${feishuBannerHtml()}
+          <div class="kvs" style="margin-top:8px;">${h ? state1('lark_ws', '飞书长连接') + state1('lark', '飞书增量补查') + state1('agently_mail', 'agent.qq 邮箱') + state1('imap_mail', '通用邮箱') : '<p class="blank">正在读取…</p>'}</div></section>
         <section class="sec"><h3 class="sec-h">邮箱<span class="sp"></span><button class="btn plain" data-do="gmail:sync" title="开一个会话，让 agent 把 Gmail 最新邮件同步进来" type="button">${icon('sync')}同步 Gmail</button><button class="btn plain" data-do="acct:add" type="button">${icon('plus')}添加邮箱</button></h3>
           ${accts || (state.acct ? '' : '<p class="blank">还没有通过 IMAP 接入的邮箱。</p>')}${state.acct && !state.acct.id ? acctFormHtml(state.acct) : ''}</section>
         <section class="sec"><h3 class="sec-h">快捷工作流<span class="sp"></span><button class="btn plain" data-do="flow:add" type="button">${icon('plus')}加一个</button></h3>
@@ -888,7 +972,7 @@
       el.dataset.tid = state.tid || '';
       if (state.view === 'home') el.innerHTML = homeHtml();
       else if (state.view === 'more') el.innerHTML = moreHtml();
-      else if (!t) el.innerHTML = '';
+      else if (!t) el.innerHTML = onboardingHtml();
       else el.innerHTML = `${headHtml(t)}${td ? bodyHtml(td) : '<div class="stream" id="stream"><p class="blank center">正在取这段对话…</p></div>'}${composerHtml(t)}`;
       if (swap) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
       const s = streamEl();
@@ -1524,6 +1608,29 @@
       if (action === 'briefs:more') { state.allBriefs = true; return fillMain({ keepScroll: true }); }
       if (action === 'search:on') { state.searching = true; render(); const q = $('#q'); if (q) q.focus(); return undefined; }
       if (action === 'search:off') { state.searching = false; state.query = ''; state.hits = null; render(); pop.focus(); return undefined; }
+      if (action === 'health:refresh') {
+        toast('正在重新检测本机飞书与邮箱…');
+        const fresh = await call('health', { refresh: '1' });
+        if (fresh && fresh.ok) {
+          data.health = fresh;
+          fillMain({ keepScroll: true });
+          return toast(`检测完成：飞书${fresh.feishu_cli?.summary ? ` ${fresh.feishu_cli.summary}` : ''}`);
+        }
+        return toast('检测失败', 'err');
+      }
+      if (action === 'copy:lark') {
+        const cmd = (data.health && data.health.feishu_cli && data.health.feishu_cli.command) || 'lark-cli auth login';
+        try {
+          await win.navigator.clipboard.writeText(cmd);
+          return toast(`已复制命令：${cmd}`);
+        } catch {
+          return toast(`请在终端运行：${cmd}`);
+        }
+      }
+      if (action === 'setup:mail') {
+        await showMore('setup');
+        return undefined;
+      }
       if (action === 'sync') {
         closeMenu(); toast('正在同步…');
         const res = await call('sync');
