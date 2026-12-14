@@ -592,6 +592,7 @@
       showAvatarInput: false,
       avatarPrompt: '',
       avatarBusy: false,
+      avatarJob: null,
       showRenameInput: false,
       renameDraft: '',
       renaming: false,
@@ -1249,6 +1250,45 @@
       await loadRoles(false);
       state.selectedId = res.id;
       render();
+    }
+
+    let avatarPollTimer = null;
+    async function pollAvatarJob(triggerRefreshOnDone = true) {
+      try {
+        const res = await rpc('core_request', { method: 'GET', path: '/api/avatars/status' });
+        if (!res || !res.ok || !res.status) return;
+        const prev = state.avatarJob;
+        const next = res.status;
+        const wasRunning = Boolean(prev && prev.running);
+        const changed = !prev || prev.running !== next.running || prev.done !== next.done || prev.total !== next.total || prev.current !== next.current;
+        state.avatarJob = next;
+        if (next.running) {
+          if (!avatarPollTimer) {
+            avatarPollTimer = setInterval(() => {
+              if (!state.open) {
+                clearInterval(avatarPollTimer);
+                avatarPollTimer = null;
+                return;
+              }
+              pollAvatarJob(true);
+            }, 2200);
+          }
+        } else if (avatarPollTimer) {
+          clearInterval(avatarPollTimer);
+          avatarPollTimer = null;
+        }
+        if (wasRunning && !next.running && triggerRefreshOnDone) {
+          const okN = Array.isArray(next.succeeded) ? next.succeeded.length : 0;
+          const failN = Array.isArray(next.failed) ? next.failed.length : 0;
+          toast(failN > 0 ? `头像补全结束：成功 ${okN} 个，失败 ${failN} 个` : `头像补全完成：已生成 ${okN} 个头像`);
+          await loadRoles(true);
+          if (state.view === 'channel') await loadChannel(true);
+          return;
+        }
+        if (changed && !state.openMenu && !state.skinDrop) {
+          render();
+        }
+      } catch {}
     }
 
     let channelPollTimer = null;
@@ -2774,7 +2814,9 @@
               <div class="h-panel__title">角色管理</div>
               <div class="h-panel__sub">
                 <span class="h-dot h-dot--on h-dot--live"></span>
-                <span>${state.counts.active} 个现役角色${state.counts.warnings ? ` · ${state.counts.warnings} 项待关注` : ' · 本机运行'}</span>
+                <span>${state.avatarJob && state.avatarJob.running
+                  ? `正在生成头像 ${state.avatarJob.done || 0}/${state.avatarJob.total || 0}${state.avatarJob.current ? ` · ${esc(state.avatarJob.current)}` : ''}`
+                  : `${state.counts.active} 个现役角色${state.counts.warnings ? ` · ${state.counts.warnings} 项待关注` : ' · 本机运行'}`}</span>
               </div>
             </div>
           </div>
@@ -2805,14 +2847,13 @@
               <button type="button" class="h-ibtn" data-toggle-menu="global" title="菜单与设置" aria-label="菜单与设置" aria-expanded="${state.openMenu === 'global' ? 'true' : 'false'}"><i class="h-i" data-i="gear" data-s="18"></i></button>
               ${state.openMenu === 'global' ? `
                 <div class="h-menu h-glass h-glass--pop rm-menu">
-                  <div class="h-menu__cap">创建与迭代</div>
+                  <div class="h-menu__cap">创建角色</div>
                   <button type="button" class="h-menu__item" data-action="open_wizard"><span>新建角色</span><span class="h-menu__note">4 步向导</span></button>
-                  <button type="button" class="h-menu__item" data-action="start_interview"><span>通过对话创建</span><span class="h-menu__note">边聊边建</span></button>
-                  <button type="button" class="h-menu__item" data-action="open_repo_import"><span>通过开源项目创建</span><span class="h-menu__note">GitHub</span></button>
-                  <button type="button" class="h-menu__item" data-action="toggle_ideas"><span>迭代思路</span>${state.ideasOpenCount > 0 ? `<span class="h-count">${state.ideasOpenCount}</span>` : '<span class="h-menu__note">暂存夹</span>'}</button>
+                  <button type="button" class="h-menu__item" data-action="start_interview"><span>对话创建角色</span><span class="h-menu__note">边聊边建</span></button>
+                  <button type="button" class="h-menu__item" data-action="open_repo_import"><span>开源项目创建角色</span><span class="h-menu__note">GitHub</span></button>
                   <div class="h-menu__sep"></div>
                   <div class="h-menu__cap">维护与配置</div>
-                  <button type="button" class="h-menu__item" data-action="sync_avatars"><span>补全缺失头像</span><span class="h-menu__note">批量生成</span></button>
+                  <button type="button" class="h-menu__item" data-action="sync_avatars" ${state.avatarJob && state.avatarJob.running ? 'disabled' : ''}><span>补全缺失头像</span><span class="h-menu__note">${state.avatarJob && state.avatarJob.running ? `${state.avatarJob.done || 0}/${state.avatarJob.total || 0} 生成中` : '批量生成'}</span></button>
                   <button type="button" class="h-menu__item" data-action="refresh"><span>刷新角色列表</span></button>
                   <button type="button" class="h-menu__item" data-action="open_settings"><span>设置与路径</span></button>
                 </div>
@@ -3525,9 +3566,13 @@
         const res = await rpc('avatars_sync', { force: false });
         if (res?.ok) {
           if (res.already_running) {
-            toast('后台正在批量生成头像，稍后刷新查看');
+            toast('后台正在批量生成头像，进度已显示在顶栏');
+            pollAvatarJob(true);
           } else if (res.started) {
+            state.avatarJob = { running: true, done: 0, total: Number(res.total || 0), current: '' };
+            render();
             toast(`已启动后台补全，共 ${res.total} 个缺失头像`);
+            pollAvatarJob(true);
           } else {
             toast(res.message || '所有现役角色都已有头像');
           }
@@ -4025,6 +4070,7 @@
         render();
         await loadRoles(true);
         if (state.view === 'channel') await loadChannel(false);
+        pollAvatarJob(false);
       },
       close: (force = false) => {
         if (standalone) return;
