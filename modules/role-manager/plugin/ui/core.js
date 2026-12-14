@@ -556,7 +556,7 @@
       skin: initialSavedSkin || 'auto',
       hostTheme: 'her',
       skinManual: initialSavedSkin !== 'auto',
-      view: 'detail', // channel | detail | wizard | settings | ideas | insights | repo_import
+      view: 'channel', // channel | detail | wizard | settings | ideas | insights | repo_import
       filter: 'all',
       query: '',
       openMenu: '',   // '' | 'global' | 'detail' | 'extra_files' | 'filters' | 'skin'
@@ -4014,9 +4014,15 @@
       isOpen: () => state.open,
       open: async () => {
         state.open = true;
+        if (!state.fileDirty) {
+          state.view = 'channel';
+          state.editMode = false;
+        }
+        state.openMenu = '';
         shell.hidden = false;
         positionNearAnchor();
         if (typeof onOpenChange === 'function') onOpenChange(true);
+        render();
         await loadRoles(true);
         if (state.view === 'channel') await loadChannel(false);
       },

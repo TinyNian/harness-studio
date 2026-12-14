@@ -2627,12 +2627,16 @@
       isOpen: () => state.open,
       open: () => {
         state.open = true;
+        state.view = 'home';
+        state.openMenuKey = '';
+        state.settingsOpen = false;
+        state.skinMenuOpen = false;
+        state.skinDrop = '';
+        state.modal = null;
         if (onOpenChange) onOpenChange(true);
         render();
         lastAutoRefreshAt = Date.now();
         loadSnapshot(false);
-        if (state.view === 'xray') loadXraySessions();
-        else if (state.view === 'files' && state.filesSub === 'skills') loadSkillsInventory(false);
       },
       close: () => {
         if (standalone) return;
