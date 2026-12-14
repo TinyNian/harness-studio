@@ -70,6 +70,14 @@
     }
   }
 
+  if (window.HarnessThemeBus && typeof window.HarnessThemeBus.connectStandaloneSync === 'function') {
+    window.HarnessThemeBus.connectStandaloneSync({
+      moduleId: 'daily-session-hub',
+      token,
+      tokenHeader: 'X-Hub-Token',
+    });
+  }
+
   window.createSessionHubUI({
     mount: document.getElementById('app'),
     rpc,

@@ -11,9 +11,7 @@ const BINDING_NAME = '__tinyInboxRpc';
 const CLIENT_SCRIPT_PATH = path.join(__dirname, 'client.js');
 const CORE_SCRIPT_PATH = path.join(__dirname, '..', 'ui', 'core.js');
 const CORE_STYLE_PATH = path.join(__dirname, '..', 'ui', 'core.css');
-const DESIGN_DIR = path.join(__dirname, '..', 'ui', 'design');
-const DESIGN_CSS_FILES = ['tokens.css', 'base.css', 'patterns.css'];
-const DESIGN_JS_FILES = ['icons.js', 'knot.js', 'lively.js'];
+const themeStore = require('../../../../shared/runtime/theme-store.cjs');
 
 function resolveAppDataDir(platform = process.platform, homeDir = os.homedir(), env = process.env) {
   if (platform === 'darwin') return path.join(homeDir, 'Library', 'Application Support');
@@ -202,25 +200,25 @@ class CdpSession {
 // 注入脚本由三部分拼成：ui/core.css（界面样式，作为字符串带进去放进 Shadow DOM）、
 // ui/core.js（和独立网页端共用的界面）、src/client.js（Antigravity 宿主里的挂载和通信）。
 function buildInjectionSource(initialCounts = null) {
-  const designCss = DESIGN_CSS_FILES.map((f) => fs.readFileSync(path.join(DESIGN_DIR, f), 'utf8'));
-  const designJs = DESIGN_JS_FILES.map((f) => fs.readFileSync(path.join(DESIGN_DIR, f), 'utf8'));
+  const shared = themeStore.readSharedUiBundle();
   const clientSrc = fs.readFileSync(CLIENT_SCRIPT_PATH, 'utf8');
   const coreSrc = fs.readFileSync(CORE_SCRIPT_PATH, 'utf8');
   const rawCoreCss = fs.readFileSync(CORE_STYLE_PATH, 'utf8');
-  const coreCss = [...designCss, rawCoreCss].join('\n\n');
+  const coreCss = [...shared.designCssParts, rawCoreCss, ...shared.themeCssParts].join('\n\n');
   const hasher = crypto.createHash('sha256');
-  for (const part of designCss) hasher.update(part);
-  for (const part of designJs) hasher.update(part);
+  for (const part of shared.cssParts) hasher.update(part);
+  for (const part of shared.jsParts) hasher.update(part);
   hasher.update(rawCoreCss).update(coreSrc).update(clientSrc);
   const codeHash = hasher.digest('hex').slice(0, 16);
   const boot = {
     binding: BINDING_NAME,
     codeHash,
     initialCounts: initialCounts || null,
+    themeState: shared.initialThemeState,
     css: coreCss,
   };
   return {
-    script: [`window.__TINY_INBOX_BOOT__ = ${JSON.stringify(boot)};`, ...designJs, coreSrc, clientSrc].join('\n;\n'),
+    script: [`window.__TINY_INBOX_BOOT__ = ${JSON.stringify(boot)};`, ...shared.jsParts, coreSrc, clientSrc].join('\n;\n'),
     codeHash,
   };
 }

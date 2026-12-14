@@ -221,6 +221,7 @@
       editNoteDraft: '',
       editNoteTag: '',
       settingsOpen: false,
+      skinDrop: '',
       carryOpen: false,
       geom: savedGeom,
       pinWidget: savedPin,
@@ -355,19 +356,45 @@
       return Array.from(set).filter(Boolean).slice(0, 24);
     }
 
+    const MODULE_ID = 'daily-session-hub';
+
     function applySkin() {
+      const sh = root.querySelector('[data-shell]');
+      if (window.HarnessThemeBus) {
+        const eff = window.HarnessThemeBus.applyToElements(
+          standalone ? [document.documentElement, root, sh] : [root, sh],
+          MODULE_ID,
+        );
+        return eff.legacyPalette;
+      }
       const resolved = resolveEffectivePalette(state.skinPref.preset, state.hostTheme);
       root.setAttribute('data-palette', resolved);
       root.setAttribute('data-theme', resolved === 'night' ? 'dark' : 'light');
-      const sh = root.querySelector('[data-shell]');
       if (sh) sh.setAttribute('data-palette', resolved);
       return resolved;
+    }
+
+    function syncTheme() {
+      applySkin();
+      if (state.settingsOpen) render();
+    }
+
+    let unsubThemeBus = null;
+    if (window.HarnessThemeBus) {
+      unsubThemeBus = window.HarnessThemeBus.subscribe(() => syncTheme());
     }
 
     function setPalette(picked, { persist = true, broadcast = false } = {}) {
       const next = normalizePalette(picked);
       if (!next) return;
       state.skinPref.preset = next;
+      if (window.HarnessThemeBus) {
+        if (persist) {
+          window.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: next });
+        }
+        applySkin();
+        return;
+      }
       if (persist) saveSavedPalette(next);
       const resolved = applySkin();
       if (broadcast) {
@@ -378,6 +405,10 @@
     }
 
     function onGlobalPaletteChange(e) {
+      if (e?.detail?.source === 'theme-bus') {
+        syncTheme();
+        return;
+      }
       const incoming = normalizePalette(e?.detail?.palette || loadSavedPalette());
       if (!incoming) return;
       const prev = state.skinPref.preset;
@@ -405,6 +436,18 @@
     }
 
     function resolveShellGeom() {
+      if (window.HarnessLayout && typeof window.HarnessLayout.resolvePanelGeom === 'function') {
+        const g = window.HarnessLayout.resolvePanelGeom(MODULE_ID, {
+          saved: state.geom,
+          getAnchorRect,
+          minW: 440,
+          minH: 460,
+          widthRatio: 0.44,
+          minDefaultW: 580,
+          maxDefaultW: 720,
+        });
+        return { x: g.x, y: g.y, w: g.w, h: g.h };
+      }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const maxW = Math.max(1, vw - 24);
@@ -1595,14 +1638,16 @@
               <div class="dsh-menu-wrap">
                 <button type="button" class="h-ibtn" aria-expanded="${state.settingsOpen}" data-action="toggle-settings" title="菜单与设置" aria-label="菜单与设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
                 ${state.settingsOpen ? `
-                  <div class="h-menu h-glass h-glass--pop dsh-pop-menu">
-                    <div class="dsh-menu-skin">
-                      <span>外观</span>
-                      <div class="h-seg h-seg--sm" role="group" aria-label="外观">
-                        ${SKINS.map(({ id, label }) => `
-                          <button type="button" class="${state.skinPref.preset === id ? 'is-on' : ''}" data-skin-preset="${id}" aria-pressed="${state.skinPref.preset === id}">${label}</button>
-                        `).join('')}
-                      </div>
+                  <div class="h-menu h-glass h-glass--pop dsh-pop-menu" style="min-width:236px;">
+                    <div class="dsh-menu-skin" style="display:flex;flex-direction:column;align-items:stretch;gap:6px;">
+                      <span>本模块外观</span>
+                      ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
+                        ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })
+                        : `<div class="h-seg h-seg--sm" role="group" aria-label="外观">
+                            ${SKINS.map(({ id, label }) => `
+                              <button type="button" class="${state.skinPref.preset === id ? 'is-on' : ''}" data-skin-preset="${id}" aria-pressed="${state.skinPref.preset === id}">${label}</button>
+                            `).join('')}
+                          </div>`}
                     </div>
                     <div class="h-menu__sep"></div>
                     <button type="button" class="h-menu__item" data-action="refresh"><span>${state.loading ? '正在刷新…' : '刷新任务数据'}</span></button>
@@ -1642,9 +1687,14 @@
         </div>
       `;
 
-      if (window.HIcons?.mount) window.HIcons.mount(root);
-      if (window.HKnot?.mount) window.HKnot.mount(root);
-      if (window.HLively?.mount) window.HLively.mount(root);
+      applySkin();
+      if (window.HarnessUI?.mountHelpers) {
+        window.HarnessUI.mountHelpers(root);
+      } else {
+        if (window.HIcons?.mount) window.HIcons.mount(root);
+        if (window.HKnot?.mount) window.HKnot.mount(root);
+        if (window.HLively?.mount) window.HLively.mount(root);
+      }
 
       bindEvents();
       // 恢复滚动位置，锚定当前卡片
@@ -1878,6 +1928,16 @@
           e.stopPropagation();
           return;
         }
+        if (state.settingsOpen && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+          const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+          if (skinRes.handled) {
+            state.skinDrop = skinRes.openDrop;
+            if (skinRes.changed) applySkin();
+            render();
+            return;
+          }
+          if (skinRes.openDrop !== state.skinDrop) state.skinDrop = skinRes.openDrop;
+        }
         const target = e.target.closest('[data-action], [data-skin-preset], [data-left-view], [data-insight-period], [data-session-filter], [data-note-filter]');
         if (!target) {
           if (!e.target.closest('.dsh-tag-picker')) {
@@ -1887,6 +1947,7 @@
           }
           if ((state.settingsOpen || state.openCardMenuId || state.confirmingDeleteNoteId || state.confirmingAction) && !e.target.closest('.dsh-menu-wrap, .dsh-tag-picker')) {
             state.settingsOpen = false;
+            state.skinDrop = '';
             state.openCardMenuId = '';
             state.openCardMenuUp = false;
             state.confirmingDeleteNoteId = '';
@@ -3184,10 +3245,13 @@
       containsTarget,
       syncHostTheme: (skin) => {
         state.hostTheme = skin === 'night' ? 'night' : 'her';
+        if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(skin === 'night');
         applySkin();
       },
+      syncTheme,
       destroy: () => {
         state.open = false;
+        if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }
         clearTimeout(sseDebounceTimer);
         window.removeEventListener('mind-pack:counts', onPackCounts);
         window.removeEventListener('focus', autoRefreshOnResume);

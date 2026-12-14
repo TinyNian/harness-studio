@@ -19,6 +19,7 @@
   const NAV_STYLE_ID = 'daily-session-hub-nav-style';
   const NAV_TEST_ID = 'sidebar-nav-item-daily-session-hub';
   const HOST_ID = 'daily-session-hub-popover-host';
+  const MODULE_ID = 'daily-session-hub';
   const NAV_ICON = '<svg class="dsh-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/><path d="M13 10h4"/><path d="M13 14h3.2"/></svg>';
 
   let disposed = false;
@@ -28,6 +29,7 @@
   let host = null;
   let ui = null;
   let scanTimer = null;
+  let unsubTheme = null;
   const pendingRpc = new Map();
 
   function rpc(action, payload = {}) {
@@ -93,7 +95,25 @@
   }
 
   function hostSkin() {
-    return isHostDark() ? 'night' : 'her';
+    const dark = isHostDark();
+    if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(dark);
+    return dark ? 'night' : 'her';
+  }
+
+  if (window.HarnessThemeBus) {
+    if (boot.themeState) {
+      window.HarnessThemeBus.ingestState(boot.themeState, { reason: 'boot' });
+    }
+    window.HarnessThemeBus.registerModulePersister(MODULE_ID, (payload) => {
+      rpc('theme_update', payload).then((res) => {
+        if (res && res.ok && res.theme && window.HarnessThemeBus) {
+          window.HarnessThemeBus.ingestState(res.theme, { reason: 'module-rpc' });
+        }
+      });
+    });
+    unsubTheme = window.HarnessThemeBus.subscribe(() => {
+      if (ui && typeof ui.syncTheme === 'function') ui.syncTheme();
+    });
   }
 
   function ensureUI() {
@@ -704,6 +724,8 @@
     open: () => { ensureUI(); ui && ui.open(); },
     stop: () => {
       disposed = true;
+      if (unsubTheme) { try { unsubTheme(); } catch {} unsubTheme = null; }
+      if (window.HarnessThemeBus) window.HarnessThemeBus.registerModulePersister(MODULE_ID, null);
       clearInterval(scanTimer);
       skinObserver.disconnect();
       colorSchemeMql?.removeEventListener?.('change', onColorSchemeChange);

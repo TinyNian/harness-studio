@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const cdp = require('../../src/cdp.cjs');
+const themeStore = require('../../../../../shared/runtime/theme-store.cjs');
 
 const API_INFO_PATH = path.join(os.homedir(), '.session-hub', 'api.json');
 const POLL_MS = 2500;
@@ -383,6 +384,10 @@ async function createAntigravityConversation({ title, prompt }) {
 
 async function handleRpc(action, payload = {}) {
   switch (action) {
+    case 'theme_get':
+      return { ok: true, theme: themeStore.readThemeState({ autoPersistMigration: false }) };
+    case 'theme_update':
+      return { ok: true, theme: themeStore.applyThemeAction({ ...payload, moduleId: payload.moduleId || 'daily-session-hub' }) };
     case 'health': {
       const res = await callCore('GET', '/api/health');
       if (res?.ok && res.counts) lastCounts = res.counts;

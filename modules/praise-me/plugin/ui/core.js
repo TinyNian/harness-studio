@@ -131,10 +131,16 @@
 
   function mountDesignHelpers(scope) {
     if (!scope) return;
+    if (window.HarnessUI && typeof window.HarnessUI.mountHelpers === 'function') {
+      window.HarnessUI.mountHelpers(scope);
+      return;
+    }
     try { if (window.HIcons && typeof window.HIcons.mount === 'function') window.HIcons.mount(scope); } catch {}
     try { if (window.HKnot && typeof window.HKnot.mount === 'function') window.HKnot.mount(scope); } catch {}
     try { if (window.HLively && typeof window.HLively.mount === 'function') window.HLively.mount(scope); } catch {}
   }
+
+  const MODULE_ID = 'praise-me';
 
   function createPraiseMeUI({ mount, rpc, onNavigate, onCountsChange }) {
     const initPref = (() => {
@@ -155,6 +161,7 @@
       generatingReport: false,
       dispatchingPm: false,
       paletteMenuOpen: false,
+      skinDrop: '',
       palettePref: initPref,
       palette: resolvePaletteFromPref(initPref),
       pluginMeta: { id: 'system-control', name: '系统中控', tagline: '' },
@@ -271,6 +278,16 @@
       paletteBtnEl.setAttribute('aria-expanded', state.paletteMenuOpen ? 'true' : 'false');
       paletteMenuEl.hidden = !state.paletteMenuOpen;
       if (!state.paletteMenuOpen) return;
+      if (window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function') {
+        paletteMenuEl.style.minWidth = '228px';
+        paletteMenuEl.style.padding = '8px';
+        paletteMenuEl.innerHTML = `
+          <div class="h-menu__cap">本模块外观</div>
+          ${window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })}
+        `;
+        mountDesignHelpers(paletteMenuEl);
+        return;
+      }
       paletteMenuEl.innerHTML = `
         <div class="h-menu__cap">界面皮肤</div>
         ${PALETTE_OPTIONS.map((opt) => {
@@ -287,12 +304,25 @@
     }
 
     function applyPaletteToDom() {
-      root.setAttribute('data-palette', state.palette);
-      shell.setAttribute('data-palette', state.palette);
+      if (window.HarnessThemeBus) {
+        const eff = window.HarnessThemeBus.applyToElements([root, shell], MODULE_ID);
+        state.palette = eff.legacyPalette;
+      } else {
+        root.setAttribute('data-palette', state.palette);
+        shell.setAttribute('data-palette', state.palette);
+      }
       renderPaletteMenu();
     }
 
+    function syncTheme() {
+      applyPaletteToDom();
+    }
+
     function setPalette(pref, resolved) {
+      if (window.HarnessThemeBus) {
+        syncTheme();
+        return;
+      }
       const nextPref = normalizePalettePref(pref || state.palettePref);
       const nextResolved = (resolved === 'her' || resolved === 'spring' || resolved === 'night')
         ? resolved
@@ -303,6 +333,13 @@
     }
 
     function selectPalette(pref) {
+      if (window.HarnessThemeBus) {
+        window.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: normalizePalettePref(pref) });
+        state.paletteMenuOpen = false;
+        state.skinDrop = '';
+        applyPaletteToDom();
+        return;
+      }
       const nextPref = normalizePalettePref(pref);
       const nextResolved = resolvePaletteFromPref(nextPref);
       try { localStorage.setItem(PALETTE_KEY, nextPref); } catch {}
@@ -355,6 +392,19 @@
     }
 
     function positionNear(anchorRect, hostRect) {
+      if (window.HarnessLayout && typeof window.HarnessLayout.resolveWidgetGeom === 'function') {
+        const g = window.HarnessLayout.resolveWidgetGeom(MODULE_ID, {
+          anchorRect,
+          hostRect,
+          defaultW: state.isSuper ? 840 : 420,
+          minW: state.isSuper ? 640 : 360,
+          maxW: state.isSuper ? 960 : 560,
+          minH: 420,
+        });
+        state.rect = { x: g.x, y: g.y, w: g.w, h: g.h };
+        applyRect();
+        return;
+      }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const targetW = state.isSuper ? 840 : 420;
@@ -733,8 +783,19 @@
     }
 
     root.addEventListener('click', async (e) => {
+      if (state.paletteMenuOpen && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+        const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+        if (skinRes.handled) {
+          state.skinDrop = skinRes.openDrop;
+          if (skinRes.changed) applyPaletteToDom();
+          else renderPaletteMenu();
+          return;
+        }
+        if (skinRes.openDrop !== state.skinDrop) state.skinDrop = skinRes.openDrop;
+      }
       if (state.paletteMenuOpen && !e.target.closest('.pm-pop-wrap')) {
         state.paletteMenuOpen = false;
+        state.skinDrop = '';
         renderPaletteMenu();
       }
 
@@ -776,6 +837,7 @@
       } else if (act === 'palette-toggle') {
         e.stopPropagation();
         state.paletteMenuOpen = !state.paletteMenuOpen;
+        if (!state.paletteMenuOpen) state.skinDrop = '';
         renderPaletteMenu();
       } else if (act === 'palette-set') {
         e.stopPropagation();
@@ -951,6 +1013,7 @@
       isOpen: () => state.open,
       setSkin,
       setPalette,
+      syncTheme,
       refreshEntries,
       setCounts: (c) => {
         if (c) state.counts = c;

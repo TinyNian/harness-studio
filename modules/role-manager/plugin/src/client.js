@@ -19,6 +19,7 @@
   const NAV_STYLE_ID = 'role-manager-nav-style';
   const NAV_TEST_ID = 'sidebar-nav-item-role-manager';
   const HOST_ID = 'role-manager-popover-host';
+  const MODULE_ID = 'role-manager';
   const NAV_ICON = '<svg class="rm-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="8" r="3.5"/><path d="M3.5 19.5c0-3.2 2.7-5.3 6-5.3s6 2.1 6 5.3"/><path d="M16 5.4a3.1 3.1 0 0 1 0 5.2"/><path d="M17.8 14.6c1.9.6 3.2 2.2 3.2 4.9"/></svg>';
 
   let disposed = false;
@@ -29,6 +30,7 @@
   let ui = null;
   let scanTimer = null;
   let skinObserver = null;
+  let unsubTheme = null;
   const pendingRpc = new Map();
 
   function rpc(action, payload = {}) {
@@ -71,7 +73,25 @@
   }
 
   function hostSkin() {
-    return isHostDark() ? 'night' : 'her';
+    const dark = isHostDark();
+    if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(dark);
+    return dark ? 'night' : 'her';
+  }
+
+  if (window.HarnessThemeBus) {
+    if (boot.themeState) {
+      window.HarnessThemeBus.ingestState(boot.themeState, { reason: 'boot' });
+    }
+    window.HarnessThemeBus.registerModulePersister(MODULE_ID, (payload) => {
+      rpc('theme_update', payload).then((res) => {
+        if (res && res.ok && res.theme && window.HarnessThemeBus) {
+          window.HarnessThemeBus.ingestState(res.theme, { reason: 'module-rpc' });
+        }
+      });
+    });
+    unsubTheme = window.HarnessThemeBus.subscribe(() => {
+      if (ui && typeof ui.syncTheme === 'function') ui.syncTheme();
+    });
   }
 
   function ensureNavStyle() {
@@ -309,6 +329,8 @@
     open: () => { ensureUI(); ui && ui.open(); },
     stop: () => {
       disposed = true;
+      if (unsubTheme) { try { unsubTheme(); } catch {} unsubTheme = null; }
+      if (window.HarnessThemeBus) window.HarnessThemeBus.registerModulePersister(MODULE_ID, null);
       clearInterval(scanTimer);
       if (skinObserver) skinObserver.disconnect();
       colorSchemeMql?.removeEventListener?.('change', onColorSchemeChange);

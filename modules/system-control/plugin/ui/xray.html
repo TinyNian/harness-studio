@@ -4,9 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>上下文透视 · 对话看板</title>
-  <link rel="stylesheet" href="/design/tokens.css" />
-  <link rel="stylesheet" href="/design/base.css" />
-  <link rel="stylesheet" href="/design/patterns.css" />
+  <link rel="stylesheet" href="/shared/design/tokens.css" />
+  <link rel="stylesheet" href="/shared/design/layout.css" />
+  <link rel="stylesheet" href="/shared/design/base.css" />
+  <link rel="stylesheet" href="/shared/design/patterns.css" />
+  <link rel="stylesheet" href="/shared/themes/suite/tokens.css" />
+  <link rel="stylesheet" href="/shared/themes/archive/tokens.css" />
+  <link rel="stylesheet" href="/shared/themes/mochi/tokens.css" />
   <style>
     :root {
       --xray-tint: var(--fill-1);
@@ -830,6 +834,8 @@
   </div>
 
   <!--__EMBEDDED_SCRIPT__-->
+  <script src="/shared/themes/registry.js"></script>
+  <script src="/shared/runtime/theme-bus.js"></script>
   <script>
     (function () {
       const qs = new URLSearchParams(location.search);
@@ -857,6 +863,12 @@
       }
 
       function applyPalette(pal, broadcast = false) {
+        if (window.HarnessThemeBus) {
+          const eff = window.HarnessThemeBus.applyToElements(document.documentElement, 'system-control');
+          state.palette = eff.legacyPalette;
+          document.querySelectorAll('[data-pal]').forEach((b) => b.classList.toggle('active', b.dataset.pal === state.palette));
+          return;
+        }
         const next = normalizeXrayPal(pal);
         state.palette = next;
         document.documentElement.setAttribute('data-palette', next);
@@ -865,6 +877,15 @@
           try { localStorage.setItem(PALETTE_STORAGE_KEY, next); } catch {}
           try { window.dispatchEvent(new CustomEvent('harness:palette-change', { detail: { mode: next } })); } catch {}
         }
+      }
+
+      if (window.HarnessThemeBus && typeof window.HarnessThemeBus.connectStandaloneSync === 'function') {
+        window.HarnessThemeBus.subscribe(() => applyPalette(state.palette, false));
+        window.HarnessThemeBus.connectStandaloneSync({
+          moduleId: 'system-control',
+          token,
+          tokenHeader: 'X-Harness-Token',
+        });
       }
 
       window.addEventListener('harness:palette-change', (e) => {

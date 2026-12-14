@@ -23,6 +23,11 @@ import role_insights
 import role_store
 import team_sync
 
+_SHARED_RUNTIME_DIR = Path(__file__).resolve().parents[3] / "shared" / "runtime"
+if str(_SHARED_RUNTIME_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_RUNTIME_DIR))
+import theme_store
+
 UI_DIR = role_store.REPO_ROOT / "plugin" / "ui"
 
 
@@ -102,6 +107,19 @@ class RoleHandler(BaseHTTPRequestHandler):
             return {}
 
     def _serve_static(self, rel: str) -> None:
+        if rel.startswith("/shared/") or rel.startswith("/design/"):
+            shared_fp, shared_ctype = theme_store.resolve_shared_asset(rel)
+            if shared_fp is None:
+                self.send_error(404)
+                return
+            data = shared_fp.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", shared_ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         clean = "index.html" if rel in ("", "/") else rel.lstrip("/")
         if ".." in Path(clean).parts:
             self.send_error(403)
@@ -161,6 +179,10 @@ class RoleHandler(BaseHTTPRequestHandler):
             self._send_json(401, {"ok": False, "error": "Unauthorized"})
             return
 
+        if path == "/api/theme":
+            self._send_json(200, {"ok": True, "theme": theme_store.read_theme_state()})
+            return
+
         if path == "/api/health":
             data = role_store.list_roles()
             self._send_json(
@@ -177,6 +199,10 @@ class RoleHandler(BaseHTTPRequestHandler):
 
         if path == "/api/events":
             self._handle_sse()
+            return
+
+        if path == "/api/theme":
+            self._send_json(200, {"ok": True, "theme": theme_store.apply_theme_patch(body, default_module_id="role-manager")})
             return
 
         if path == "/api/config":
@@ -262,6 +288,10 @@ class RoleHandler(BaseHTTPRequestHandler):
             return
 
         body = self._read_json()
+
+        if path == "/api/theme":
+            self._send_json(200, {"ok": True, "theme": theme_store.apply_theme_patch(body, default_module_id="role-manager")})
+            return
 
         if path == "/api/config":
             role_store.save_config(body)

@@ -18,7 +18,7 @@
   }
 
   const HOST_ID = 'mind-pack-host';
-  const PALETTE_KEY = 'harness_ui_palette_v1';
+  const MODULE_ID = 'mind-pack';
   const BACKPACK_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:16px;height:16px;display:block;"><path d="M9.4 6.2V4.9a2.6 2.6 0 0 1 5.2 0v1.3"/><rect x="5" y="6.3" width="14" height="14" rx="4.2" fill="currentColor" fill-opacity=".11"/><path d="M5 10.7H3.7a1.2 1.2 0 0 0-1.2 1.2v3.6a1.2 1.2 0 0 0 1.2 1.2H5"/><path d="M19 10.7h1.3a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1-1.2 1.2H19"/><path d="M5.4 10.4c2 1.45 4.2 2.15 6.6 2.15s4.6-.7 6.6-2.15"/><rect x="10.7" y="11.1" width="2.6" height="2.7" rx="1" fill="currentColor" fill-opacity=".22"/><path d="M8.6 16.7h6.8"/></svg>';
 
   let reqSeq = 1;
@@ -28,6 +28,7 @@
   let skinObserver = null;
   let htmlObserver = null;
   let colorSchemeMql = null;
+  let unsubTheme = null;
   const pendingRpc = new Map();
 
   function rpc(action, payload = {}) {
@@ -74,46 +75,31 @@
     return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches || false;
   }
 
-  function normalizePalettePref(raw) {
-    const v = String(raw || '').trim().toLowerCase();
-    if (v === 'auto' || v === 'her' || v === 'spring' || v === 'night') return v;
-    if (v === 'sky' || v === 'cloud' || v === 'moss') return 'her';
-    return 'auto';
-  }
-
-  function readPalettePref() {
-    try {
-      const raw = localStorage.getItem(PALETTE_KEY);
-      if (raw == null || raw === '') return 'auto';
-      return normalizePalettePref(raw);
-    } catch {
-      return 'auto';
+  function syncSkin() {
+    if (window.HarnessThemeBus) {
+      window.HarnessThemeBus.setHostDarkHint(isHostDark());
+    }
+    if (ui && typeof ui.syncTheme === 'function') {
+      ui.syncTheme();
+    } else if (ui && typeof ui.setPalette === 'function') {
+      ui.setPalette();
     }
   }
 
-  function resolvePalette(pref) {
-    const p = normalizePalettePref(pref);
-    if (p === 'auto') return isHostDark() ? 'night' : 'her';
-    return p;
-  }
-
-  function syncSkin() {
-    const pref = readPalettePref();
-    const resolved = resolvePalette(pref);
-    if (ui && typeof ui.setPalette === 'function') ui.setPalette(pref, resolved);
-  }
-
-  function onPaletteEvent(ev) {
-    const detail = ev?.detail;
-    const pref = detail && typeof detail === 'object'
-      ? normalizePalettePref(detail.palette || detail.pref || readPalettePref())
-      : (typeof detail === 'string' ? normalizePalettePref(detail) : readPalettePref());
-    const resolved = resolvePalette(pref);
-    if (ui && typeof ui.setPalette === 'function') ui.setPalette(pref, resolved);
-  }
-
-  function onStorageEvent(ev) {
-    if (!ev || ev.key === PALETTE_KEY || ev.key === null) syncSkin();
+  if (window.HarnessThemeBus) {
+    if (boot.themeState) {
+      window.HarnessThemeBus.ingestState(boot.themeState, { reason: 'boot' });
+    }
+    window.HarnessThemeBus.registerModulePersister(MODULE_ID, (payload) => {
+      rpc('theme_update', payload).then((res) => {
+        if (res && res.ok && res.theme && window.HarnessThemeBus) {
+          window.HarnessThemeBus.ingestState(res.theme, { reason: 'module-rpc' });
+        }
+      });
+    });
+    unsubTheme = window.HarnessThemeBus.subscribe(() => {
+      if (ui && typeof ui.syncTheme === 'function') ui.syncTheme();
+    });
   }
 
   function navigateConversation(convId) {
@@ -217,8 +203,6 @@
 
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('pointerdown', onPointerDown, true);
-  window.addEventListener('harness:palette-change', onPaletteEvent);
-  window.addEventListener('storage', onStorageEvent);
   try {
     colorSchemeMql = window.matchMedia('(prefers-color-scheme: dark)');
     if (colorSchemeMql && typeof colorSchemeMql.addEventListener === 'function') {
@@ -291,6 +275,8 @@
     },
     isOpen: () => Boolean(ui && ui.isOpen()),
     stop: () => {
+      if (unsubTheme) { try { unsubTheme(); } catch {} unsubTheme = null; }
+      if (window.HarnessThemeBus) window.HarnessThemeBus.registerModulePersister(MODULE_ID, null);
       if (skinObserver) skinObserver.disconnect();
       if (htmlObserver) htmlObserver.disconnect();
       if (colorSchemeMql && typeof colorSchemeMql.removeEventListener === 'function') {
@@ -298,8 +284,6 @@
       }
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('harness:palette-change', onPaletteEvent);
-      window.removeEventListener('storage', onStorageEvent);
       if (host) host.remove();
     },
   };
