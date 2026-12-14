@@ -350,9 +350,8 @@
       if (!state.paletteMenuOpen) return '';
       if (global.HarnessThemeBus && typeof global.HarnessThemeBus.renderModuleSkinPicker === 'function') {
         return `
-          <div class="h-menu h-glass h-glass--pop mp-palette-menu" role="menu" style="min-width:228px;padding:8px;">
-            <div class="h-menu__cap">本模块外观</div>
-            ${global.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })}
+          <div class="h-menu h-glass h-glass--pop mp-palette-menu" role="menu" style="min-width:244px;padding:10px;">
+            ${global.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)}
           </div>
         `;
       }
@@ -891,6 +890,7 @@
           const skinRes = global.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
           if (skinRes.handled) {
             state.skinDrop = skinRes.openDrop;
+            if (skinRes.closeMenu) state.paletteMenuOpen = false;
             if (skinRes.changed) applyPaletteToDom();
             render();
             return;

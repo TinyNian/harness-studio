@@ -389,10 +389,14 @@ test('theme-bus 与 ui-kit 浏览器态联动、自定义强调色与纯 DOM 下
   assert.equal(dshEl.attrs['data-theme-mode'], 'dark');
   assert.ok(dshEl.vars['--m-acc']);
 
-  // 验证纯 DOM 皮肤选择器 HTML 不含原生 <select>
-  const pickerHtml = bus.renderModuleSkinPicker('tiny-inbox', 'skin-main');
+  // 验证模块内皮肤芯片区：零原生 <select>、零嵌套下拉、包含 5 风格直选与恢复跟随全局
+  const pickerHtml = bus.renderModuleSkinPicker('tiny-inbox');
   assert.ok(pickerHtml.includes('data-hskin-picker="tiny-inbox"'));
+  assert.ok(pickerHtml.includes('data-hskin-pick="suite:her"'));
+  assert.ok(pickerHtml.includes('data-hskin-pick="family:archive"'));
+  assert.ok(pickerHtml.includes('data-hskin-pick="family:mochi"'));
   assert.ok(pickerHtml.includes('恢复跟随全局'));
+  assert.equal(pickerHtml.includes('h-dd__list'), false, '模块内皮肤区不应再包含嵌套滚动下拉');
   assert.equal(/<select\b/i.test(pickerHtml), false);
 
   // 验证全局切换清空单模块覆盖
@@ -401,6 +405,9 @@ test('theme-bus 与 ui-kit 浏览器态联动、自定义强调色与纯 DOM 下
   assert.equal(inboxEl.attrs['data-theme-family'], 'suite');
   assert.equal(inboxEl.attrs['data-theme-variant'], 'her');
   assert.equal(bus.isModuleOverridden('tiny-inbox'), false);
+  const followHtml = bus.renderModuleSkinPicker('tiny-inbox');
+  assert.ok(followHtml.includes('跟随全局 · 素白'));
+  assert.equal(followHtml.includes('h-sk__sub'), false, '素白主题不展开多余二级行');
 });
 
 test('Python 静态资源解析防御路径穿越并支持 /shared/* 与 /design/* 兼容映射', () => {

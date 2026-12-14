@@ -499,13 +499,13 @@
     const segHtml = (m) => `<div class="h-seg h-seg--sm">${[['today', '今天'], ['week', '本周']].map(([k, label]) => `<button class="${m.period === k ? 'is-on' : ''}" data-period="${k}" aria-pressed="${m.period === k}" type="button">${label}</button>`).join('')}</div>`;
     const paletteSegHtml = () => {
       if (win.HarnessThemeBus && typeof win.HarnessThemeBus.renderModuleSkinPicker === 'function') {
-        return `<div data-hskin-slot="1">${win.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })}</div>`;
+        return `<div data-hskin-slot="1">${win.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)}</div>`;
       }
       return `<div class="h-seg h-seg--sm" role="radiogroup" aria-label="外观主题">${PALETTES.map(([id, label]) => `<button class="${state.palettePref === id ? 'is-on' : ''}" data-palette-pick="${id}" aria-pressed="${state.palettePref === id}" type="button">${label}</button>`).join('')}</div>`;
     };
     const refreshSkinSlots = () => {
       if (!win.HarnessThemeBus || typeof win.HarnessThemeBus.renderModuleSkinPicker !== 'function') return;
-      const html = win.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true });
+      const html = win.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop);
       $$('[data-hskin-slot]').forEach((slot) => { slot.innerHTML = html; });
       if (menuEl) {
         menuEl.querySelectorAll('[data-hskin-slot]').forEach((slot) => { slot.innerHTML = html; });
@@ -1329,7 +1329,7 @@
     function openInboxMenu(button) {
       win.__praiseMe?.close?.();
       win.__mindPack?.close?.();
-      const skinRows = `<div class="menu-row menu-row--col"><span class="menu-row-lbl">外观主题</span>${paletteSegHtml()}</div>`;
+      const skinRows = `<div class="menu-row menu-row--col">${paletteSegHtml()}</div>`;
       const d = data.today[state.period];
       const items = inboxMenu();
       let home = '';
@@ -1742,6 +1742,7 @@
         const skinRes = win.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
           state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) { closeMenu(); return undefined; }
           if (skinRes.changed) applyPalette(state.palettePref);
           else refreshSkinSlots();
           return undefined;

@@ -1824,10 +1824,9 @@
               <div class="hc-settings-wrap">
                 <button class="h-ibtn ${state.settingsOpen ? 'is-on' : ''}" data-act="toggle-settings" title="设置与换肤" aria-label="设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
                 ${state.settingsOpen ? `
-                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="外观与操作" style="min-width:238px;">
-                    <div class="hc-settings-title">本模块外观</div>
+                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="外观与操作" style="min-width:252px;">
                     ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
-                      ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })
+                      ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
                       : `<div class="hc-theme-opts">
                           <button class="hc-theme-opt ${state.paletteMode === 'auto' ? 'is-on' : ''}" data-pal="auto"><span class="hc-swatch hc-swatch--auto"></span>跟随系统</button>
                           <button class="hc-theme-opt ${state.paletteMode === 'her' ? 'is-on' : ''}" data-pal="her"><span class="hc-swatch hc-swatch--her"></span>素白</button>
@@ -1902,6 +1901,7 @@
         const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
           state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) state.settingsOpen = false;
           if (skinRes.changed) applyThemeAttributes();
           render();
           return;

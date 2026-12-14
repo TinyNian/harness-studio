@@ -279,12 +279,9 @@
       paletteMenuEl.hidden = !state.paletteMenuOpen;
       if (!state.paletteMenuOpen) return;
       if (window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function') {
-        paletteMenuEl.style.minWidth = '228px';
-        paletteMenuEl.style.padding = '8px';
-        paletteMenuEl.innerHTML = `
-          <div class="h-menu__cap">本模块外观</div>
-          ${window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })}
-        `;
+        paletteMenuEl.style.minWidth = '244px';
+        paletteMenuEl.style.padding = '10px';
+        paletteMenuEl.innerHTML = window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop);
         mountDesignHelpers(paletteMenuEl);
         return;
       }
@@ -787,6 +784,7 @@
         const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
           state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) state.paletteMenuOpen = false;
           if (skinRes.changed) applyPaletteToDom();
           else renderPaletteMenu();
           return;

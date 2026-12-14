@@ -63,6 +63,7 @@
     feedbackExportPath: '',
     draftEnabled: {},
     dirty: false,
+    themeAdvOpen: false,
     busy: false,
     toast: '',
   };
@@ -634,27 +635,16 @@
     const themeApi = window.__harnessTheme;
     const tCfg = themeApi?.getSettings ? themeApi.getSettings() : null;
     const navItems = themeApi?.getSidebarItems ? themeApi.getSidebarItems() : [];
-    const families = [
-      { id: 'suite', label: '套件' },
-      { id: 'archive', label: '档案' },
-      { id: 'mochi', label: '麻薯' },
-    ];
-    const suiteModes = [
-      { id: 'her', label: '素白' },
-      { id: 'spring', label: '春带彩' },
-      { id: 'night', label: '暗夜' },
-      { id: 'auto', label: '自动' },
-    ];
     const mochiVariants = [
-      { id: 'cloud', label: '晴空云朵' },
-      { id: 'peach', label: '白桃奶冻' },
-      { id: 'sesame', label: '黑白芝麻' },
-      { id: 'candy', label: '液态糖果' },
+      { id: 'cloud', label: '云朵', dot: '#318eff', bg: 'linear-gradient(135deg,#eaf4ff,#d9ecff)' },
+      { id: 'peach', label: '白桃', dot: '#ff7e6b', bg: 'linear-gradient(135deg,#fff0ec,#ffe2db)' },
+      { id: 'sesame', label: '芝麻', dot: '#222226', bg: 'linear-gradient(135deg,#f3f3f5,#e5e5ea)' },
+      { id: 'candy', label: '糖果', dot: '#7364ff', bg: 'linear-gradient(135deg,#f0edff,#ffeaf5)' },
     ];
     const appModes = [
+      { id: 'auto', label: '自动' },
       { id: 'light', label: '浅色' },
       { id: 'dark', label: '深色' },
-      { id: 'auto', label: '自动' },
     ];
     const frostModes = [
       { id: 'soft', label: '轻雾' },
@@ -669,180 +659,218 @@
 
     const overrideKeys = tCfg && tCfg.overrides ? Object.keys(tCfg.overrides) : [];
     const family = tCfg?.family || 'suite';
+    const variant = tCfg?.variant || 'spring';
     const opts = tCfg?.options || {};
 
-    let familyExtra = '';
-    if (tCfg && tCfg.enabled) {
-      if (family === 'suite') {
-        familyExtra = `
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>套件配色</b>
-              <small>切换后同步更新主界面、全部 6 个业务模块与独立网页端。</small>
-            </div>
-            <div class="seg-group">
-              ${suiteModes.map((m) => `
-                <button type="button" class="seg-btn ${tCfg.variant === m.id ? 'active' : ''}" data-theme-suite-var="${m.id}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      } else if (family === 'archive') {
-        familyExtra = `
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>浅色 / 深色模式</b>
-              <small>可手动锁定纯白或纯黑曜档案风，或自动跟随宿主外观。</small>
-            </div>
-            <div class="seg-group">
-              ${appModes.map((m) => `
-                <button type="button" class="seg-btn ${tCfg.appearance === m.id ? 'active' : ''}" data-theme-app="${m.id}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>信号强调色</b>
-              <small>支持自定义任意 #RRGGBB 色值，自动计算浅/深对比度。</small>
-            </div>
-            <div class="btn-row">
-              <input type="color" id="hs-theme-accent-color" value="${esc(tCfg.accent || '#ff6b00')}" style="width:28px;height:28px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:transparent;cursor:pointer;" />
-              <input type="text" id="hs-theme-accent-hex" class="field-input" value="${esc((tCfg.accent || '#ff6b00').toUpperCase())}" maxlength="7" style="width:86px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" />
-              <button type="button" class="btn btn-ghost" id="hs-theme-accent-reset">重置</button>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>舞台四角定位标</b>
-              <small>在空会话主页展示技术档案定位角标与底栏追踪器。</small>
-            </div>
-            <label class="switch">
-              <input type="checkbox" data-theme-opt="chassis" ${opts.chassis !== false ? 'checked' : ''} />
-              <span class="slider"></span>
-            </label>
-          </div>
-        `;
-      } else if (family === 'mochi') {
-        familyExtra = `
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>麻薯配色</b>
-              <small>四套通透毛玻璃配色，切换后全模块实时联动。</small>
-            </div>
-            <div class="seg-group">
-              ${mochiVariants.map((m) => `
-                <button type="button" class="seg-btn ${tCfg.variant === m.id ? 'active' : ''}" data-theme-mochi-var="${m.id}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>浅色 / 深色模式</b>
-              <small>手动锁定浅色/深色毛玻璃层级，或自动跟随宿主。</small>
-            </div>
-            <div class="seg-group">
-              ${appModes.map((m) => `
-                <button type="button" class="seg-btn ${tCfg.appearance === m.id ? 'active' : ''}" data-theme-app="${m.id}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>毛玻璃厚度</b>
-              <small>调节侧栏、输入框、交付卡与模块浮窗的磨砂层次。</small>
-            </div>
-            <div class="seg-group">
-              ${frostModes.map((m) => `
-                <button type="button" class="seg-btn ${(opts.frost || 'medium') === m.id ? 'active' : ''}" data-theme-frost="${m.id}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>强调色</b>
-              <small>点击选色或输入任意 #RRGGBB 色值。</small>
-            </div>
-            <div class="btn-row">
-              <input type="color" id="hs-theme-accent-color" value="${esc(tCfg.accent || '#ff7e6b')}" style="width:28px;height:28px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:transparent;cursor:pointer;" />
-              <input type="text" id="hs-theme-accent-hex" class="field-input" value="${esc((tCfg.accent || '#ff7e6b').toUpperCase())}" maxlength="7" style="width:86px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" />
-              <button type="button" class="btn btn-ghost" id="hs-theme-accent-reset">重置</button>
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>主页小麻薯伴侣</b>
-              <small>在空会话主页显示随配色变化的可互动小麻薯。</small>
-            </div>
-            <label class="switch">
-              <input type="checkbox" data-theme-opt="companion" ${opts.companion !== false ? 'checked' : ''} />
-              <span class="slider"></span>
-            </label>
-          </div>
-        `;
-      }
+    const activeCardId = !tCfg?.enabled
+      ? ''
+      : family === 'archive'
+        ? 'family:archive'
+        : family === 'mochi'
+          ? 'family:mochi'
+          : `suite:${variant}`;
 
-      if (family === 'archive' || family === 'mochi') {
-        familyExtra += `
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>季节特效适配</b>
-              <small>控制官方节日输入框积雪与霜花层的显示方式。</small>
-            </div>
-            <div class="seg-group">
-              ${seasonalModes.map((m) => `
-                <button type="button" class="seg-btn ${(opts.seasonal || 'color') === m.id ? 'active' : ''}" data-theme-seasonal="${m.id}">${m.label}</button>
-              `).join('')}
-            </div>
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              <b>减弱动效</b>
-              <small>降低弹簧回弹、流光与过渡动画强度。</small>
-            </div>
-            <label class="switch">
-              <input type="checkbox" data-theme-opt="reduceMotion" ${opts.reduceMotion ? 'checked' : ''} />
-              <span class="slider"></span>
-            </label>
-          </div>
-        `;
-      }
-    }
+    const themeCards = [
+      {
+        id: 'suite:auto',
+        name: '跟随系统',
+        sub: '自动素白 / 暗夜',
+        preview: 'background:linear-gradient(135deg,#f8f9fb 0 50%,#1c1f26 50% 100%);',
+        bar: 'background:linear-gradient(90deg,#1b1d22 0 50%,#f2f3f6 50% 100%);',
+      },
+      {
+        id: 'suite:her',
+        name: '素白',
+        sub: '清爽浅灰白',
+        preview: 'background:linear-gradient(180deg,#ffffff,#f3f4f7);',
+        bar: 'background:#1b1d22;',
+      },
+      {
+        id: 'suite:spring',
+        name: '春带彩',
+        sub: '紫黄翠淡彩光',
+        preview: 'background:radial-gradient(circle at 20% 20%,rgba(196,178,255,.55),transparent 58%),radial-gradient(circle at 82% 80%,rgba(126,230,196,.48),transparent 55%),#faf9fc;',
+        bar: 'background:linear-gradient(90deg,#9b7df7,#e8c668,#59c9a5);',
+      },
+      {
+        id: 'suite:night',
+        name: '暗夜',
+        sub: '深炭柔和暗色',
+        preview: 'background:linear-gradient(180deg,#1f222a,#15171c);',
+        bar: 'background:#d6dae4;',
+      },
+      {
+        id: 'family:archive',
+        name: '档案',
+        sub: '克制线条与信号色',
+        preview: 'background:linear-gradient(180deg,#f7f7f5,#ecece8);',
+        bar: `background:${esc(family === 'archive' && tCfg?.accent ? tCfg.accent : '#ff6b00')};`,
+      },
+      {
+        id: 'family:mochi',
+        name: '麻薯',
+        sub: '四色通透毛玻璃',
+        preview: (() => {
+          const hit = mochiVariants.find((m) => m.id === (family === 'mochi' ? variant : 'peach'));
+          return `background:${hit ? hit.bg : 'linear-gradient(135deg,#fff0ec,#e6f0ff)'};`;
+        })(),
+        bar: `background:${esc(family === 'mochi' && tCfg?.accent ? tCfg.accent : '#ff7e6b')};`,
+      },
+    ];
 
-    const overrideBanner = overrideKeys.length > 0 ? `
-      <div class="setting-row">
-        <div class="setting-label">
-          <b>单模块独立皮肤（${overrideKeys.length} 个）</b>
-          <small>当前单独覆写了：${esc(overrideKeys.join('、'))}。切换全局主题时将自动统一收口。</small>
-        </div>
-        <button type="button" class="btn btn-ghost" id="hs-theme-clear-ov">全部恢复跟随全局</button>
-      </div>
-    ` : '';
-
-    const themeSection = tCfg ? `
-      <div class="setting-group">
-        <div class="setting-row">
-          <div class="setting-label">
-            <b>启用 Harness Studio 统一主题</b>
-            <small>一套配置同步联动 Antigravity 主界面、全部 6 个业务模块与独立网页端；关闭后恢复原生宿主外观。</small>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="hs-theme-enable" ${tCfg.enabled ? 'checked' : ''} />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            <b>全局主题系列</b>
-            <small>切换全局主题时，所有模块自动同步并收口单模块覆盖。</small>
-          </div>
-          <div class="seg-group">
-            ${families.map((f) => `
-              <button type="button" class="seg-btn ${tCfg.enabled && family === f.id ? 'active' : ''}" data-theme-family="${f.id}">${f.label}</button>
+    let subToolbar = '';
+    let advSection = '';
+    if (tCfg && tCfg.enabled && (family === 'archive' || family === 'mochi')) {
+      const mochiPickHtml = family === 'mochi' ? `
+        <div class="theme-sub-group">
+          <span class="theme-sub-lbl">配色</span>
+          <div class="theme-vchips">
+            ${mochiVariants.map((m) => `
+              <button type="button" class="theme-vchip ${variant === m.id ? 'active' : ''}" data-theme-mochi-var="${m.id}">
+                <span class="theme-vdot" style="background:${m.dot}"></span>${m.label}
+              </button>
             `).join('')}
           </div>
         </div>
-        ${familyExtra}
-        ${overrideBanner}
+      ` : '';
+
+      subToolbar = `
+        <div class="theme-sub-bar">
+          ${mochiPickHtml}
+          <div class="theme-sub-group">
+            <span class="theme-sub-lbl">明暗</span>
+            <div class="seg-group">
+              ${appModes.map((m) => `
+                <button type="button" class="seg-btn ${tCfg.appearance === m.id ? 'active' : ''}" data-theme-app="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const presetAccents = family === 'archive'
+        ? ['#ff6b00', '#e52521', '#1d63b8', '#09090b']
+        : ['#318eff', '#ff7e6b', '#222226', '#7364ff'];
+      const curAcc = (tCfg.accent || presetAccents[0]).toLowerCase();
+
+      const extraStyleRow = family === 'archive' ? `
+        <div class="setting-row">
+          <div class="setting-label">
+            <b>四角定位标</b>
+            <small>在空会话主页展示定位角标与底栏追踪器。</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" data-theme-opt="chassis" ${opts.chassis !== false ? 'checked' : ''} />
+            <span class="slider"></span>
+          </label>
+        </div>
+      ` : `
+        <div class="setting-row">
+          <div class="setting-label">
+            <b>毛玻璃厚度</b>
+            <small>调节侧栏、输入框与模块浮窗的磨砂层次。</small>
+          </div>
+          <div class="seg-group">
+            ${frostModes.map((m) => `
+              <button type="button" class="seg-btn ${(opts.frost || 'medium') === m.id ? 'active' : ''}" data-theme-frost="${m.id}">${m.label}</button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            <b>主页小麻薯伴侣</b>
+            <small>在空会话主页显示随配色变化的小麻薯。</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" data-theme-opt="companion" ${opts.companion !== false ? 'checked' : ''} />
+            <span class="slider"></span>
+          </label>
+        </div>
+      `;
+
+      advSection = `
+        <div class="theme-adv">
+          <button type="button" class="theme-adv-toggle" id="hs-theme-adv-toggle" aria-expanded="${state.themeAdvOpen ? 'true' : 'false'}">
+            <span>外观微调</span>
+            <span class="theme-adv-hint">强调色${family === 'mochi' ? ' · 磨砂 · 小麻薯' : ' · 角标'} · 动效</span>
+            <span class="theme-adv-arrow">${state.themeAdvOpen ? '▾' : '▸'}</span>
+          </button>
+          ${state.themeAdvOpen ? `
+            <div class="theme-adv-body">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <b>强调色</b>
+                  <small>选预设色点或自定义色值。</small>
+                </div>
+                <div class="btn-row">
+                  ${presetAccents.map((hex) => `
+                    <button type="button" class="theme-sw ${curAcc === hex ? 'active' : ''}" data-theme-accent-preset="${hex}" style="background:${hex}" title="${hex}" aria-label="强调色 ${hex}"></button>
+                  `).join('')}
+                  <input type="color" id="hs-theme-accent-color" value="${esc(curAcc)}" style="width:24px;height:24px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:transparent;cursor:pointer;" />
+                  <input type="text" id="hs-theme-accent-hex" class="field-input" value="${esc(curAcc.toUpperCase())}" maxlength="7" style="width:76px;height:24px;padding:2px 6px;font-size:11.5px;border:1px solid var(--line-2);border-radius:6px;background:var(--input-bg);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" />
+                  <button type="button" class="btn btn-ghost" id="hs-theme-accent-reset" style="padding:3px 8px;font-size:11.5px;">重置</button>
+                </div>
+              </div>
+              ${extraStyleRow}
+              <div class="setting-row">
+                <div class="setting-label">
+                  <b>季节特效</b>
+                  <small>控制节日积雪与霜花层的显示方式。</small>
+                </div>
+                <div class="seg-group">
+                  ${seasonalModes.map((m) => `
+                    <button type="button" class="seg-btn ${(opts.seasonal || 'color') === m.id ? 'active' : ''}" data-theme-seasonal="${m.id}">${m.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-label">
+                  <b>减弱动效</b>
+                  <small>降低弹簧回弹与流光过渡强度。</small>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-theme-opt="reduceMotion" ${opts.reduceMotion ? 'checked' : ''} />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    const themeSection = tCfg ? `
+      <div class="setting-group">
+        <div class="setting-row" style="padding-bottom:${tCfg.enabled ? '12px' : '0'};">
+          <div class="setting-label">
+            <b>启用统一主题</b>
+            <small>同步联动主界面、全部 6 个模块与独立网页端。</small>
+          </div>
+          <div class="btn-row">
+            ${overrideKeys.length > 0 ? `<button type="button" class="btn btn-ghost" id="hs-theme-clear-ov" title="当前单独覆写：${esc(overrideKeys.join('、'))}" style="padding:4px 9px;font-size:11.5px;">重置单模块覆写 (${overrideKeys.length})</button>` : ''}
+            <label class="switch">
+              <input type="checkbox" id="hs-theme-enable" ${tCfg.enabled ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+        ${tCfg.enabled ? `
+          <div class="theme-cards" role="radiogroup" aria-label="全局主题">
+            ${themeCards.map((c) => `
+              <button type="button" class="theme-card ${activeCardId === c.id ? 'active' : ''}" data-theme-card="${c.id}" aria-pressed="${activeCardId === c.id ? 'true' : 'false'}">
+                <span class="theme-card-preview" style="${c.preview}">
+                  <span class="theme-card-bar" style="${c.bar}"></span>
+                </span>
+                <span class="theme-card-meta">
+                  <b>${c.name}</b>
+                  <small>${c.sub}</small>
+                </span>
+              </button>
+            `).join('')}
+          </div>
+          ${subToolbar}
+          ${advSection}
+        ` : ''}
       </div>
     ` : `
       <div class="empty-tip">
@@ -862,16 +890,16 @@
     return `
       <div class="sec-head">
         <div>
-          <h3>外观与侧栏显示管理</h3>
-          <p class="sub">集中切换套件 / 档案 / 麻薯全局主题，并管理左侧栏显示条目；单个模块内也可单独换肤。</p>
+          <h3>外观与侧栏</h3>
+          <p class="sub">选定全局主题后全端同步；在单个模块菜单里也可为该模块单独换肤。</p>
         </div>
       </div>
       ${themeSection}
       <div class="setting-group" style="margin-top:14px;">
         <div class="setting-row" style="border-top:0;padding-top:0;">
           <div class="setting-label">
-            <b>左侧栏菜单显示管理</b>
-            <small>取消勾选即可隐藏对应左侧栏入口（如 AGY 上下文看板等），随时可在此恢复。</small>
+            <b>左侧栏菜单显示</b>
+            <small>取消勾选即可隐藏对应入口，随时可在此恢复。</small>
           </div>
           ${navItems.length > 0 ? '<button type="button" class="btn btn-ghost" id="hs-nav-reset-btn">全部显示</button>' : ''}
         </div>
@@ -1082,6 +1110,32 @@
       .seg-btn{border:0;background:transparent;color:var(--ink-3);padding:4px 10px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;}
       .seg-btn:hover{color:var(--ink);}
       .seg-btn.active{background:var(--raise);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08);}
+      .theme-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding-top:12px;border-top:1px solid var(--line);}
+      .theme-card{display:flex;flex-direction:column;gap:7px;padding:7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;cursor:pointer;transition:border-color .14s ease,box-shadow .14s ease,transform .12s ease;}
+      .theme-card:hover{border-color:var(--line-2);}
+      .theme-card:focus-visible{outline:none;box-shadow:0 0 0 2px var(--line-2);}
+      .theme-card.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc);}
+      .theme-card-preview{position:relative;display:block;width:100%;height:38px;border-radius:6px;border:1px solid rgba(128,128,136,.16);overflow:hidden;}
+      .theme-card-bar{position:absolute;left:7px;bottom:7px;width:28px;height:6px;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.12);}
+      .theme-card-meta{display:flex;flex-direction:column;gap:1px;padding:0 2px;}
+      .theme-card-meta b{font-size:12.5px;font-weight:600;color:var(--ink);}
+      .theme-card-meta small{font-size:11px;color:var(--ink-3);}
+      .theme-sub-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:11px;padding-top:11px;border-top:1px solid var(--line);}
+      .theme-sub-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+      .theme-sub-lbl{font-size:12px;font-weight:500;color:var(--ink-3);}
+      .theme-vchips{display:inline-flex;gap:5px;flex-wrap:wrap;}
+      .theme-vchip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font-size:12px;font-weight:500;cursor:pointer;transition:border-color .12s ease,background-color .12s ease,color .12s ease;}
+      .theme-vchip:hover{color:var(--ink);border-color:var(--line-2);}
+      .theme-vchip.active{background:var(--raise);color:var(--ink);font-weight:600;border-color:var(--acc);}
+      .theme-vdot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);}
+      .theme-adv{margin-top:11px;padding-top:8px;border-top:1px solid var(--line);}
+      .theme-adv-toggle{display:flex;align-items:center;gap:8px;width:100%;padding:5px 2px;border:0;background:transparent;color:var(--ink-2);font-size:12px;font-weight:600;cursor:pointer;text-align:left;}
+      .theme-adv-toggle:hover{color:var(--ink);}
+      .theme-adv-hint{font-size:11.5px;font-weight:400;color:var(--ink-3);}
+      .theme-adv-arrow{margin-left:auto;font-size:12px;color:var(--ink-3);}
+      .theme-adv-body{margin-top:6px;padding:4px 10px;border-radius:9px;background:var(--card);border:1px solid var(--line);}
+      .theme-sw{width:20px;height:20px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.16);}
+      .theme-sw.active{border-color:var(--ink);transform:scale(1.08);}
       .nav-check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px;}
       .nav-check-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:12px;color:var(--ink);}
       .nav-check-row input{accent-color:var(--acc);width:14px;height:14px;cursor:pointer;}
@@ -1216,24 +1270,32 @@
       else api.disableHostTheme();
       showToast(e.target.checked ? '已启用统一主题皮肤' : '已还原原生宿主外观');
     });
-    root.querySelectorAll('[data-theme-family]').forEach((btn) => {
+    root.querySelectorAll('[data-theme-card]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const fam = btn.getAttribute('data-theme-family');
+        const cardId = btn.getAttribute('data-theme-card') || '';
         const api = window.__harnessTheme;
-        if (!api?.setGlobalTheme || !fam) return;
+        if (!api?.setGlobalTheme || !cardId) return;
         const cur = api.getSettings?.() || {};
-        const defVar = fam === 'suite' ? (cur.family === 'suite' ? cur.variant : 'spring')
-          : fam === 'mochi' ? (cur.family === 'mochi' ? cur.variant : 'peach')
-          : 'default';
-        api.setGlobalTheme({ enabled: true, family: fam, variant: defVar });
-        showToast('已切换全局主题系列并同步全部模块');
+        if (cardId.startsWith('suite:')) {
+          api.setGlobalTheme({ enabled: true, family: 'suite', variant: cardId.slice(6) });
+        } else if (cardId === 'family:archive') {
+          api.setGlobalTheme({ enabled: true, family: 'archive', variant: 'default' });
+        } else if (cardId === 'family:mochi') {
+          const nextVar = cur.family === 'mochi' ? cur.variant : 'peach';
+          api.setGlobalTheme({ enabled: true, family: 'mochi', variant: nextVar });
+        }
+        showToast('已切换全局主题并同步全部模块');
       });
     });
-    root.querySelectorAll('[data-theme-suite-var]').forEach((btn) => {
+    root.getElementById('hs-theme-adv-toggle')?.addEventListener('click', () => {
+      state.themeAdvOpen = !state.themeAdvOpen;
+      renderAll();
+    });
+    root.querySelectorAll('[data-theme-accent-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const v = btn.getAttribute('data-theme-suite-var');
-        window.__harnessTheme?.setGlobalTheme?.({ enabled: true, family: 'suite', variant: v });
-        showToast('已切换套件配色并联动全模块');
+        const hex = btn.getAttribute('data-theme-accent-preset');
+        if (hex) window.__harnessTheme?.setGlobalTheme?.({ accent: hex }, { clearOverrides: false });
+        renderAll();
       });
     });
     root.querySelectorAll('[data-theme-mochi-var]').forEach((btn) => {

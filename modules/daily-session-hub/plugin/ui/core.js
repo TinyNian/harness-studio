@@ -1638,11 +1638,10 @@
               <div class="dsh-menu-wrap">
                 <button type="button" class="h-ibtn" aria-expanded="${state.settingsOpen}" data-action="toggle-settings" title="菜单与设置" aria-label="菜单与设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
                 ${state.settingsOpen ? `
-                  <div class="h-menu h-glass h-glass--pop dsh-pop-menu" style="min-width:236px;">
-                    <div class="dsh-menu-skin" style="display:flex;flex-direction:column;align-items:stretch;gap:6px;">
-                      <span>本模块外观</span>
+                  <div class="h-menu h-glass h-glass--pop dsh-pop-menu" style="min-width:252px;">
+                    <div class="dsh-menu-skin" style="display:flex;flex-direction:column;align-items:stretch;gap:0;padding:4px 6px;">
                       ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
-                        ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })
+                        ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
                         : `<div class="h-seg h-seg--sm" role="group" aria-label="外观">
                             ${SKINS.map(({ id, label }) => `
                               <button type="button" class="${state.skinPref.preset === id ? 'is-on' : ''}" data-skin-preset="${id}" aria-pressed="${state.skinPref.preset === id}">${label}</button>
@@ -1932,6 +1931,7 @@
           const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
           if (skinRes.handled) {
             state.skinDrop = skinRes.openDrop;
+            if (skinRes.closeMenu) state.settingsOpen = false;
             if (skinRes.changed) applySkin();
             render();
             return;

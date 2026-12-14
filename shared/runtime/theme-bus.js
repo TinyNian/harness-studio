@@ -326,118 +326,110 @@
     return eff;
   }
 
-  /**
-   * 渲染统一的单模块纯 DOM 外观下拉选择器 HTML（支持「跟随全局」+ 套件/档案/麻薯全系）。
-   */
-  function renderModuleSkinPicker(moduleId, openDropName, opts = {}) {
-    const UI = root.HarnessUI;
-    if (!UI) return '';
-    const overridden = isModuleOverridden(moduleId);
-    const eff = getEffective(moduleId);
-    const globalSummary = currentState.global.enabled
-      ? T.formatSelectionLabel(currentState.global)
-      : '跟随宿主明暗';
-
-    let mainVal = 'follow';
-    let mainLabel = `跟随全局（${globalSummary}）`;
-    if (overridden) {
-      if (eff.family === 'suite') {
-        mainVal = `suite:${eff.variant}`;
-        const vObj = T.getPack('suite').variants.find((v) => v.id === eff.variant);
-        mainLabel = `本模块：${vObj ? vObj.name : eff.variant}`;
-      } else if (eff.family === 'archive') {
-        mainVal = 'family:archive';
-        mainLabel = '本模块：档案';
-      } else if (eff.family === 'mochi') {
-        mainVal = 'family:mochi';
-        mainLabel = '本模块：麻薯';
-      }
+  function formatShortLabel(sel) {
+    if (!sel) return '素白';
+    if (sel.family === 'suite') {
+      if (sel.variant === 'her') return '素白';
+      if (sel.variant === 'spring') return '春带彩';
+      if (sel.variant === 'night') return '暗夜';
+      return '跟随系统';
     }
-
-    const groups = [
-      {
-        title: '联动模式',
-        options: [
-          { value: 'follow', label: '跟随全局', sub: globalSummary },
-        ],
-      },
-      {
-        title: '套件主题（仅本模块）',
-        options: T.getPack('suite').variants.map((v) => ({
-          value: `suite:${v.id}`,
-          label: v.name,
-          swatch: v.swatch,
-        })),
-      },
-      {
-        title: '主题系列（仅本模块）',
-        options: [
-          { value: 'family:archive', label: '档案（工业档案风）', swatch: '#ff6b00' },
-          { value: 'family:mochi', label: '麻薯（毛玻璃）', swatch: '#ff7e6b' },
-        ],
-      },
-    ];
-
-    const flow = opts.flow !== false;
-    const sm = Boolean(opts.sm);
-    const mainDd = UI.renderDropdown({
-      name: 'skin-main',
-      value: mainVal,
-      label: mainLabel,
-      groups,
-      open: openDropName === 'skin-main',
-      flow,
-      sm,
-      ariaLabel: '选择模块外观主题',
-    });
-
-    let subHtml = '';
-    if (overridden && (eff.family === 'mochi' || eff.family === 'archive')) {
-      const parts = [];
-      if (eff.family === 'mochi') {
-        const variants = T.getPack('mochi').variants;
-        parts.push(UI.renderDropdown({
-          name: 'skin-variant',
-          value: eff.variant,
-          options: variants.map((v) => ({ value: v.id, label: v.name, swatch: v.swatch })),
-          open: openDropName === 'skin-variant',
-          flow,
-          sm,
-          ariaLabel: '麻薯配色',
-        }));
-      }
-      parts.push(UI.renderDropdown({
-        name: 'skin-appearance',
-        value: eff.appearance,
-        options: [
-          { value: 'auto', label: '自动明暗' },
-          { value: 'light', label: '浅色' },
-          { value: 'dark', label: '深色' },
-        ],
-        open: openDropName === 'skin-appearance',
-        flow,
-        sm,
-        ariaLabel: '浅色深色模式',
-      }));
-      subHtml = `<div class="h-skin-sub">${parts.join('')}</div>`;
+    if (sel.family === 'archive') return '档案';
+    if (sel.family === 'mochi') {
+      const shortNames = { cloud: '云朵', peach: '白桃', sesame: '芝麻', candy: '糖果' };
+      return `麻薯·${shortNames[sel.variant] || '白桃'}`;
     }
-
-    const badge = overridden
-      ? `<div class="h-skin-badge"><span>已单独覆盖本模块皮肤</span><button type="button" class="h-skin-reset" data-hskin-follow="1">恢复跟随全局</button></div>`
-      : '';
-
-    return `<div class="h-skin-stack" data-hskin-picker="${UI.esc(moduleId)}">${mainDd}${subHtml}${badge}</div>`;
+    return sel.family;
   }
 
   /**
-   * 统一处理单模块皮肤选择器的点击事件。
-   * 返回值：{ handled: boolean, openDrop: string, changed: boolean }
+   * 渲染统一的单模块极简皮肤芯片区（零嵌套下拉、零滚动条、一键直选）。
    */
-  function handleSkinPickerClick(event, moduleId, currentOpenDrop) {
+  function renderModuleSkinPicker(moduleId, _openDropName, opts = {}) {
+    const UI = root.HarnessUI;
+    const esc = UI ? UI.esc : (s) => String(s == null ? '' : s).replace(/[&<>"]/g, '');
+    const overridden = isModuleOverridden(moduleId);
+    const eff = getEffective(moduleId);
+    const globalShort = currentState.global.enabled ? formatShortLabel(currentState.global) : '系统';
+
+    const styleChips = [
+      { id: 'suite:her', label: '素白', dot: '#f4f4f6' },
+      { id: 'suite:spring', label: '春带彩', dot: 'linear-gradient(135deg,#c9b4ff,#f3d88e,#7ee6c4)' },
+      { id: 'suite:night', label: '暗夜', dot: '#1e2028' },
+      { id: 'family:archive', label: '档案', dot: '#ff6b00' },
+      { id: 'family:mochi', label: '麻薯', dot: 'linear-gradient(135deg,#ff7e6b,#7364ff)' },
+    ];
+
+    const activeStyleId = eff.family === 'archive'
+      ? 'family:archive'
+      : eff.family === 'mochi'
+        ? 'family:mochi'
+        : `suite:${eff.variant === 'auto' ? (eff.mode === 'dark' ? 'night' : 'her') : eff.variant}`;
+
+    const chipsHtml = styleChips.map((c) => {
+      const hit = c.id === activeStyleId;
+      const cls = ['h-sk__chip', hit ? (overridden ? 'is-on' : 'is-follow') : ''].filter(Boolean).join(' ');
+      return `<button type="button" class="${cls}" data-hskin-pick="${c.id}" aria-pressed="${hit ? 'true' : 'false'}"><span class="h-sk__dot" style="background:${c.dot}"></span><span>${c.label}</span></button>`;
+    }).join('');
+
+    let subHtml = '';
+    if (eff.family === 'mochi' || eff.family === 'archive') {
+      const parts = [];
+      if (eff.family === 'mochi') {
+        const mochiShort = [
+          { id: 'cloud', label: '云朵', dot: '#318eff' },
+          { id: 'peach', label: '白桃', dot: '#ff7e6b' },
+          { id: 'sesame', label: '芝麻', dot: '#222226' },
+          { id: 'candy', label: '糖果', dot: '#7364ff' },
+        ];
+        parts.push(`<div class="h-sk__dots">${mochiShort.map((v) => `
+          <button type="button" class="h-sk__vbtn${eff.variant === v.id ? ' is-on' : ''}" data-hskin-var="${v.id}" aria-pressed="${eff.variant === v.id ? 'true' : 'false'}"><span class="h-sk__dot" style="background:${v.dot}"></span><span>${v.label}</span></button>
+        `).join('')}</div>`);
+      }
+      const modes = [
+        { id: 'auto', label: '自动' },
+        { id: 'light', label: '浅' },
+        { id: 'dark', label: '深' },
+      ];
+      parts.push(`<div class="h-sk__row"><span class="h-sk__lbl">明暗</span><div class="h-sk__seg" role="group" aria-label="明暗模式">${modes.map((m) => `
+        <button type="button" class="${eff.appearance === m.id ? 'is-on' : ''}" data-hskin-app="${m.id}" aria-pressed="${eff.appearance === m.id ? 'true' : 'false'}">${m.label}</button>
+      `).join('')}</div></div>`);
+      subHtml = `<div class="h-sk__sub">${parts.join('')}</div>`;
+    }
+
+    const headRight = overridden
+      ? '<button type="button" class="h-sk__reset" data-hskin-follow="1">恢复跟随全局</button>'
+      : `<span class="h-sk__status">跟随全局 · ${esc(globalShort)}</span>`;
+
+    const hasGlobalSettings = Boolean(!opts.hideGlobalLink && root.__harnessStudio && typeof root.__harnessStudio.open === 'function');
+    const footHtml = hasGlobalSettings
+      ? '<div class="h-sk__ft"><button type="button" class="h-sk__link" data-hskin-global="1">全局外观设置 ↗</button></div>'
+      : '';
+
+    return `<div class="h-sk" data-hskin-picker="${esc(moduleId)}"><div class="h-sk__hd"><span class="h-sk__title">外观</span>${headRight}</div><div class="h-sk__grid">${chipsHtml}</div>${subHtml}${footHtml}</div>`;
+  }
+
+  /**
+   * 统一处理单模块皮肤芯片区的点击事件。
+   * 返回值：{ handled: boolean, openDrop: string, changed: boolean, closeMenu?: boolean }
+   */
+  function handleSkinPickerClick(event, moduleId, _currentOpenDrop) {
     const target = event && event.target;
     if (!target || typeof target.closest !== 'function') {
-      return { handled: false, openDrop: currentOpenDrop, changed: false };
+      return { handled: false, openDrop: '', changed: false };
     }
+    if (!target.closest('[data-hskin-picker]')) {
+      return { handled: false, openDrop: '', changed: false };
+    }
+
+    const globalBtn = target.closest('[data-hskin-global]');
+    if (globalBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      try { root.__harnessStudio && root.__harnessStudio.open && root.__harnessStudio.open('appearance'); } catch {}
+      return { handled: true, openDrop: '', changed: false, closeMenu: true };
+    }
+
     const resetBtn = target.closest('[data-hskin-follow]');
     if (resetBtn) {
       event.preventDefault();
@@ -445,56 +437,63 @@
       setModuleOverride(moduleId, null);
       return { handled: true, openDrop: '', changed: true };
     }
-    const toggleBtn = target.closest('[data-hdd-toggle]');
-    if (toggleBtn && toggleBtn.closest('[data-hskin-picker]')) {
-      const name = toggleBtn.getAttribute('data-hdd-toggle') || '';
-      if (name === 'skin-main' || name === 'skin-variant' || name === 'skin-appearance') {
-        event.preventDefault();
-        event.stopPropagation();
-        const nextOpen = currentOpenDrop === name ? '' : name;
-        return { handled: true, openDrop: nextOpen, changed: false };
+
+    const pickBtn = target.closest('[data-hskin-pick]');
+    if (pickBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const val = pickBtn.getAttribute('data-hskin-pick') || '';
+      if (val.startsWith('suite:')) {
+        setModuleOverride(moduleId, { family: 'suite', variant: val.slice(6) });
+      } else if (val === 'family:archive') {
+        const prev = getEffective(moduleId);
+        setModuleOverride(moduleId, {
+          family: 'archive',
+          variant: 'default',
+          appearance: prev.family === 'archive' ? prev.appearance : 'auto',
+        });
+      } else if (val === 'family:mochi') {
+        const prev = getEffective(moduleId);
+        setModuleOverride(moduleId, {
+          family: 'mochi',
+          variant: prev.family === 'mochi' ? prev.variant : 'peach',
+          appearance: prev.family === 'mochi' ? prev.appearance : 'auto',
+        });
       }
+      return { handled: true, openDrop: '', changed: true };
     }
-    const optBtn = target.closest('[data-hdd-opt]');
-    if (optBtn && optBtn.closest('[data-hskin-picker]')) {
-      const kind = optBtn.getAttribute('data-hdd-opt') || '';
-      const val = optBtn.getAttribute('data-hdd-val') || '';
-      if (kind === 'skin-main' || kind === 'skin-variant' || kind === 'skin-appearance') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (kind === 'skin-main') {
-          if (val === 'follow') {
-            setModuleOverride(moduleId, null);
-          } else if (val.startsWith('suite:')) {
-            setModuleOverride(moduleId, { family: 'suite', variant: val.slice(6) });
-          } else if (val === 'family:archive') {
-            const prev = getEffective(moduleId);
-            setModuleOverride(moduleId, {
-              family: 'archive',
-              variant: 'default',
-              appearance: prev.family === 'archive' ? prev.appearance : 'auto',
-            });
-          } else if (val === 'family:mochi') {
-            const prev = getEffective(moduleId);
-            setModuleOverride(moduleId, {
-              family: 'mochi',
-              variant: prev.family === 'mochi' ? prev.variant : 'peach',
-              appearance: prev.family === 'mochi' ? prev.appearance : 'auto',
-            });
-          }
-        } else if (kind === 'skin-variant') {
-          setModuleOverride(moduleId, { family: 'mochi', variant: val });
-        } else if (kind === 'skin-appearance') {
-          const prev = getEffective(moduleId);
-          setModuleOverride(moduleId, { family: prev.family, variant: prev.variant, appearance: val });
-        }
-        return { handled: true, openDrop: '', changed: true };
-      }
+
+    const varBtn = target.closest('[data-hskin-var]');
+    if (varBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const v = varBtn.getAttribute('data-hskin-var') || 'peach';
+      const prev = getEffective(moduleId);
+      setModuleOverride(moduleId, {
+        family: 'mochi',
+        variant: v,
+        appearance: prev.family === 'mochi' ? prev.appearance : 'auto',
+      });
+      return { handled: true, openDrop: '', changed: true };
     }
-    if (currentOpenDrop && !target.closest('[data-hskin-picker]')) {
-      return { handled: false, openDrop: '', changed: false };
+
+    const appBtn = target.closest('[data-hskin-app]');
+    if (appBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const app = appBtn.getAttribute('data-hskin-app') || 'auto';
+      const prev = getEffective(moduleId);
+      setModuleOverride(moduleId, {
+        family: prev.family,
+        variant: prev.variant,
+        appearance: app,
+      });
+      return { handled: true, openDrop: '', changed: true };
     }
-    return { handled: false, openDrop: currentOpenDrop, changed: false };
+
+    // 点在皮肤区空白处不关闭菜单
+    event.stopPropagation();
+    return { handled: true, openDrop: '', changed: false };
   }
 
   /**

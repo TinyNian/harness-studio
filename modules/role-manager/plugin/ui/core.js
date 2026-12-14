@@ -2296,10 +2296,9 @@
             <div class="rm-hint">路径与外观配置保存在本机 <code>~/.role-manager/config.json</code>，不会写入插件源码仓库。</div>
             <div class="rm-form">
               <div class="rm-field">
-                <label class="rm-label">本模块外观（全局切换请在 Antigravity 设置 → Harness Studio 中操作）</label>
                 ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
-                  ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true })
-                  : `<div class="rm-skin-grid">
+                  ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
+                  : `<label class="rm-label">界面外观</label><div class="rm-skin-grid">
                       ${SKINS.map((s) => `
                         <button type="button" class="rm-skin-card ${state.skin === s.id ? 'active' : ''}" data-skin-pick="${s.id}">
                           <span class="rm-swatch ${s.id}"></span>
@@ -2737,11 +2736,10 @@
             <div class="rm-menu-wrap">
               <button type="button" class="h-ibtn" data-toggle-menu="global" title="菜单与设置" aria-label="菜单与设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
               ${state.openMenu === 'global' ? `
-                <div class="h-menu h-glass h-glass--pop rm-menu" style="min-width:240px;">
-                  <div class="rm-menu-skin" style="flex-direction:column;align-items:stretch;gap:6px;">
-                    <span class="rm-menu-skin-lbl">本模块外观</span>
+                <div class="h-menu h-glass h-glass--pop rm-menu" style="min-width:252px;">
+                  <div class="rm-menu-skin" style="flex-direction:column;align-items:stretch;gap:0;padding:4px 6px;">
                     ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
-                      ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop, { flow: true, sm: true })
+                      ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
                       : `<div class="h-seg h-seg--sm rm-skin-seg">
                           ${SKINS.map((s) => `
                             <button type="button" class="${state.skin === s.id ? 'is-on' : ''}" data-skin-pick="${s.id}">${s.label}</button>
@@ -2914,6 +2912,7 @@
         const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
           state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) state.openMenu = '';
           if (skinRes.changed) syncPaletteAttr();
           render();
           return;
