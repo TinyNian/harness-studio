@@ -1,20 +1,19 @@
-# Harness 主题外观 · for Antigravity
+# Harness 主题外观 · 统一主题框架 for Antigravity
 
-基于 Harness UI 官方视觉规范（`06_Agents/_机制/插件视觉规范/`）打造的 Antigravity 桌面端主题皮肤插件。
+基于 Harness Studio 公共设计基座（`shared/design/`）与 Theme Pack 注册表（`shared/themes/`）打造的 Antigravity 桌面端统一主题引擎。
 
 ## 核心特性
 
-- **三套官方皮肤 + 自动跟随（4 态）**：
-  - **素白 (`her`)**：清爽简洁，近白冷灰底，墨色强调，彩色仅留给状态。
-  - **春带彩 (`spring`)**：紫、黄、翡翠淡翠绿三色朦胧底光，淡雅紫高亮、流光边线、四层精修聊天气泡。
-  - **暗夜 (`night`)**：深炭纸面、浅银墨色、提亮状态色。
-  - **自动 (`auto`)**：跟随 Antigravity 宿主明暗自动解析为 `her` 或 `night`。
-- **全插件实时联动**：统一读写 `localStorage['harness_ui_palette_v1']` 并双向同步 `harness:palette-change` 自定义事件，切换主界面皮肤时，全部 Harness 浮窗插件同步变色。
-- **双入口快捷切换**：支持在 Antigravity「设置 → 外观」底部控制分节或侧栏底部快捷胶囊一键切换。
-- **互斥清场**：启用时自动清理 `tiny-mochi` 等互斥皮肤的 DOM 注入，互不打架。
+- **一期三大家族，全局联动**：
+  - **套件系列 (`suite`)**：素白 (`her`) / 春带彩 (`spring`) / 暗夜 (`night`) / 自动 (`auto`)。
+  - **档案系列 (`archive`)**：收编原 Harness OS 工业档案风（浅色 / 深色 / 自动 + 自定义强调色 + 四角定位标 + 季节特效 + Pulse 桥接）。
+  - **麻薯系列 (`mochi`)**：收编原 Tiny Mochi（晴空云朵 / 白桃奶冻 / 黑白芝麻 / 液态糖果 × 浅/深/自动 + 三档毛玻璃 + 自定义强调色 + 主页小麻薯伴侣 + 季节特效 + Pulse 桥接）。
+- **二期预留**：`shared/themes/_special/` 已预留糖果 (`candy-block`) 与小票 (`receipt`) 等特殊高审美全局主题扩展接口。
+- **全局联动 + 单模块覆盖**：
+  - 在「Antigravity 设置 → Harness Studio → 外观与侧栏」或运行 `harness-studio theme set` 切换全局主题时，Antigravity 主界面、全部 6 个业务模块与独立网页端同步切换并清空单模块临时覆盖。
+  - 在任意业务模块内可通过纯 DOM 下拉菜单单独修改该模块皮肤，并随时切回「跟随全局」。
+- **零残留引擎互斥**：三套宿主引擎共享统一生命周期，切换家族时彻底卸载前一套的样式、画布、监听与数据属性。
 
-## 同步官方规范
+## 公共设计基座真源
 
-```bash
-python3 "${HARNESS_WORKSPACE_DIR}/06_Agents/_机制/插件视觉规范/sync.py" ${HARNESS_STUDIO_ROOT}/modules/harness-theme/plugin/design
-```
+公共设计令牌与基础组件样式统一维护在仓库根目录 `shared/design/`，不再在各模块内重复拷贝。

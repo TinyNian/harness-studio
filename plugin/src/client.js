@@ -111,6 +111,12 @@
     const html = document.documentElement;
     const body = document.body;
     if (!html || !body) return false;
+    const tm = body.getAttribute('data-theme-mode') || html.getAttribute('data-theme-mode');
+    if (tm === 'dark') return true;
+    if (tm === 'light') return false;
+    const sub = body.getAttribute('data-mochi-theme') || body.getAttribute('data-hos-theme');
+    if (sub === 'dark') return true;
+    if (sub === 'light') return false;
     if (html.classList.contains('dark') || body.classList.contains('dark')) return true;
     if (html.getAttribute('data-theme') === 'dark' || body.getAttribute('data-theme') === 'dark') return true;
     if (body.getAttribute('data-palette') === 'night') return true;
@@ -628,19 +634,196 @@
     const themeApi = window.__harnessTheme;
     const tCfg = themeApi?.getSettings ? themeApi.getSettings() : null;
     const navItems = themeApi?.getSidebarItems ? themeApi.getSidebarItems() : [];
-    const modes = [
-      { id: 'her', label: '素白磨砂' },
+    const families = [
+      { id: 'suite', label: '套件' },
+      { id: 'archive', label: '档案' },
+      { id: 'mochi', label: '麻薯' },
+    ];
+    const suiteModes = [
+      { id: 'her', label: '素白' },
       { id: 'spring', label: '春带彩' },
       { id: 'night', label: '暗夜' },
       { id: 'auto', label: '自动' },
     ];
+    const mochiVariants = [
+      { id: 'cloud', label: '晴空云朵' },
+      { id: 'peach', label: '白桃奶冻' },
+      { id: 'sesame', label: '黑白芝麻' },
+      { id: 'candy', label: '液态糖果' },
+    ];
+    const appModes = [
+      { id: 'light', label: '浅色' },
+      { id: 'dark', label: '深色' },
+      { id: 'auto', label: '自动' },
+    ];
+    const frostModes = [
+      { id: 'soft', label: '轻雾' },
+      { id: 'medium', label: '标准' },
+      { id: 'deep', label: '浓磨砂' },
+    ];
+    const seasonalModes = [
+      { id: 'color', label: '原色' },
+      { id: 'mono', label: '单色' },
+      { id: 'off', label: '屏蔽' },
+    ];
+
+    const overrideKeys = tCfg && tCfg.overrides ? Object.keys(tCfg.overrides) : [];
+    const family = tCfg?.family || 'suite';
+    const opts = tCfg?.options || {};
+
+    let familyExtra = '';
+    if (tCfg && tCfg.enabled) {
+      if (family === 'suite') {
+        familyExtra = `
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>套件配色</b>
+              <small>切换后同步更新主界面、全部 6 个业务模块与独立网页端。</small>
+            </div>
+            <div class="seg-group">
+              ${suiteModes.map((m) => `
+                <button type="button" class="seg-btn ${tCfg.variant === m.id ? 'active' : ''}" data-theme-suite-var="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (family === 'archive') {
+        familyExtra = `
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>浅色 / 深色模式</b>
+              <small>可手动锁定纯白或纯黑曜档案风，或自动跟随宿主外观。</small>
+            </div>
+            <div class="seg-group">
+              ${appModes.map((m) => `
+                <button type="button" class="seg-btn ${tCfg.appearance === m.id ? 'active' : ''}" data-theme-app="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>信号强调色</b>
+              <small>支持自定义任意 #RRGGBB 色值，自动计算浅/深对比度。</small>
+            </div>
+            <div class="btn-row">
+              <input type="color" id="hs-theme-accent-color" value="${esc(tCfg.accent || '#ff6b00')}" style="width:28px;height:28px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:transparent;cursor:pointer;" />
+              <input type="text" id="hs-theme-accent-hex" class="field-input" value="${esc((tCfg.accent || '#ff6b00').toUpperCase())}" maxlength="7" style="width:86px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" />
+              <button type="button" class="btn btn-ghost" id="hs-theme-accent-reset">重置</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>舞台四角定位标</b>
+              <small>在空会话主页展示技术档案定位角标与底栏追踪器。</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" data-theme-opt="chassis" ${opts.chassis !== false ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+      } else if (family === 'mochi') {
+        familyExtra = `
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>麻薯配色</b>
+              <small>四套通透毛玻璃配色，切换后全模块实时联动。</small>
+            </div>
+            <div class="seg-group">
+              ${mochiVariants.map((m) => `
+                <button type="button" class="seg-btn ${tCfg.variant === m.id ? 'active' : ''}" data-theme-mochi-var="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>浅色 / 深色模式</b>
+              <small>手动锁定浅色/深色毛玻璃层级，或自动跟随宿主。</small>
+            </div>
+            <div class="seg-group">
+              ${appModes.map((m) => `
+                <button type="button" class="seg-btn ${tCfg.appearance === m.id ? 'active' : ''}" data-theme-app="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>毛玻璃厚度</b>
+              <small>调节侧栏、输入框、交付卡与模块浮窗的磨砂层次。</small>
+            </div>
+            <div class="seg-group">
+              ${frostModes.map((m) => `
+                <button type="button" class="seg-btn ${(opts.frost || 'medium') === m.id ? 'active' : ''}" data-theme-frost="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>强调色</b>
+              <small>点击选色或输入任意 #RRGGBB 色值。</small>
+            </div>
+            <div class="btn-row">
+              <input type="color" id="hs-theme-accent-color" value="${esc(tCfg.accent || '#ff7e6b')}" style="width:28px;height:28px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:transparent;cursor:pointer;" />
+              <input type="text" id="hs-theme-accent-hex" class="field-input" value="${esc((tCfg.accent || '#ff7e6b').toUpperCase())}" maxlength="7" style="width:86px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;" />
+              <button type="button" class="btn btn-ghost" id="hs-theme-accent-reset">重置</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>主页小麻薯伴侣</b>
+              <small>在空会话主页显示随配色变化的可互动小麻薯。</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" data-theme-opt="companion" ${opts.companion !== false ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+      }
+
+      if (family === 'archive' || family === 'mochi') {
+        familyExtra += `
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>季节特效适配</b>
+              <small>控制官方节日输入框积雪与霜花层的显示方式。</small>
+            </div>
+            <div class="seg-group">
+              ${seasonalModes.map((m) => `
+                <button type="button" class="seg-btn ${(opts.seasonal || 'color') === m.id ? 'active' : ''}" data-theme-seasonal="${m.id}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">
+              <b>减弱动效</b>
+              <small>降低弹簧回弹、流光与过渡动画强度。</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" data-theme-opt="reduceMotion" ${opts.reduceMotion ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+      }
+    }
+
+    const overrideBanner = overrideKeys.length > 0 ? `
+      <div class="setting-row">
+        <div class="setting-label">
+          <b>单模块独立皮肤（${overrideKeys.length} 个）</b>
+          <small>当前单独覆写了：${esc(overrideKeys.join('、'))}。切换全局主题时将自动统一收口。</small>
+        </div>
+        <button type="button" class="btn btn-ghost" id="hs-theme-clear-ov">全部恢复跟随全局</button>
+      </div>
+    ` : '';
 
     const themeSection = tCfg ? `
       <div class="setting-group">
         <div class="setting-row">
           <div class="setting-label">
-            <b>启用 Harness 视觉规范皮肤</b>
-            <small>同步联动 Antigravity 主界面与全部 7 个浮窗插件；关闭后可一键还原原生主题。</small>
+            <b>启用 Harness Studio 统一主题</b>
+            <small>一套配置同步联动 Antigravity 主界面、全部 6 个业务模块与独立网页端；关闭后恢复原生宿主外观。</small>
           </div>
           <label class="switch">
             <input type="checkbox" id="hs-theme-enable" ${tCfg.enabled ? 'checked' : ''} />
@@ -649,15 +832,17 @@
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            <b>配色方案</b>
-            <small>切换后立即在主界面与所有插件面板生效。</small>
+            <b>全局主题系列</b>
+            <small>切换全局主题时，所有模块自动同步并收口单模块覆盖。</small>
           </div>
           <div class="seg-group">
-            ${modes.map((m) => `
-              <button type="button" class="seg-btn ${tCfg.enabled && tCfg.palette === m.id ? 'active' : ''}" data-theme-mode="${m.id}">${m.label}</button>
+            ${families.map((f) => `
+              <button type="button" class="seg-btn ${tCfg.enabled && family === f.id ? 'active' : ''}" data-theme-family="${f.id}">${f.label}</button>
             `).join('')}
           </div>
         </div>
+        ${familyExtra}
+        ${overrideBanner}
       </div>
     ` : `
       <div class="empty-tip">
@@ -678,7 +863,7 @@
       <div class="sec-head">
         <div>
           <h3>外观与侧栏显示管理</h3>
-          <p class="sub">集中管理主题配色，并自由勾选左侧栏显示或隐藏的插件条目。</p>
+          <p class="sub">集中切换套件 / 档案 / 麻薯全局主题，并管理左侧栏显示条目；单个模块内也可单独换肤。</p>
         </div>
       </div>
       ${themeSection}
@@ -818,12 +1003,12 @@
             <small>无需登录 GitHub：写一句话即可一键导出本地脱敏反馈文件，直接拖进飞书/微信群发给维护者。${state.feedbackExportPath ? ` 最近导出：${esc(state.feedbackExportPath)}` : ''}</small>
           </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <select id="hs-fb-cat" class="field-input" style="width:132px;flex:none;">
-            <option value="体验建议" ${state.feedbackCategory === '体验建议' ? 'selected' : ''}>体验建议</option>
-            <option value="Bug 报错" ${state.feedbackCategory === 'Bug 报错' ? 'selected' : ''}>Bug 报错</option>
-            <option value="环境适配" ${state.feedbackCategory === '环境适配' ? 'selected' : ''}>环境适配</option>
-          </select>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+          <div class="seg-group" id="hs-fb-cat-group" role="radiogroup" aria-label="反馈类型">
+            ${['体验建议', 'Bug 报错', '环境适配'].map((cat) => `
+              <button type="button" class="seg-btn ${state.feedbackCategory === cat ? 'active' : ''}" data-fb-cat="${esc(cat)}">${esc(cat)}</button>
+            `).join('')}
+          </div>
           <input id="hs-fb-summary" class="field-input" style="flex:1;min-width:200px;" placeholder="一句话说说遇到的问题或建议（可留空直接导出诊断）" value="${esc(state.feedbackSummary)}" />
         </div>
         <div class="btn-row" style="margin-top:10px;">
@@ -837,7 +1022,7 @@
   }
 
   function sharedCss(dark) {
-    // Strictly aligned with Harness UI tokens v0.8.1 (plugin/ui/design/tokens.css)
+    // Strictly aligned with Harness UI tokens v0.8.2 (shared/design/tokens.css)
     const vars = dark
       ? `--paper:#181a1f;--surface:#20232a;--card:#23262e;--card-on:#272b34;--raise:#2c303a;--ink:#f2f3f6;--ink-2:rgba(242,243,246,.74);--ink-3:rgba(242,243,246,.52);--line:rgba(255,255,255,.1);--line-2:rgba(255,255,255,.16);--fill-1:rgba(255,255,255,.05);--fill-2:rgba(255,255,255,.09);--acc:#f2f3f6;--on-acc:#181a1f;--ok:#34d399;--ok-bg:rgba(52,211,153,.14);--warn:#fbbf24;--warn-bg:rgba(251,191,36,.14);--fail:#f87171;--fail-bg:rgba(248,113,113,.14);--input-bg:#16181d;`
       : `--paper:#ffffff;--surface:#fafafb;--card:#ffffff;--card-on:#fafafb;--raise:#ffffff;--ink:#1b1d22;--ink-2:rgba(27,29,34,.74);--ink-3:rgba(27,29,34,.54);--line:rgba(27,29,34,.09);--line-2:rgba(27,29,34,.15);--fill-1:rgba(27,29,34,.04);--fill-2:rgba(27,29,34,.07);--acc:#23262d;--on-acc:#fafafb;--ok:#0ea361;--ok-bg:rgba(14,163,97,.11);--warn:#c47a12;--warn-bg:rgba(227,148,32,.14);--fail:#d93036;--fail-bg:rgba(230,56,57,.12);--input-bg:#ffffff;`;
@@ -1012,8 +1197,11 @@
     root.getElementById('hs-check-upd-btn')?.addEventListener('click', checkUpdateNow);
     root.getElementById('hs-run-upd-btn')?.addEventListener('click', runUpdateNow);
     root.getElementById('hs-copy-upd-btn')?.addEventListener('click', copyUpdateCmd);
-    root.getElementById('hs-fb-cat')?.addEventListener('change', (e) => {
-      state.feedbackCategory = e.target.value || '体验建议';
+    root.querySelectorAll('[data-fb-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.feedbackCategory = btn.getAttribute('data-fb-cat') || '体验建议';
+        renderAll();
+      });
     });
     root.getElementById('hs-fb-summary')?.addEventListener('input', (e) => {
       state.feedbackSummary = e.target.value || '';
@@ -1023,18 +1211,96 @@
 
     root.getElementById('hs-theme-enable')?.addEventListener('change', (e) => {
       const api = window.__harnessTheme;
-      if (!api?.updateSettings) return;
-      api.updateSettings({ enabled: Boolean(e.target.checked) });
-      showToast(e.target.checked ? '已启用 Harness 视觉规范皮肤' : '已还原原生主题');
+      if (!api) return;
+      if (e.target.checked) api.setGlobalTheme({ enabled: true }, { clearOverrides: false });
+      else api.disableHostTheme();
+      showToast(e.target.checked ? '已启用统一主题皮肤' : '已还原原生宿主外观');
     });
-    root.querySelectorAll('[data-theme-mode]').forEach((btn) => {
+    root.querySelectorAll('[data-theme-family]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-theme-mode');
+        const fam = btn.getAttribute('data-theme-family');
         const api = window.__harnessTheme;
-        if (!api?.setPalette || !mode) return;
-        api.setPalette(mode);
-        showToast('主题配色已切换');
+        if (!api?.setGlobalTheme || !fam) return;
+        const cur = api.getSettings?.() || {};
+        const defVar = fam === 'suite' ? (cur.family === 'suite' ? cur.variant : 'spring')
+          : fam === 'mochi' ? (cur.family === 'mochi' ? cur.variant : 'peach')
+          : 'default';
+        api.setGlobalTheme({ enabled: true, family: fam, variant: defVar });
+        showToast('已切换全局主题系列并同步全部模块');
       });
+    });
+    root.querySelectorAll('[data-theme-suite-var]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const v = btn.getAttribute('data-theme-suite-var');
+        window.__harnessTheme?.setGlobalTheme?.({ enabled: true, family: 'suite', variant: v });
+        showToast('已切换套件配色并联动全模块');
+      });
+    });
+    root.querySelectorAll('[data-theme-mochi-var]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const v = btn.getAttribute('data-theme-mochi-var');
+        window.__harnessTheme?.setGlobalTheme?.({ enabled: true, family: 'mochi', variant: v });
+        showToast('已切换麻薯配色并联动全模块');
+      });
+    });
+    root.querySelectorAll('[data-theme-app]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const app = btn.getAttribute('data-theme-app');
+        const cur = window.__harnessTheme?.getSettings?.() || {};
+        window.__harnessTheme?.setGlobalTheme?.({ enabled: true, family: cur.family || 'mochi', variant: cur.variant, appearance: app });
+        showToast('已切换浅色/深色模式');
+      });
+    });
+    root.querySelectorAll('[data-theme-frost]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const frost = btn.getAttribute('data-theme-frost');
+        window.__harnessTheme?.setGlobalTheme?.({ options: { frost } }, { clearOverrides: false });
+        renderAll();
+      });
+    });
+    root.querySelectorAll('[data-theme-seasonal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const seasonal = btn.getAttribute('data-theme-seasonal');
+        window.__harnessTheme?.setGlobalTheme?.({ options: { seasonal } }, { clearOverrides: false });
+        renderAll();
+      });
+    });
+    root.querySelectorAll('[data-theme-opt]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const k = chk.getAttribute('data-theme-opt');
+        if (!k) return;
+        window.__harnessTheme?.setGlobalTheme?.({ options: { [k]: Boolean(chk.checked) } }, { clearOverrides: false });
+        renderAll();
+      });
+    });
+    const accColor = root.getElementById('hs-theme-accent-color');
+    const accHex = root.getElementById('hs-theme-accent-hex');
+    if (accColor) {
+      accColor.addEventListener('change', (e) => {
+        const val = String(e.target.value || '').trim();
+        if (val) window.__harnessTheme?.setGlobalTheme?.({ accent: val }, { clearOverrides: false });
+        renderAll();
+      });
+    }
+    if (accHex) {
+      accHex.addEventListener('change', (e) => {
+        const val = String(e.target.value || '').trim();
+        if (/^#?[0-9a-f]{6}$/i.test(val)) {
+          window.__harnessTheme?.setGlobalTheme?.({ accent: val.startsWith('#') ? val : '#' + val }, { clearOverrides: false });
+        }
+        renderAll();
+      });
+    }
+    root.getElementById('hs-theme-accent-reset')?.addEventListener('click', () => {
+      const cur = window.__harnessTheme?.getSettings?.() || {};
+      const T = window.HarnessThemes;
+      const defAcc = T ? T.getDefaultAccent(cur.family, cur.variant) : '';
+      if (defAcc) window.__harnessTheme?.setGlobalTheme?.({ accent: defAcc }, { clearOverrides: false });
+      renderAll();
+    });
+    root.getElementById('hs-theme-clear-ov')?.addEventListener('click', () => {
+      window.__harnessTheme?.clearAllOverrides?.();
+      showToast('全部模块已恢复跟随全局主题');
     });
     root.querySelectorAll('[data-nav-key]').forEach((chk) => {
       chk.addEventListener('change', () => {
@@ -1097,8 +1363,13 @@
     }, 120);
   }
 
+  function onThemeChange() {
+    if (!disposed && (embeddedOpen || modalOpen)) renderAll();
+  }
+
   function start() {
     ensureSettingsMenu();
+    window.addEventListener('harness:theme-change', onThemeChange);
     scanTimer = setInterval(() => {
       ensureSettingsMenu();
       if (embeddedOpen) syncPanePosition();
@@ -1122,6 +1393,7 @@
 
   function stop() {
     disposed = true;
+    window.removeEventListener('harness:theme-change', onThemeChange);
     if (scanTimer) clearInterval(scanTimer);
     if (observerTimer) {
       clearTimeout(observerTimer);
