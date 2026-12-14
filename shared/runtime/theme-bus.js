@@ -255,12 +255,22 @@
     if (doc) {
       const html = doc.documentElement;
       const body = doc.body;
-      if (html && (html.classList.contains('dark') || html.getAttribute('data-theme') === 'dark')) return true;
-      if (html && (html.classList.contains('light') || html.getAttribute('data-theme') === 'light')) return false;
-      if (body) {
-        if (body.classList.contains('dark') || body.classList.contains('vscode-dark') || body.getAttribute('data-theme') === 'dark') return true;
-        if (body.classList.contains('light') || body.getAttribute('data-theme') === 'light') return false;
-      }
+      const isDarkEl = (el) => Boolean(el && (
+        el.classList.contains('dark') ||
+        el.classList.contains('dark-theme') ||
+        el.classList.contains('theme-dark') ||
+        el.classList.contains('vscode-dark') ||
+        el.getAttribute('data-theme') === 'dark'
+      ));
+      const isLightEl = (el) => Boolean(el && (
+        el.classList.contains('light') ||
+        el.classList.contains('light-theme') ||
+        el.classList.contains('theme-light') ||
+        el.classList.contains('vscode-light') ||
+        el.getAttribute('data-theme') === 'light'
+      ));
+      if (isDarkEl(body) || isDarkEl(html)) return true;
+      if (isLightEl(body) || isLightEl(html)) return false;
     }
     return Boolean(root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches);
   }
@@ -596,6 +606,27 @@
       const mq = root.matchMedia('(prefers-color-scheme: dark)');
       if (mq && typeof mq.addEventListener === 'function') {
         mq.addEventListener('change', () => notifyAll('media-change'));
+      }
+    } catch {}
+  }
+
+  // 监听 Antigravity 宿主明暗 class / data-theme 变化，实时广播给所有订阅插件
+  if (root.document && typeof root.MutationObserver === 'function') {
+    try {
+      let lastHostDark = detectHostDark();
+      const onHostAttrChange = () => {
+        const nextDark = detectHostDark();
+        if (nextDark !== lastHostDark) {
+          lastHostDark = nextDark;
+          notifyAll('host-theme-change');
+        }
+      };
+      const hostObs = new root.MutationObserver(onHostAttrChange);
+      if (root.document.documentElement) {
+        hostObs.observe(root.document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+      }
+      if (root.document.body) {
+        hostObs.observe(root.document.body, { attributes: true, attributeFilter: ['class', 'data-theme'] });
       }
     } catch {}
   }
