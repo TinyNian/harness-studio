@@ -437,7 +437,13 @@
       state.runtime = res.runtime || {};
       state.draftEnabled = { ...(res.config?.enabledModules || {}) };
       state.dirty = false;
-      showToast('已应用模块勾选，后台热同步生效中');
+      const shouldAutoClose = modalOpen;
+      showToast(shouldAutoClose ? '已应用模块勾选，正在进入工作台' : '已应用模块勾选，后台热同步生效中');
+      if (shouldAutoClose) {
+        setTimeout(() => {
+          if (!disposed && modalOpen) setModalOpen(false);
+        }, 700);
+      }
     } else {
       showToast(res?.error || '保存失败');
     }
@@ -1387,8 +1393,11 @@
         paneShadow.innerHTML = '';
         if (paneHost) paneHost.style.display = 'none';
       } else {
+        const prevScroll = paneShadow.querySelector('.pane-scroll')?.scrollTop || 0;
         syncPanePosition();
         paneShadow.innerHTML = `<style>${sharedCss(dark)}</style>${buildInnerHtml(false)}`;
+        const nextScroll = paneShadow.querySelector('.pane-scroll');
+        if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
         bindEvents(paneShadow, false);
       }
     }
@@ -1397,6 +1406,7 @@
         modalShadow.innerHTML = '';
         if (modalHost) modalHost.style.pointerEvents = 'none';
       } else {
+        const prevScroll = modalShadow.querySelector('.pane-scroll')?.scrollTop || 0;
         modalHost.style.pointerEvents = 'auto';
         modalShadow.innerHTML = `
           <style>${sharedCss(dark)}</style>
@@ -1406,6 +1416,8 @@
             </div>
           </div>
         `;
+        const nextScroll = modalShadow.querySelector('.pane-scroll');
+        if (nextScroll && prevScroll > 0) nextScroll.scrollTop = prevScroll;
         bindEvents(modalShadow, true);
       }
     }
@@ -1448,7 +1460,8 @@
     } catch {}
     if (boot.autoOpenOnboarding) {
       setTimeout(() => {
-        if (!disposed && !modalOpen && !embeddedOpen) setModalOpen(true);
+        const onLoginWizard = /^\/onboarding(\/|$)/i.test(String(window.location?.pathname || ''));
+        if (!disposed && !modalOpen && !embeddedOpen && !onLoginWizard) setModalOpen(true);
       }, 900);
     }
   }
