@@ -515,6 +515,8 @@ class RoleHandler(BaseHTTPRequestHandler):
                 if res.get("ok"):
                     _notify_counts()
                 status_code = 200 if res.get("ok") else (409 if res.get("conflict") else 400)
+                if res.get("readonly"):
+                    status_code = 403
                 self._send_json(status_code, res)
                 return
 

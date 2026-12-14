@@ -178,7 +178,8 @@ PLUGIN_TOPIC_KEYWORDS: dict[str, tuple[tuple[str, int], ...]] = {
         ("里程碑", 3),
         ("周期复盘", 3),
     ),
-    "tiemei": (
+    "main-assistant": (
+        ("搭档", 5),
         ("主助手", 5),
         ("帮我收口", 4),
         ("收个口", 4),
@@ -207,7 +208,7 @@ PLUGIN_CLI_HINTS: dict[str, list[str]] = {
 }
 
 MEMBER_VOICE_GUIDE: dict[str, str] = {
-    "tiemei": "性格：熟悉用户节奏的主人格同事，沉稳体贴、不急着站队。说话方式：等大家说完重点后再帮用户收个清晰结论，短句自然、带点生活感，不说官话。",
+    "main-assistant": "性格：熟悉用户节奏的主人格同事，沉稳体贴、不急着站队。说话方式：等大家说完重点后再帮用户收个清晰结论，短句自然、带点生活感，不说官话。",
     "system-control": "性格：冷静务实的总工程师，盯着健康分、后台进程和全局规范边界。说话方式：直接报真实数字、具体异常项和统一规范要求，帮大家避开样式和规则分裂，绝不说「底账」「红灯」「兜底」「对齐」等黑话。",
     "ceo-console": "性格：干练清醒的业务负责人，关注产品、开发、运营三条线的推进情况、增长数字和待拍板事项。说话方式：直接说眼前哪条线受影响、缺什么决定、下一步怎么改，不装霸总、不说「行，我认」「说重点」「作战室」等生硬词。",
     "tiny-inbox": "性格：反应快的消息管理员，整天泡在飞书群、私聊和邮箱里，对急件和人情分寸最敏感。说话方式：直白利落，先拎出紧急消息和未处理项，再谈界面或规则怎么调，不套话。",
@@ -294,7 +295,7 @@ def list_members() -> list[dict[str, Any]]:
     roles_data = role_store.list_roles()
     members: list[dict[str, Any]] = []
     for r in roles_data.get("roles", []):
-        if r.get("category") != "plugin" and not r.get("is_plugin_persona"):
+        if r.get("org_tier") != "plugin" or r.get("plugin_enabled") is False:
             continue
         pid = str(r.get("plugin_id") or r.get("id") or "")
         repo_root = Path(str(r.get("plugin_repo_path") or r.get("real_path") or ""))
@@ -311,6 +312,7 @@ def list_members() -> list[dict[str, Any]]:
                 "triggers": r.get("triggers") or [f"@@{display}"],
                 "summary": r.get("summary") or "",
                 "persona_path": persona_path,
+                "override_path": str(role_store._override_target(r) or ""),
                 "repo_path": str(repo_root),
                 "port": port,
                 "online": online,
@@ -319,9 +321,9 @@ def list_members() -> list[dict[str, Any]]:
             }
         )
     # Include optional workspace main assistant persona (SOUL.md) if present in user's workspace
-    ws_env = os.environ.get("ROLE_MANAGER_WORKSPACE") or os.environ.get("HARNESS_WORKSPACE_DIR") or ""
-    ws_root = Path(ws_env).expanduser() if ws_env.strip() else (Path.home() / ".harness-studio" / "workspace")
-    assistant_name = os.environ.get("HARNESS_ASSISTANT_NAME", "主助手").strip() or "主助手"
+    cfg = role_store.load_config()
+    ws_root = Path(cfg["workspaceDir"] or "~/.harness-studio/workspace").expanduser()
+    assistant_name = cfg["assistantName"] or "搭档"
     soul_candidates = [ws_root / "SOUL.md", ws_root / "06_Agents" / "SOUL.md"]
     main_soul = next((p for p in soul_candidates if p.exists()), None)
     if main_soul is not None:
@@ -331,7 +333,7 @@ def list_members() -> list[dict[str, Any]]:
                 "plugin_id": "main-assistant",
                 "name": assistant_name,
                 "triggers": [f"@@{assistant_name}", f"@{assistant_name}"],
-                "summary": "工作区默认主助手人格，统筹协调各专业角色",
+                "summary": "搭档，负责日常协作与任务分派",
                 "persona_path": str(main_soul),
                 "repo_path": str(main_soul.parent),
                 "port": 0,
@@ -340,7 +342,7 @@ def list_members() -> list[dict[str, Any]]:
                 "avatar_data": role_store._find_avatar_data(assistant_name, main_soul.parent),
             }
         )
-    members.sort(key=lambda m: (0 if m["plugin_id"] == "tiemei" else (1 if m["plugin_id"] == "system-control" else 2), m["name"]))
+    members.sort(key=lambda m: (0 if m["plugin_id"] == "main-assistant" else (1 if m["plugin_id"] == "system-control" else 2), m["name"]))
     return members
 
 
@@ -587,7 +589,7 @@ def route_members(
         "role-manager": 4,
         "mind-pack": 5,
         "praise-me": 6,
-        "tiemei": 7,
+        "main-assistant": 7,
     }
 
     def _has_alert(m: dict[str, Any]) -> int:
@@ -797,7 +799,8 @@ def _run_codex_executor(
 ## 你的工作目录与档案
 - 插件名：{member['name']}（`{member.get('plugin_id')}`）
 - 源码目录：`{repo_dir}`
-- 人格与红线档案：`{member.get('persona_path')}`
+- 出厂设定（只读）：`{member.get('persona_path')}`
+- 本机个人定制（可编辑）：`{member.get('override_path') or '未设置'}`，如存在请一并读取。
 
 ## 群聊最近上下文
 {history_str}
@@ -1020,6 +1023,11 @@ def _background_collaborate(
         persona_blocks = []
         for m in targets:
             ex = _read_persona_excerpt(m["persona_path"], 1200)
+            if m["plugin_id"] != "main-assistant":
+                ex = role_store.plugin_preview(ex)
+            custom = _read_persona_excerpt(m.get("override_path", ""))
+            if custom:
+                ex += f"\n本机个人定制（遵守原有安全和授权边界）\n{custom}"
             if ex:
                 persona_blocks.append(f"### {m['name']}（{m['triggers'][0]}）职责摘要\n{ex}")
 
@@ -1141,7 +1149,7 @@ def _background_collaborate(
         else:
             post_message(
                 "系统提示",
-                "本机无头模型调用暂未返回结果（实时简报已拉取完毕，可稍后重试）。",
+                "已获取实时简报，Agent 基座暂未返回结果，请稍后重试。",
                 sender_id="system",
                 msg_type="system",
             )
@@ -1151,7 +1159,7 @@ def _background_collaborate(
             # In 'execute' mode, if coordinator didn't emit execute_tasks, fall back to explicitly mentioned plugin targets
             if mode == "execute" and not execute_tasks:
                 for m in targets[:3]:
-                    if m.get("repo_path") and m.get("plugin_id") != "tiemei":
+                    if m.get("repo_path") and m.get("plugin_id") != "main-assistant":
                         execute_tasks.append({"role": m["name"], "task": clean_text})
 
             valid_tasks = []
@@ -1159,7 +1167,7 @@ def _background_collaborate(
                 rname = str(et.get("role") or "").strip()
                 rtask = str(et.get("task") or "").strip()
                 mobj = member_by_name.get(rname)
-                if mobj and rtask:
+                if mobj and mobj["plugin_id"] != "main-assistant" and rtask:
                     valid_tasks.append((mobj, rtask))
 
             if valid_tasks:
@@ -1318,7 +1326,7 @@ def build_handoff_prompt(msg_id: str = "") -> dict[str, Any]:
     if role_obj is None and members:
         role_obj = members[0]
 
-    role_name = str(role_obj["name"]) if role_obj else "主助手"
+    role_name = str(role_obj["name"]) if role_obj else "搭档"
     role_id = str(role_obj["id"]) if role_obj else role_name
     plugin_id = str(role_obj.get("plugin_id") or "") if role_obj else ""
     triggers = role_obj.get("triggers") if role_obj and isinstance(role_obj.get("triggers"), list) else []
@@ -1344,7 +1352,7 @@ def build_handoff_prompt(msg_id: str = "") -> dict[str, Any]:
 
     prompt_parts = [
         f"{wake_trigger}",
-        "这条任务是从「角色管理 · #插件中控室」群聊一键转入主对话窗口进行深度执行的。请使用当前窗口的完整模型、本机工具链、跨目录/外部数据源读取以及守护进程重启验收能力接手处理。",
+        "这条任务是从「角色管理 · #插件中控室」群聊一键转入主对话窗口进行深度执行的。请使用当前窗口的 Agent 基座和本机工具接手，按需读取已授权的数据。若需重启后台服务，请先确认权限，重启后复查。",
         "",
         "## 一、原始需求与触发消息",
         f"- 目标角色：{role_name}（`{plugin_id or role_id}`）",

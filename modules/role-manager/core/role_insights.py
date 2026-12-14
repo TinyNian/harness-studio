@@ -27,7 +27,7 @@ import role_store
 CACHE_VERSION = 2
 BULK_ROLE_THRESHOLD = 4  # Sessions touching >=4 distinct roles are treated as bulk/admin work
 
-# Extract @@trigger tokens (e.g. @@表达专家, @@PM, @@context专家, @@Harness产品经理)
+# Extract explicit wake words.
 RE_DOUBLE_AT = re.compile(r"@@([\w\-\u4e00-\u9fff]{1,24})")
 # Extract core role file references like 06_Agents/<role>/identity.md or <role>/SOUL.md
 RE_AGENTS_DIR_PATH = re.compile(
@@ -626,7 +626,7 @@ def build_global_review_prompt(report: dict[str, Any]) -> str:
         + (f"\n\n## {win_label}零调用角色\n- {'、'.join(idle_names)}" if idle_names else "")
         + "\n\n## 本次复盘输出要求\n"
         "1. 指出高频主力角色是否存在单次开销偏高、轮数偏多、工具报错偏多或缺少 `eval/` 测试包的问题。\n"
-        "2. 对长期零调用角色逐一给出建议：保留观察、合并触发词，还是移入归档。\n"
+        "2. 对长期零调用的专家和项目角色逐一给出建议：保留观察、合并触发词，还是移入归档。\n"
         "3. 结合各角色现有的 `WISH.md` 和 `identity.md`（按需只读），列出最多 3 条最值得马上改的「变量层」优化建议（改前 → 改后对比）。\n"
         "4. 严格遵守 Role Designer v2 边界：先给诊断和修改方案等我确认，绝不自行改动常量或静默改文件。"
     )
@@ -639,6 +639,11 @@ def build_role_review_prompt(role_item: dict[str, Any], days: int = 30) -> str:
         f"- [{s['source']}] {s['time']} · {s['title']}（{s['turns']} 轮，{_fmt_tokens(s['tokens'])} tokens）"
         for s in recent[:5]
     ]
+    documents = "identity.md、SOUL.md 及可用的 WISH.md、MEMORY.md"
+    if role_item.get("org_tier") == "partner":
+        documents = "工作区根目录已有的 AGENTS.md、SOUL.md、USER.md、MEMORY.md（只读）"
+    elif role_item.get("org_tier") == "plugin":
+        documents = f"出厂设定（只读）`{role_item['persona_file']}` 和本机个人定制 `{role_item['override_file']}`（如有）"
     return (
         f"请对角色「{role_item['name']}」（路径：`{role_item['real_path']}`）做一次专项性能复盘（统计窗口：{win_label}）。\n\n"
         f"## 量化表现\n"
@@ -650,7 +655,7 @@ def build_role_review_prompt(role_item: dict[str, Any], days: int = 30) -> str:
         f"## 最近关联会话\n"
         + ("\n".join(sess_lines) if sess_lines else "- 暂无关联会话")
         + "\n\n## 请按下面 3 步输出复盘建议\n"
-        f"1. 读取 `{role_item['real_path']}/identity.md`、`SOUL.md` 及（如有）`WISH.md`、`MEMORY.md`，核对角色设定与实际消耗/报错是否匹配。\n"
+        f"1. 读取{documents}，核对角色设定与实际消耗/报错是否匹配。\n"
         "2. 指出 1–3 个具体可改的变量项（例如开工读取过胖导致 Token 偏高、缺少高频单行命令、示例过时或意见本未收口），给出「改前 → 改后」对比。\n"
         "3. 附 2 道针对性新窗验货题。先输出方案等我拍板，不直接修改文件。"
     )
@@ -842,6 +847,9 @@ def compute_insights(days: int = 30, force_refresh: bool = False) -> dict[str, A
             "id": rid,
             "name": r["name"],
             "kind": r["kind"],
+            "org_tier": r["org_tier"],
+            "persona_file": r.get("persona_file", ""),
+            "override_file": r["override_file"],
             "kind_label": r["kind_label"],
             "real_path": r["real_path"],
             "avatar_data": r.get("avatar_data", ""),

@@ -124,7 +124,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
     print(f"配置文件：{cfg_p} ({'已存在' if cfg_p.exists() else '未初始化'})")
     print(f"角色目录：{data['agents_dir'] or '（未配置）'}")
     print(
-        f"角色概览：现役 {c['active']} 个（原生 {c['native']} / 项目 {c.get('project', 0)} / 外部 {c.get('external', c['symlink'] + c['shell'])}），已归档 {c['archived']} 个，待关注 {c['warnings']} 个"
+        f"角色概览：现役 {c['active']} 个（搭档 {c['partner']} / 插件 {c['plugin']} / 专家 {c['expert']} / 项目 {c['project']}），已归档 {c['archived']} 个，待关注 {c['warnings']} 个"
     )
     api_state, info, err = _probe_api(timeout=3.0)
     if api_state == "online" and info:
@@ -236,9 +236,8 @@ def cmd_brief(args: argparse.Namespace) -> None:
         )
         return
 
-    ext_cnt = c.get("external", c["symlink"] + c["shell"])
     print(
-        f"[角色管理简报] 现役 {c['active']} 个（原生 {c['native']} / 项目 {c.get('project', 0)} / 外部 {ext_cnt}），"
+        f"[角色管理简报] 现役 {c['active']} 个（搭档 {c['partner']} / 插件 {c['plugin']} / 专家 {c['expert']} / 项目 {c['project']}），"
         f"已归档 {c['archived']} 个 · 服务{api_text}"
     )
     print(f"- 记忆与意见：记忆{mem_text}；意见本{wish_text}")
@@ -252,10 +251,11 @@ def cmd_list(args: argparse.Namespace) -> None:
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return
+    labels = {"partner": "搭档", "plugin": "插件", "expert": "专家", "project": "项目"}
     for r in data["roles"]:
         warn = f" [! {'; '.join(r['warnings'])}]" if r["warnings"] else ""
         trig = " ".join(r["triggers"][:2])
-        print(f"- {r['name']} [{r['kind_label']}] {trig} — {r['summary']}{warn}")
+        print(f"- {r['name']} [{labels[r['org_tier']]}] {trig} — {r['summary']}{warn}")
 
 
 def cmd_inspect(args: argparse.Namespace) -> None:

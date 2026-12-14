@@ -392,6 +392,8 @@ def preview_team_publish(role_id: str) -> dict[str, Any]:
     role, real_dir = role_store._find_role_entry(role_id)
     if not role or not real_dir:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
+    if role["org_tier"] in ("partner", "plugin"):
+        return {"ok": False, "error": "工作区和插件目录不能发布到团队专家库"}
     tcfg = _get_team_cfg()
     pool_dir = Path(tcfg["pool_dir"]).expanduser() if tcfg["pool_dir"] else None
     pool_exists = bool(pool_dir and pool_dir.is_dir())
@@ -575,6 +577,8 @@ def publish_to_team(
     role, real_dir = role_store._find_role_entry(role_id)
     if not role or not real_dir:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
+    if role["org_tier"] in ("partner", "plugin"):
+        return {"ok": False, "error": "工作区和插件目录不能发布到团队专家库"}
     clean_summary = str(summary or "").strip()
     if not clean_summary:
         return {"ok": False, "error": "请填写本次提交或迭代说明"}
