@@ -184,11 +184,11 @@
       "enName": "Harness Theme",
       "badge": "视觉联动",
       "category": "appearance",
-      "tagline": "统一的 Harness 素白磨砂 / 春带彩 / 暗夜 / 自动主题皮肤，实时与全部插件面板联动换肤。",
+      "tagline": "统一主题框架：聚合套件（素白 / 春带彩 / 暗夜 / 自动）、档案（Harness OS）与麻薯（Tiny Mochi 四色毛玻璃）三大家族，Antigravity 主界面 + 全部模块 + 独立网页端全局联动。",
       "highlights": [
-        "零修改宿主安装包（Zero-ASAR）实时注入换肤",
-        "素白 / 春带彩 / 暗夜 / 跟随系统四态切换",
-        "纯 Node 轻量运行，无需 Python 后台"
+        "零修改宿主安装包（Zero-ASAR）实时注入换肤与引擎互斥卸载",
+        "套件 / 档案 / 麻薯三大家族自由切换，支持自定义强调色与单模块独立覆写",
+        "纯 Node 轻量运行，已收编独立版 tiny-mochi 与 agy-harness-os"
       ],
       "triggers": [],
       "personaPath": null,
@@ -196,7 +196,7 @@
       "defaultEnabled": true,
       "requiresWorkspace": false,
       "optionalIntegrations": [],
-      "dataDir": "~/.harness-theme",
+      "dataDir": "~/.harness-studio",
       "port": null,
       "backend": null,
       "sidecar": "modules/harness-theme/plugin/sidecars/daemon/main.mjs",
