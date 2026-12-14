@@ -22,6 +22,7 @@
   const NAV_STYLE_ID = 'tiny-inbox-nav-style';
   const NAV_TEST_ID = 'sidebar-nav-item-tiny-inbox';
   const HOST_ID = 'tiny-inbox-popover-host';
+  const MODULE_ID = 'tiny-inbox';
   const NAV_ICON = '<svg class="tiny-inbox-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5c-1.35 0-2.63-.35-3.74-.96L4 19.5l1.36-4.1A7.46 7.46 0 0 1 4.5 11.5a7.5 7.5 0 1 1 16 0z"/><path d="M9.2 11.5h.01M12.5 11.5h.01M15.8 11.5h.01" stroke-width="2.2"/></svg>';
 
   let disposed = false;
@@ -34,6 +35,7 @@
   let scanTimer = null;
   let navObserver = null;
   let skinObserver = null;
+  let unsubTheme = null;
   const pendingRpc = new Map();
 
   /* ───────── 和 Sidecar 的请求通道 ───────── */
@@ -79,10 +81,29 @@
     return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches || false;
   }
   function hostPalette() {
-    return isHostDark() ? 'night' : 'her';
+    const dark = isHostDark();
+    if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(dark);
+    return dark ? 'night' : 'her';
   }
   function syncSkin() {
+    if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(isHostDark());
     if (inbox && typeof inbox.syncHostTheme === 'function') inbox.syncHostTheme(hostPalette());
+  }
+
+  if (window.HarnessThemeBus) {
+    if (boot.themeState) {
+      window.HarnessThemeBus.ingestState(boot.themeState, { reason: 'boot' });
+    }
+    window.HarnessThemeBus.registerModulePersister(MODULE_ID, (payload) => {
+      rpc('theme_update', payload).then((res) => {
+        if (res && res.ok && res.theme && window.HarnessThemeBus) {
+          window.HarnessThemeBus.ingestState(res.theme, { reason: 'module-rpc' });
+        }
+      });
+    });
+    unsubTheme = window.HarnessThemeBus.subscribe(() => {
+      if (inbox && typeof inbox.syncTheme === 'function') inbox.syncTheme();
+    });
   }
 
   /* ───────── 左侧导航里的入口和未读红点 ───────── */
@@ -277,6 +298,8 @@
     },
     stop() {
       disposed = true;
+      if (unsubTheme) { try { unsubTheme(); } catch {} unsubTheme = null; }
+      if (window.HarnessThemeBus) window.HarnessThemeBus.registerModulePersister(MODULE_ID, null);
       document.removeEventListener('DOMContentLoaded', bootDom);
       window.removeEventListener('load', bootDom);
       if (scanTimer) clearTimeout(scanTimer);

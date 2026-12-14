@@ -109,6 +109,14 @@
     }
   }
 
+  if (window.HarnessThemeBus && typeof window.HarnessThemeBus.connectStandaloneSync === 'function') {
+    window.HarnessThemeBus.connectStandaloneSync({
+      moduleId: 'role-manager',
+      token,
+      tokenHeader: 'X-Role-Token',
+    });
+  }
+
   const app = window.createRoleManagerUI({
     mount: document.getElementById('app'),
     rpc,

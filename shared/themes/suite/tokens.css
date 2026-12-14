@@ -1,0 +1,8 @@
+/* Harness Studio Theme Pack · 套件系列（suite: her / spring / night / auto）
+   核心色彩与材质 Token 定义在 shared/design/tokens.css，此处声明套件布局默认值。 */
+[data-theme-family="suite"] {
+  --hs-dock-gap: 10px;
+  --hs-dock-top: 18px;
+  --hs-dock-bottom: 18px;
+  --hs-card-pad: 16px;
+}

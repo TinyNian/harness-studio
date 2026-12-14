@@ -10,11 +10,9 @@ const path = require('node:path');
 const BINDING_NAME = '__praiseMeRpc';
 const CLIENT_SCRIPT_PATH = path.join(__dirname, 'client.js');
 const UI_DIR = path.join(__dirname, '..', 'ui');
-const DESIGN_DIR = path.join(UI_DIR, 'design');
-const DESIGN_CSS_FILES = ['tokens.css', 'base.css', 'patterns.css'];
-const DESIGN_JS_FILES = ['icons.js', 'knot.js', 'lively.js'];
 const CORE_SCRIPT_PATH = path.join(UI_DIR, 'core.js');
 const CORE_STYLE_PATH = path.join(UI_DIR, 'core.css');
+const themeStore = require('../../../../shared/runtime/theme-store.cjs');
 
 function resolveAppDataDir(platform = process.platform, homeDir = os.homedir(), env = process.env) {
   if (platform === 'darwin') return path.join(homeDir, 'Library', 'Application Support');
@@ -176,17 +174,16 @@ class CdpSession {
 }
 
 function buildInjectionSource(initialCounts = {}) {
-  const designCssParts = DESIGN_CSS_FILES.map((f) => fs.readFileSync(path.join(DESIGN_DIR, f), 'utf8'));
-  const designJsParts = DESIGN_JS_FILES.map((f) => fs.readFileSync(path.join(DESIGN_DIR, f), 'utf8'));
+  const shared = themeStore.readSharedUiBundle();
   const ownCss = fs.readFileSync(CORE_STYLE_PATH, 'utf8');
-  const coreCss = [...designCssParts, ownCss].join('\n\n');
+  const coreCss = [...shared.designCssParts, ownCss, ...shared.themeCssParts].join('\n\n');
   const coreJs = fs.readFileSync(CORE_SCRIPT_PATH, 'utf8');
   const clientJs = fs.readFileSync(CLIENT_SCRIPT_PATH, 'utf8');
 
   const hash = crypto.createHash('sha1');
-  for (const part of designCssParts) hash.update(part);
+  for (const part of shared.cssParts) hash.update(part);
   hash.update(ownCss);
-  for (const part of designJsParts) hash.update(part);
+  for (const part of shared.jsParts) hash.update(part);
   hash.update(coreJs);
   hash.update(clientJs);
   const codeHash = hash.digest('hex').slice(0, 12);
@@ -195,11 +192,12 @@ function buildInjectionSource(initialCounts = {}) {
     binding: BINDING_NAME,
     codeHash,
     coreCss,
+    themeState: shared.initialThemeState,
     initialCounts: initialCounts || {},
   };
   const script = [
     `window.__PRAISE_ME_BOOT__ = ${JSON.stringify(boot)};`,
-    ...designJsParts,
+    ...shared.jsParts,
     coreJs,
     clientJs,
   ].join('\n;\n');

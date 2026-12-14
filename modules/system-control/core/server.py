@@ -3,12 +3,19 @@ from __future__ import annotations
 
 import json
 import secrets
+import sys
 import threading
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+_SHARED_RUNTIME_DIR = Path(__file__).resolve().parents[3] / "shared" / "runtime"
+if str(_SHARED_RUNTIME_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_RUNTIME_DIR))
+import theme_store
 
 from board_store import (
     create_idea,
@@ -164,22 +171,17 @@ class HarnessControlServer:
                     return self._send_file(UI_DIR / "core.css", "text/css; charset=utf-8")
                 if path == "/core.js":
                     return self._send_file(UI_DIR / "core.js", "application/javascript; charset=utf-8")
-                if path.startswith("/design/"):
-                    fname = path[len("/design/"):]
-                    design_map = {
-                        "tokens.css": "text/css; charset=utf-8",
-                        "base.css": "text/css; charset=utf-8",
-                        "patterns.css": "text/css; charset=utf-8",
-                        "icons.js": "application/javascript; charset=utf-8",
-                        "knot.js": "application/javascript; charset=utf-8",
-                        "lively.js": "application/javascript; charset=utf-8",
-                    }
-                    ctype = design_map.get(fname)
-                    if ctype:
-                        return self._send_file(UI_DIR / "design" / fname, ctype)
+                if path.startswith("/shared/") or path.startswith("/design/"):
+                    shared_fp, shared_ctype = theme_store.resolve_shared_asset(path)
+                    if shared_fp is not None:
+                        return self._send_file(shared_fp, shared_ctype)
+                    return self._send_json({"ok": False, "error": f"资源不存在：{path}"}, 404)
 
                 if not self._authorized(qs):
                     return self._send_json({"ok": False, "error": "未授权访问"}, 401)
+
+                if path == "/api/theme":
+                    return self._send_json({"ok": True, "theme": theme_store.read_theme_state()})
 
                 if path == "/api/health":
                     b = load_board_data()
@@ -261,6 +263,8 @@ class HarnessControlServer:
                     return self._send_json({"ok": False, "error": "未授权访问"}, 401)
 
                 body = self._read_body()
+                if path == "/api/theme":
+                    return self._send_json({"ok": True, "theme": theme_store.apply_theme_patch(body, default_module_id="system-control")})
                 if path == "/api/file/save":
                     return self._send_json(save_file(str(body.get("path") or ""), str(body.get("content") or "")))
                 if path == "/api/skills/remove":

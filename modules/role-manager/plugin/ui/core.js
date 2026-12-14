@@ -638,8 +638,10 @@
       toastTimer: null,
       pos: { x: 248, y: 46, w: 920, h: 650 },
       positioned: false,
+      skinDrop: '',
     };
 
+    const MODULE_ID = 'role-manager';
     const root = document.createElement('div');
     root.className = `rm-root${standalone ? ' standalone' : ''}`;
     mount.appendChild(root);
@@ -650,12 +652,27 @@
     root.appendChild(shell);
 
     function syncPaletteAttr() {
+      if (window.HarnessThemeBus) {
+        const eff = window.HarnessThemeBus.applyToElements(
+          standalone ? [document.documentElement, root, shell] : [root, shell],
+          MODULE_ID,
+        );
+        return eff.legacyPalette;
+      }
       const resolved = resolveEffectivePalette(state.skin, state.hostTheme);
       root.setAttribute('data-palette', resolved);
       shell.setAttribute('data-palette', resolved);
       return resolved;
     }
     syncPaletteAttr();
+
+    let unsubThemeBus = null;
+    if (window.HarnessThemeBus) {
+      unsubThemeBus = window.HarnessThemeBus.subscribe(() => {
+        syncPaletteAttr();
+        if (state.openMenu === 'skin' || state.view === 'settings') render();
+      });
+    }
 
     let detailReqSeq = 0;
     let fileReqSeq = 0;
@@ -667,6 +684,11 @@
       state.skin = next;
       state.skinManual = next !== 'auto';
       state.config.skin = next;
+      if (window.HarnessThemeBus && persistLocal) {
+        window.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: next });
+        syncPaletteAttr();
+        return;
+      }
       const resolved = syncPaletteAttr();
       if (persistLocal) saveSavedSkin(next);
       if (broadcast) {
@@ -677,6 +699,11 @@
     }
 
     function onGlobalPaletteChange(e) {
+      if (e?.detail?.source === 'theme-bus') {
+        syncPaletteAttr();
+        if (state.openMenu === 'global' || state.view === 'settings') render();
+        return;
+      }
       const incoming = normalizePalette(e?.detail?.palette || loadSavedSkin());
       if (!incoming) return;
       const prev = state.skin;
@@ -792,6 +819,22 @@
 
     function positionNearAnchor() {
       if (standalone || state.positioned) {
+        applyPos();
+        return;
+      }
+      if (window.HarnessLayout && typeof window.HarnessLayout.resolvePanelGeom === 'function') {
+        const g = window.HarnessLayout.resolvePanelGeom(MODULE_ID, {
+          saved: { w: state.pos.w },
+          getAnchorRect,
+          minW: 680,
+          minH: 460,
+          defaultW: state.pos.w,
+        });
+        state.pos.x = g.x;
+        state.pos.y = g.y;
+        state.pos.w = g.w;
+        state.pos.h = g.h;
+        state.positioned = true;
         applyPos();
         return;
       }
@@ -1678,11 +1721,15 @@
               <div class="rm-grid-2">
                 <div class="rm-field">
                   <label class="rm-label">打算用多久、给谁用</label>
-                  <select class="rm-select" data-wfield="lifecycle">
-                    <option value="oneoff" ${d.lifecycle === 'oneoff' ? 'selected' : ''}>一次性小帮手（用完即走，不建记忆和测试包）</option>
-                    <option value="personal_long" ${d.lifecycle === 'personal_long' ? 'selected' : ''}>个人长期角色（建议配记忆与意见本）</option>
-                    <option value="team_shared" ${d.lifecycle === 'team_shared' ? 'selected' : ''}>团队共享角色（建议配完整测试包与盲选）</option>
-                  </select>
+                  ${window.HarnessUI ? window.HarnessUI.renderSelectField({
+                    dataAttrs: 'data-wfield="lifecycle"',
+                    value: d.lifecycle || 'personal_long',
+                    options: [
+                      { value: 'oneoff', label: '一次性小帮手（用完即走，不建记忆和测试包）' },
+                      { value: 'personal_long', label: '个人长期角色（建议配记忆与意见本）' },
+                      { value: 'team_shared', label: '团队共享角色（建议配完整测试包与盲选）' },
+                    ],
+                  }) : `<input class="rm-input" data-wfield="lifecycle" value="${esc(d.lifecycle || 'personal_long')}" />`}
                 </div>
                 <div class="rm-field">
                   <label class="rm-label">维护人</label>
@@ -1873,9 +1920,14 @@
 
             <div class="rm-wish-box">
               <input class="rm-input" style="flex:1;" data-idea-input="1" placeholder="记一条随时冒出来的迭代思路或待修细节，回车暂存…" value="${esc(state.ideaInput)}" />
-              <select class="rm-select" style="width:92px;" data-idea-tag="1">
-                ${['交互', '界面', '角色化', 'Bug', '其他'].map((t) => `<option value="${t}" ${state.ideaTag === t ? 'selected' : ''}>${t}</option>`).join('')}
-              </select>
+              ${window.HarnessUI ? window.HarnessUI.renderSelectField({
+                dataAttrs: 'data-idea-tag="1"',
+                value: state.ideaTag || '交互',
+                sm: true,
+                inline: true,
+                style: 'width:98px;',
+                options: ['交互', '界面', '角色化', 'Bug', '其他'].map((t) => ({ value: t, label: t })),
+              }) : `<input class="rm-input" style="width:92px;" data-idea-tag="1" value="${esc(state.ideaTag || '交互')}" />`}
               <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="add_idea">暂存</button>
             </div>
 
@@ -2244,15 +2296,16 @@
             <div class="rm-hint">路径与外观配置保存在本机 <code>~/.role-manager/config.json</code>，不会写入插件源码仓库。</div>
             <div class="rm-form">
               <div class="rm-field">
-                <label class="rm-label">界面外观</label>
-                <div class="rm-skin-grid">
-                  ${SKINS.map((s) => `
-                    <button type="button" class="rm-skin-card ${state.skin === s.id ? 'active' : ''}" data-skin-pick="${s.id}">
-                      <span class="rm-swatch ${s.id}"></span>
-                      <span>${s.label}</span>
-                    </button>
-                  `).join('')}
-                </div>
+                ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
+                  ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
+                  : `<label class="rm-label">界面外观</label><div class="rm-skin-grid">
+                      ${SKINS.map((s) => `
+                        <button type="button" class="rm-skin-card ${state.skin === s.id ? 'active' : ''}" data-skin-pick="${s.id}">
+                          <span class="rm-swatch ${s.id}"></span>
+                          <span>${s.label}</span>
+                        </button>
+                      `).join('')}
+                    </div>`}
               </div>
               <div class="rm-field">
                 <label class="rm-label">角色根目录（agents_dir）*</label>
@@ -2285,11 +2338,15 @@
               <div class="rm-grid-2">
                 <div class="rm-field">
                   <label class="rm-label">机器人群通知方式</label>
-                  <select class="rm-select" data-tcfg="notify_mode">
-                    <option value="lark_bot" ${(state.config.team_sync?.notify_mode || 'lark_bot') === 'lark_bot' ? 'selected' : ''}>飞书机器人（本机 lark_fast_send --as bot）</option>
-                    <option value="webhook" ${state.config.team_sync?.notify_mode === 'webhook' ? 'selected' : ''}>通用群机器人 Webhook</option>
-                    <option value="none" ${state.config.team_sync?.notify_mode === 'none' ? 'selected' : ''}>仅同步目录，不发群消息</option>
-                  </select>
+                  ${window.HarnessUI ? window.HarnessUI.renderSelectField({
+                    dataAttrs: 'data-tcfg="notify_mode"',
+                    value: state.config.team_sync?.notify_mode || 'lark_bot',
+                    options: [
+                      { value: 'lark_bot', label: '飞书机器人（本机 lark_fast_send --as bot）' },
+                      { value: 'webhook', label: '通用群机器人 Webhook' },
+                      { value: 'none', label: '仅同步目录，不发群消息' },
+                    ],
+                  }) : `<input class="rm-input" data-tcfg="notify_mode" value="${esc(state.config.team_sync?.notify_mode || 'lark_bot')}" />`}
                 </div>
                 <div class="rm-field">
                   <label class="rm-label">${state.config.team_sync?.notify_mode === 'webhook' ? 'Webhook URL' : '默认团队群名称或 chat_id'}</label>
@@ -2488,10 +2545,17 @@
           ${state.showWishInput ? `
             <div class="rm-wish-box">
               <input class="rm-input" style="flex:1;" data-wish-input="1" placeholder="记一条使用反馈或踩坑到 WISH.md…" value="${esc(state.wishText)}" />
-              <select class="rm-select" style="width:108px;" data-wish-sev="1">
-                <option value="normal" ${state.wishSeverity === 'normal' ? 'selected' : ''}>日常观察</option>
-                <option value="severe" ${state.wishSeverity === 'severe' ? 'selected' : ''}>严重错误</option>
-              </select>
+              ${window.HarnessUI ? window.HarnessUI.renderSelectField({
+                dataAttrs: 'data-wish-sev="1"',
+                value: state.wishSeverity || 'normal',
+                sm: true,
+                inline: true,
+                style: 'width:112px;',
+                options: [
+                  { value: 'normal', label: '日常观察' },
+                  { value: 'severe', label: '严重错误' },
+                ],
+              }) : `<input class="rm-input" style="width:108px;" data-wish-sev="1" value="${esc(state.wishSeverity || 'normal')}" />`}
               <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="submit_wish">写入</button>
             </div>
           ` : ''}
@@ -2670,18 +2734,23 @@
           <div class="h-panel__acts rm-hd-r">
             <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="open_personality_workshop" title="打开人格工坊"><i class="h-i" data-i="spark" data-s="14"></i>人格工坊</button>
             <div class="rm-menu-wrap">
-              <button type="button" class="h-ibtn" data-toggle-menu="global" title="菜单与设置" aria-label="菜单与设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
+              <button type="button" class="h-ibtn" data-toggle-menu="skin" title="外观主题" aria-label="外观主题" aria-expanded="${state.openMenu === 'skin' ? 'true' : 'false'}"><i class="h-i" data-i="palette" data-s="18"></i></button>
+              ${state.openMenu === 'skin' ? `
+                <div class="h-menu h-glass h-glass--pop rm-menu" style="min-width:252px;padding:10px 12px;">
+                  ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
+                    ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
+                    : `<div class="h-seg h-seg--sm rm-skin-seg">
+                        ${SKINS.map((s) => `
+                          <button type="button" class="${state.skin === s.id ? 'is-on' : ''}" data-skin-pick="${s.id}">${s.label}</button>
+                        `).join('')}
+                      </div>`}
+                </div>
+              ` : ''}
+            </div>
+            <div class="rm-menu-wrap">
+              <button type="button" class="h-ibtn" data-toggle-menu="global" title="菜单与设置" aria-label="菜单与设置" aria-expanded="${state.openMenu === 'global' ? 'true' : 'false'}"><i class="h-i" data-i="gear" data-s="18"></i></button>
               ${state.openMenu === 'global' ? `
                 <div class="h-menu h-glass h-glass--pop rm-menu">
-                  <div class="rm-menu-skin">
-                    <span class="rm-menu-skin-lbl">外观</span>
-                    <div class="h-seg h-seg--sm rm-skin-seg">
-                      ${SKINS.map((s) => `
-                        <button type="button" class="${state.skin === s.id ? 'is-on' : ''}" data-skin-pick="${s.id}">${s.label}</button>
-                      `).join('')}
-                    </div>
-                  </div>
-                  <div class="h-menu__sep"></div>
                   <div class="h-menu__cap">创建与迭代</div>
                   <button type="button" class="h-menu__item" data-action="open_wizard"><span>新建角色</span><span class="h-menu__note">4 步向导</span></button>
                   <button type="button" class="h-menu__item" data-action="start_interview"><span>通过对话创建</span><span class="h-menu__note">边聊边建</span></button>
@@ -2767,9 +2836,14 @@
         ${!standalone ? '<div class="rm-rz rm-rz-e" data-rz="e"></div><div class="rm-rz rm-rz-s" data-rz="s"></div><span class="h-panel__grip rm-rz rm-rz-se" data-rz="se" aria-hidden="true"></span>' : ''}
       `;
 
-      if (window.HIcons?.mount) window.HIcons.mount(shell);
-      if (window.HKnot?.mount) window.HKnot.mount(shell);
-      if (window.HLively?.mount) window.HLively.mount(shell);
+      syncPaletteAttr();
+      if (window.HarnessUI?.mountHelpers) {
+        window.HarnessUI.mountHelpers(shell);
+      } else {
+        if (window.HIcons?.mount) window.HIcons.mount(shell);
+        if (window.HKnot?.mount) window.HKnot.mount(shell);
+        if (window.HLively?.mount) window.HLively.mount(shell);
+      }
 
       shell.querySelectorAll('[data-scroll-key]').forEach((el) => {
         const key = el.getAttribute('data-scroll-key');
@@ -2838,11 +2912,24 @@
         e.stopPropagation();
         return;
       }
+      if ((state.openMenu === 'skin' || state.view === 'settings') && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+        const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+        if (skinRes.handled) {
+          state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) state.openMenu = '';
+          if (skinRes.changed) syncPaletteAttr();
+          render();
+          return;
+        }
+        if (skinRes.openDrop !== state.skinDrop) state.skinDrop = skinRes.openDrop;
+      }
+      if (e.target.closest('[data-hselect="1"]')) return;
       const menuBtn = e.target.closest('[data-toggle-menu]');
       if (menuBtn) {
         e.stopPropagation();
         const m = menuBtn.getAttribute('data-toggle-menu');
         state.openMenu = state.openMenu === m ? '' : m;
+        if (!state.openMenu) state.skinDrop = '';
         render();
         return;
       }
@@ -3586,6 +3673,36 @@
       }
     });
 
+    shell.addEventListener('hselect:change', (e) => {
+      const dd = e.detail && e.detail.element;
+      const val = e.detail ? e.detail.value : '';
+      if (!dd) return;
+      if (dd.getAttribute('data-wfield') === 'lifecycle') {
+        state.draft.lifecycle = val;
+        if (val === 'oneoff') {
+          state.draft.addons.memory = false;
+          state.draft.addons.wish = false;
+          state.draft.addons.eval = false;
+        } else if (val === 'personal_long') {
+          state.draft.addons.memory = true;
+          state.draft.addons.wish = true;
+          state.draft.addons.eval = false;
+        } else if (val === 'team_shared') {
+          state.draft.addons.memory = true;
+          state.draft.addons.wish = true;
+          state.draft.addons.eval = true;
+        }
+      } else if (dd.hasAttribute('data-idea-tag')) {
+        state.ideaTag = val;
+      } else if (dd.hasAttribute('data-wish-sev')) {
+        state.wishSeverity = val;
+      } else if (dd.getAttribute('data-tcfg') === 'notify_mode') {
+        if (!state.config.team_sync) state.config.team_sync = {};
+        state.config.team_sync.notify_mode = val;
+        render();
+      }
+    });
+
     shell.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && state.view === 'detail' && state.fileDirty) {
         e.preventDefault();
@@ -3882,9 +3999,15 @@
       toggle: () => (state.open ? api.close() : api.open()),
       syncHostTheme: (skin) => {
         state.hostTheme = skin === 'night' ? 'night' : 'her';
+        if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(skin === 'night');
         syncPaletteAttr();
       },
+      syncTheme: () => {
+        syncPaletteAttr();
+        if (state.openMenu === 'skin' || state.view === 'settings') render();
+      },
       destroy: () => {
+        if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }
         window.removeEventListener(PALETTE_EVENT, onGlobalPaletteChange);
         window.removeEventListener('storage', onStoragePaletteChange);
       },

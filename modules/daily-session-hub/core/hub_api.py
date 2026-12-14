@@ -9,6 +9,7 @@ import os
 import queue
 import secrets
 import subprocess
+import sys
 import threading
 import time
 from http import HTTPStatus
@@ -19,6 +20,11 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import hub_insights
 import hub_store
+
+_SHARED_RUNTIME_DIR = Path(__file__).resolve().parents[3] / "shared" / "runtime"
+if str(_SHARED_RUNTIME_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_RUNTIME_DIR))
+import theme_store
 
 
 def _proxy_mind_pack(method: str, req_path: str, query: str = "", body: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -139,6 +145,13 @@ def make_handler(token: str, sandbox: bool = False):
                 return {}
 
         def _serve_static(self, rel_path: str) -> None:
+            if rel_path.startswith("/shared/") or rel_path.startswith("/design/"):
+                shared_fp, shared_ctype = theme_store.resolve_shared_asset(rel_path)
+                if shared_fp is not None:
+                    self._send_bytes(shared_fp.read_bytes(), shared_ctype, 200)
+                    return
+                self._send_json({"ok": False, "error": "not found"}, 404)
+                return
             name = "index.html" if rel_path in ("", "/") else rel_path.lstrip("/")
             if name == "_host.html":
                 target = REPO_ROOT / "tools" / "host_sim.html"
@@ -170,6 +183,10 @@ def make_handler(token: str, sandbox: bool = False):
                 self._send_json({"ok": False, "error": "unauthorized"}, 401)
                 return
 
+            if path == "/api/theme":
+                self._send_json({"ok": True, "theme": theme_store.read_theme_state()})
+                return
+
             if path == "/api/health":
                 cfg = hub_store.load_config()
                 self._send_json(
@@ -180,6 +197,10 @@ def make_handler(token: str, sandbox: bool = False):
                         "profile": cfg.get("profile", {}),
                     }
                 )
+                return
+
+            if path == "/api/theme":
+                self._send_json({"ok": True, "theme": theme_store.apply_theme_patch(body, default_module_id="daily-session-hub")})
                 return
 
             if path == "/api/notes":
@@ -254,6 +275,10 @@ def make_handler(token: str, sandbox: bool = False):
                 self._send_json({"ok": False, "error": "unauthorized"}, 401)
                 return
             body = self._read_json_body()
+
+            if path == "/api/theme":
+                self._send_json({"ok": True, "theme": theme_store.apply_theme_patch(body, default_module_id="daily-session-hub")})
+                return
 
             if path == "/api/notes":
                 proxied = _proxy_mind_pack("POST", "/api/notes", "", body)

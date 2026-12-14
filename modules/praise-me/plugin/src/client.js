@@ -18,7 +18,7 @@
   }
 
   const HOST_ID = 'praise-me-host';
-  const PALETTE_KEY = 'harness_ui_palette_v1';
+  const MODULE_ID = 'praise-me';
   const SESAME_ICON_SVG = '<svg viewBox="0 0 110 100" aria-hidden="true" style="width:18px;height:18px;display:block;"><defs><radialGradient id="pm-btn-ses" cx="0.42" cy="0.30" r="0.70"><stop offset="0" stop-color="#ffffff"/><stop offset="0.72" stop-color="#f3f3f6"/><stop offset="1" stop-color="#d7d8de"/></radialGradient></defs><circle cx="32" cy="31" r="12" fill="#222226" stroke="#ffffff" stroke-width="2"/><circle cx="78" cy="31" r="12" fill="#222226" stroke="#ffffff" stroke-width="2"/><path d="M19 63 C19 36 35 23 55 23 C75 23 91 36 91 63 C91 79 77 85 55 85 C33 85 19 79 19 63 Z" fill="url(#pm-btn-ses)" stroke="#222226" stroke-opacity="0.22" stroke-width="2.2"/><ellipse cx="49" cy="38" rx="1.8" ry="2.6" transform="rotate(-16 49 38)" fill="#3f3f46" opacity="0.82"/><ellipse cx="55" cy="35" rx="1.7" ry="2.5" fill="#27272a" opacity="0.88"/><ellipse cx="61" cy="38" rx="1.8" ry="2.6" transform="rotate(16 61 38)" fill="#3f3f46" opacity="0.82"/><circle cx="43" cy="56" r="3.8" fill="#18181b"/><circle cx="67" cy="56" r="3.8" fill="#18181b"/><circle cx="41.6" cy="54.5" r="1.3" fill="#ffffff"/><circle cx="65.6" cy="54.5" r="1.3" fill="#ffffff"/><path d="M50 61 Q55 66 60 61" stroke="#18181b" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
 
   let reqSeq = 1;
@@ -28,6 +28,7 @@
   let skinObserver = null;
   let htmlObserver = null;
   let colorSchemeMql = null;
+  let unsubTheme = null;
   const pendingRpc = new Map();
 
   function rpc(action, payload = {}) {
@@ -74,46 +75,31 @@
     return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches || false;
   }
 
-  function normalizePalettePref(raw) {
-    const v = String(raw || '').trim().toLowerCase();
-    if (v === 'auto' || v === 'her' || v === 'spring' || v === 'night') return v;
-    if (v === 'sky' || v === 'cloud' || v === 'moss') return 'her';
-    return 'auto';
-  }
-
-  function readPalettePref() {
-    try {
-      const raw = localStorage.getItem(PALETTE_KEY);
-      if (raw == null || raw === '') return 'auto';
-      return normalizePalettePref(raw);
-    } catch {
-      return 'auto';
+  function syncSkin() {
+    if (window.HarnessThemeBus) {
+      window.HarnessThemeBus.setHostDarkHint(isHostDark());
+    }
+    if (ui && typeof ui.syncTheme === 'function') {
+      ui.syncTheme();
+    } else if (ui && typeof ui.setPalette === 'function') {
+      ui.setPalette();
     }
   }
 
-  function resolvePalette(pref) {
-    const p = normalizePalettePref(pref);
-    if (p === 'auto') return isHostDark() ? 'night' : 'her';
-    return p;
-  }
-
-  function syncSkin() {
-    const pref = readPalettePref();
-    const resolved = resolvePalette(pref);
-    if (ui && typeof ui.setPalette === 'function') ui.setPalette(pref, resolved);
-  }
-
-  function onPaletteEvent(ev) {
-    const detail = ev?.detail;
-    const pref = detail && typeof detail === 'object'
-      ? normalizePalettePref(detail.palette || detail.pref || readPalettePref())
-      : (typeof detail === 'string' ? normalizePalettePref(detail) : readPalettePref());
-    const resolved = resolvePalette(pref);
-    if (ui && typeof ui.setPalette === 'function') ui.setPalette(pref, resolved);
-  }
-
-  function onStorageEvent(ev) {
-    if (!ev || ev.key === PALETTE_KEY || ev.key === null) syncSkin();
+  if (window.HarnessThemeBus) {
+    if (boot.themeState) {
+      window.HarnessThemeBus.ingestState(boot.themeState, { reason: 'boot' });
+    }
+    window.HarnessThemeBus.registerModulePersister(MODULE_ID, (payload) => {
+      rpc('theme_update', payload).then((res) => {
+        if (res && res.ok && res.theme && window.HarnessThemeBus) {
+          window.HarnessThemeBus.ingestState(res.theme, { reason: 'module-rpc' });
+        }
+      });
+    });
+    unsubTheme = window.HarnessThemeBus.subscribe(() => {
+      if (ui && typeof ui.syncTheme === 'function') ui.syncTheme();
+    });
   }
 
   function navigateConversation(convId) {
@@ -179,8 +165,6 @@
 
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('pointerdown', onPointerDown, true);
-  window.addEventListener('harness:palette-change', onPaletteEvent);
-  window.addEventListener('storage', onStorageEvent);
   try {
     colorSchemeMql = window.matchMedia('(prefers-color-scheme: dark)');
     if (colorSchemeMql && typeof colorSchemeMql.addEventListener === 'function') {
@@ -299,6 +283,8 @@
     },
     isOpen: () => Boolean(ui && ui.isOpen()),
     stop: () => {
+      if (unsubTheme) { try { unsubTheme(); } catch {} unsubTheme = null; }
+      if (window.HarnessThemeBus) window.HarnessThemeBus.registerModulePersister(MODULE_ID, null);
       if (skinObserver) skinObserver.disconnect();
       if (htmlObserver) htmlObserver.disconnect();
       if (colorSchemeMql && typeof colorSchemeMql.removeEventListener === 'function') {
@@ -306,8 +292,6 @@
       }
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('harness:palette-change', onPaletteEvent);
-      window.removeEventListener('storage', onStorageEvent);
       if (host) host.remove();
     },
   };

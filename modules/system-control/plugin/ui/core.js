@@ -190,7 +190,20 @@
     function saveHcGeom(g) {
       try { localStorage.setItem(HC_GEOM_KEY, JSON.stringify(g)); } catch {}
     }
+    const MODULE_ID = 'system-control';
     function resolveHcGeom(saved = state.geom) {
+      if (window.HarnessLayout && typeof window.HarnessLayout.resolvePanelGeom === 'function') {
+        const g = window.HarnessLayout.resolvePanelGeom(MODULE_ID, {
+          saved,
+          getAnchorRect: saved?.left == null ? getAnchorRect : null,
+          minW: 560,
+          minH: 440,
+          widthRatio: 0.46,
+          minDefaultW: 600,
+          maxDefaultW: 760,
+        });
+        return { w: g.w, h: g.h, left: g.left, top: g.top };
+      }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const rect = saved?.left == null && getAnchorRect ? getAnchorRect() : null;
@@ -245,6 +258,8 @@
       // 菜单、弹窗与提示
       openMenuKey: '',
       settingsOpen: false,
+      skinMenuOpen: false,
+      skinDrop: '',
       modal: null,
       toast: '',
     };
@@ -254,12 +269,41 @@
     root.className = 'hc-root';
     mount.appendChild(root);
 
+    function applyThemeAttributes() {
+      const sh = root.querySelector('.hc-shell');
+      if (window.HarnessThemeBus) {
+        const eff = window.HarnessThemeBus.applyToElements(
+          standalone ? [document.documentElement, root, sh] : [root, sh],
+          MODULE_ID,
+        );
+        state.palette = eff.legacyPalette;
+        return eff;
+      }
+      root.setAttribute('data-palette', state.palette);
+      if (sh) sh.setAttribute('data-palette', state.palette);
+      if (standalone) document.documentElement.setAttribute('data-palette', state.palette);
+      return null;
+    }
+
+    let unsubThemeBus = null;
+    if (window.HarnessThemeBus) {
+      unsubThemeBus = window.HarnessThemeBus.subscribe(() => {
+        applyThemeAttributes();
+        if (state.open) render();
+      });
+    }
+
     function applyPaletteMode(mode, { broadcast = false, persist = false } = {}) {
       const nextMode = normalizePaletteMode(mode);
       const nextPalette = resolveEffectivePalette(nextMode, state.hostSkin);
       const changed = state.paletteMode !== nextMode || state.palette !== nextPalette;
       state.paletteMode = nextMode;
       state.palette = nextPalette;
+      if (window.HarnessThemeBus && persist) {
+        window.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: nextMode });
+        applyThemeAttributes();
+        return true;
+      }
       if (persist) savePaletteMode(nextMode);
       if (standalone) {
         document.documentElement.setAttribute('data-palette', state.palette);
@@ -273,7 +317,7 @@
     }
 
     if (standalone) {
-      document.documentElement.setAttribute('data-palette', state.palette);
+      applyThemeAttributes();
     }
 
     function showToast(msg) {
@@ -1635,8 +1679,8 @@
               <div class="hc-stack">
                 <div class="h-field"><label class="h-label">需求标题<i>*</i></label><input class="h-input" id="f-title" value="${esc(v.title || '')}" placeholder="用一句话写清要解决的问题" ${busy ? 'disabled' : ''}/></div>
                 <div class="h-grid h-grid--2">
-                  <div class="h-field"><label class="h-label">所属分类</label><select class="hc-select" id="f-cat" ${busy ? 'disabled' : ''}>${cats.map((c) => `<option ${v.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-                  <div class="h-field"><label class="h-label">严重度</label><select class="hc-select" id="f-sev" ${busy ? 'disabled' : ''}>${['P0 阻塞运行', 'P1 反复摩擦', 'P2 体验优化'].map((s) => `<option ${sevVal === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+                  <div class="h-field"><label class="h-label">所属分类</label>${window.HarnessUI ? window.HarnessUI.renderSelectField({ id: 'f-cat', value: v.category || cats[0] || '', options: cats.map((c) => ({ value: c, label: c })), disabled: busy }) : `<input class="h-input" id="f-cat" value="${esc(v.category || cats[0] || '')}" ${busy ? 'disabled' : ''}/>`}</div>
+                  <div class="h-field"><label class="h-label">严重度</label>${window.HarnessUI ? window.HarnessUI.renderSelectField({ id: 'f-sev', value: sevVal, options: ['P0 阻塞运行', 'P1 反复摩擦', 'P2 体验优化'].map((s) => ({ value: s, label: s })), disabled: busy }) : `<input class="h-input" id="f-sev" value="${esc(sevVal)}" ${busy ? 'disabled' : ''}/>`}</div>
                 </div>
                 <div class="h-field"><label class="h-label">现象与复现</label><textarea class="h-input" id="f-detail" placeholder="写清触发场景或体检读数" ${busy ? 'disabled' : ''}>${esc(v.detail || '')}</textarea></div>
                 <div class="h-field"><label class="h-label">预计改动位置</label><input class="h-input" id="f-target" value="${esc(v.target || '')}" placeholder="例如 AGENTS.md / 某脚本路径" ${busy ? 'disabled' : ''}/></div>
@@ -1671,7 +1715,7 @@
               <div class="hc-stack">
                 <div class="h-field"><label class="h-label">灵感主题<i>*</i></label><input class="h-input" id="i-title" value="${esc(v.title || '')}" placeholder="例如：把体检分变化做成每周五自动总结" ${busy ? 'disabled' : ''}/></div>
                 <div class="h-field"><label class="h-label">核心机制与想法</label><textarea class="h-input" id="i-mech" placeholder="为什么有价值、大概怎么落地" ${busy ? 'disabled' : ''}>${esc(v.mechanism || '')}</textarea></div>
-                <div class="h-field"><label class="h-label">适配评估</label><select class="hc-select" id="i-fit" ${busy ? 'disabled' : ''}>${['高价值立即可用', '中期观察', '暂不引入'].map((f) => `<option ${fitVal === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div>
+                <div class="h-field"><label class="h-label">适配评估</label>${window.HarnessUI ? window.HarnessUI.renderSelectField({ id: 'i-fit', value: fitVal, options: ['高价值立即可用', '中期观察', '暂不引入'].map((f) => ({ value: f, label: f })), disabled: busy }) : `<input class="h-input" id="i-fit" value="${esc(fitVal)}" ${busy ? 'disabled' : ''}/>`}</div>
                 ${busy ? `
                   <div class="hc-submitting-box">
                     <div class="hc-flex-between"><span class="hc-dim-sm">正在写入飞书灵感池…</span><span class="hc-dim">请稍候</span></div>
@@ -1703,15 +1747,18 @@
               <div class="hc-stack">
                 <div class="h-grid h-grid--2">
                   <div class="h-field"><label class="h-label">测试类型</label>
-                    <select class="hc-select" id="lr-type" ${busy ? 'disabled' : ''}>
-                      ${[
-                        ['context-xray', 'context-xray（上下文透视）'],
-                        ['prompt-ab', 'prompt-ab（提示词对照）'],
-                        ['skill-eval', 'skill-eval（技能评测）'],
-                        ['workflow', 'workflow（流程测试）'],
-                        ['other', 'other（其他）'],
-                      ].map(([k, lbl]) => `<option value="${k}" ${typeVal === k ? 'selected' : ''}>${lbl}</option>`).join('')}
-                    </select>
+                    ${window.HarnessUI ? window.HarnessUI.renderSelectField({
+                      id: 'lr-type',
+                      value: typeVal,
+                      disabled: busy,
+                      options: [
+                        { value: 'context-xray', label: 'context-xray（上下文透视）' },
+                        { value: 'prompt-ab', label: 'prompt-ab（提示词对照）' },
+                        { value: 'skill-eval', label: 'skill-eval（技能评测）' },
+                        { value: 'workflow', label: 'workflow（流程测试）' },
+                        { value: 'other', label: 'other（其他）' },
+                      ],
+                    }) : `<input class="h-input" id="lr-type" value="${esc(typeVal)}" ${busy ? 'disabled' : ''}/>`}
                   </div>
                   <div class="h-field"><label class="h-label">关联会话 ID（选填）</label><input class="h-input" id="lr-sid" value="${esc(pf.session_id || '')}" placeholder="如 6de60b48-..." ${busy ? 'disabled' : ''}/></div>
                 </div>
@@ -1776,17 +1823,24 @@
             <div class="h-panel__acts">
               ${an.total > 0 ? `<button class="h-badge h-badge--danger" data-act="open-alerts" aria-label="${an.total} 项告警" title="检测到 ${an.total} 项自检警告或架构提醒，点击查看"><i class="h-i" data-i="alert" data-s="14"></i>${an.total}</button>` : ''}
               <div class="hc-settings-wrap">
-                <button class="h-ibtn ${state.settingsOpen ? 'is-on' : ''}" data-act="toggle-settings" title="设置与换肤" aria-label="设置"><i class="h-i" data-i="gear" data-s="18"></i></button>
+                <button class="h-ibtn ${state.skinMenuOpen ? 'is-on' : ''}" data-act="toggle-skin" title="外观主题" aria-label="外观主题" aria-expanded="${state.skinMenuOpen}"><i class="h-i" data-i="palette" data-s="17"></i></button>
+                ${state.skinMenuOpen ? `
+                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="外观主题" style="min-width:252px;">
+                    ${window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function'
+                      ? window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)
+                      : `<div class="hc-theme-opts">
+                          <button class="hc-theme-opt ${state.paletteMode === 'auto' ? 'is-on' : ''}" data-pal="auto"><span class="hc-swatch hc-swatch--auto"></span>跟随系统</button>
+                          <button class="hc-theme-opt ${state.paletteMode === 'her' ? 'is-on' : ''}" data-pal="her"><span class="hc-swatch hc-swatch--her"></span>素白</button>
+                          <button class="hc-theme-opt ${state.paletteMode === 'spring' ? 'is-on' : ''}" data-pal="spring"><span class="hc-swatch hc-swatch--spring"></span>春带彩</button>
+                          <button class="hc-theme-opt ${state.paletteMode === 'night' ? 'is-on' : ''}" data-pal="night"><span class="hc-swatch hc-swatch--night"></span>暗夜</button>
+                        </div>`}
+                  </div>
+                ` : ''}
+              </div>
+              <div class="hc-settings-wrap">
+                <button class="h-ibtn ${state.settingsOpen ? 'is-on' : ''}" data-act="toggle-settings" title="设置与操作" aria-label="设置与操作" aria-expanded="${state.settingsOpen}"><i class="h-i" data-i="gear" data-s="18"></i></button>
                 ${state.settingsOpen ? `
-                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="外观与操作">
-                    <div class="hc-settings-title">外观视觉风格</div>
-                    <div class="hc-theme-opts">
-                      <button class="hc-theme-opt ${state.paletteMode === 'auto' ? 'is-on' : ''}" data-pal="auto"><span class="hc-swatch hc-swatch--auto"></span>跟随系统</button>
-                      <button class="hc-theme-opt ${state.paletteMode === 'her' ? 'is-on' : ''}" data-pal="her"><span class="hc-swatch hc-swatch--her"></span>素白</button>
-                      <button class="hc-theme-opt ${state.paletteMode === 'spring' ? 'is-on' : ''}" data-pal="spring"><span class="hc-swatch hc-swatch--spring"></span>春带彩</button>
-                      <button class="hc-theme-opt ${state.paletteMode === 'night' ? 'is-on' : ''}" data-pal="night"><span class="hc-swatch hc-swatch--night"></span>暗夜</button>
-                    </div>
-                    <hr class="h-sep" />
+                  <div class="h-glass h-glass--pop hc-settings-pop" role="dialog" aria-label="设置与操作" style="min-width:176px;">
                     <button class="h-btn h-btn--soft h-btn--sm hc-full-btn" data-act="refresh-all" title="重新扫描本机状态"><i class="h-i" data-i="sync" data-s="14"></i>${state.loading ? '正在刷新…' : '刷新本机状态'}</button>
                   </div>
                 ` : ''}
@@ -1805,10 +1859,15 @@
         </div>
       `;
 
-      // 挂载规范图标、活件与柔光动效
-      try { window.HIcons?.mount?.(root); } catch {}
-      try { window.HKnot?.mount?.(root); } catch {}
-      try { window.HLively?.mount?.(root); } catch {}
+      applyThemeAttributes();
+      // 挂载规范图标、活件、柔光动效与纯 DOM 下拉框
+      if (window.HarnessUI?.mountHelpers) {
+        window.HarnessUI.mountHelpers(root);
+      } else {
+        try { window.HIcons?.mount?.(root); } catch {}
+        try { window.HKnot?.mount?.(root); } catch {}
+        try { window.HLively?.mount?.(root); } catch {}
+      }
 
       if (!standalone) applyGeometry();
       const nextScrollEl = root.querySelector('.h-panel__body');
@@ -1845,6 +1904,19 @@
     });
 
     root.addEventListener('click', async (e) => {
+      if (state.skinMenuOpen && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+        const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+        if (skinRes.handled) {
+          state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) state.skinMenuOpen = false;
+          if (skinRes.changed) applyThemeAttributes();
+          render();
+          return;
+        }
+        if (skinRes.openDrop !== state.skinDrop) state.skinDrop = skinRes.openDrop;
+      }
+      if (e.target.closest('[data-hselect="1"]')) return;
+
       const menuBtn = e.target.closest('[data-menu-toggle]');
       if (menuBtn) {
         e.stopPropagation();
@@ -1856,13 +1928,17 @@
 
       const btn = e.target.closest('[data-act],[data-open-view],[data-sub],[data-pal],[data-status],[data-idea-filter],[data-loop-status],[data-sk-days],[data-sk-filter],[data-sk-sort]');
       if (!btn) {
-        if (state.openMenuKey || state.settingsOpen) { state.openMenuKey = ''; state.settingsOpen = false; render(); }
+        if (state.openMenuKey || state.settingsOpen || state.skinMenuOpen) { state.openMenuKey = ''; state.settingsOpen = false; state.skinMenuOpen = false; state.skinDrop = ''; render(); }
         return;
       }
 
       if (state.openMenuKey) state.openMenuKey = '';
-      if (state.settingsOpen && btn.dataset.act !== 'toggle-settings' && !btn.dataset.pal) {
+      if (state.settingsOpen && btn.dataset.act !== 'toggle-settings') {
         state.settingsOpen = false;
+      }
+      if (state.skinMenuOpen && btn.dataset.act !== 'toggle-skin' && !btn.dataset.pal) {
+        state.skinMenuOpen = false;
+        state.skinDrop = '';
       }
 
       if (btn.dataset.act === 'open-praise-me') {
@@ -1882,7 +1958,7 @@
       }
       if (btn.dataset.pal) {
         applyPaletteMode(btn.dataset.pal, { broadcast: true, persist: true });
-        state.settingsOpen = false;
+        state.skinMenuOpen = false;
         render();
         return;
       }
@@ -1924,7 +2000,8 @@
 
       const act = btn.dataset.act;
       if (act === 'close-pop') { api.close(); return; }
-      if (act === 'toggle-settings') { state.settingsOpen = !state.settingsOpen; render(); return; }
+      if (act === 'toggle-skin') { state.skinMenuOpen = !state.skinMenuOpen; state.settingsOpen = false; state.skinDrop = ''; render(); return; }
+      if (act === 'toggle-settings') { state.settingsOpen = !state.settingsOpen; state.skinMenuOpen = false; state.skinDrop = ''; render(); return; }
       if (act === 'open-alerts') { state.modal = { type: 'alerts' }; render(); return; }
       if (act === 'close-modal') {
         if (state.modal && state.modal.submitting) return;
@@ -2098,10 +2175,14 @@
       if (act === 'open-new-issue') { state.modal = { type: 'new-issue' }; render(); return; }
       if (act === 'submit-issue') {
         if (!state.modal || state.modal.submitting) return;
+        const readField = (sel) => {
+          const el = root.querySelector(sel);
+          return window.HarnessUI ? window.HarnessUI.getSelectValue(el) : (el?.value || '');
+        };
         const payload = {
           title: (root.querySelector('#f-title')?.value || '').trim(),
-          category: root.querySelector('#f-cat')?.value || '',
-          severity: root.querySelector('#f-sev')?.value || '',
+          category: readField('#f-cat'),
+          severity: readField('#f-sev'),
           detail: root.querySelector('#f-detail')?.value || '',
           target: root.querySelector('#f-target')?.value || '',
         };
@@ -2239,10 +2320,11 @@
       if (act === 'open-new-idea') { state.modal = { type: 'new-idea' }; render(); return; }
       if (act === 'submit-idea') {
         if (!state.modal || state.modal.submitting) return;
+        const fitEl = root.querySelector('#i-fit');
         const payload = {
           title: (root.querySelector('#i-title')?.value || '').trim(),
           mechanism: root.querySelector('#i-mech')?.value || '',
-          fit: root.querySelector('#i-fit')?.value || '',
+          fit: window.HarnessUI ? window.HarnessUI.getSelectValue(fitEl) : (fitEl?.value || ''),
         };
         if (!payload.title) { state.modal.draft = payload; state.modal.error = '灵感主题不能为空'; render(); return; }
         state.modal.draft = payload; state.modal.error = ''; state.modal.submitting = true; render();
@@ -2290,8 +2372,9 @@
       }
       if (act === 'submit-loop-run') {
         if (!state.modal || state.modal.submitting) return;
+        const lrTypeEl = root.querySelector('#lr-type');
         const payload = {
-          test_type: root.querySelector('#lr-type')?.value || 'context-xray',
+          test_type: (window.HarnessUI ? window.HarnessUI.getSelectValue(lrTypeEl) : lrTypeEl?.value) || 'context-xray',
           session_id: root.querySelector('#lr-sid')?.value || '',
           sample_name: root.querySelector('#lr-sample')?.value || '',
           scenario_tag: root.querySelector('#lr-scenario')?.value || '',
@@ -2475,11 +2558,13 @@
         }
         return;
       }
-      if (state.openMenuKey || state.settingsOpen) {
+      if (state.openMenuKey || state.settingsOpen || state.skinMenuOpen) {
         e.preventDefault();
         e.stopPropagation();
         state.openMenuKey = '';
         state.settingsOpen = false;
+        state.skinMenuOpen = false;
+        state.skinDrop = '';
         render();
         return;
       }
@@ -2499,8 +2584,12 @@
 
     /* ─────────── 跨插件换肤事件实时同步 ─────────── */
     function onPaletteChange(e) {
+      if (e?.detail?.source === 'theme-bus') return;
       const mode = e?.detail?.mode;
       if (!mode) return;
+      if (window.HarnessThemeBus) {
+        window.HarnessThemeBus.setGlobal({ family: 'suite', variant: normalizePaletteMode(mode) }, { persist: false, clearOverrides: false });
+      }
       if (applyPaletteMode(mode, { broadcast: false, persist: false })) {
         render();
       }
@@ -2552,6 +2641,8 @@
         state.open = false;
         state.openMenuKey = '';
         state.settingsOpen = false;
+        state.skinMenuOpen = false;
+        state.skinDrop = '';
         if (window.__mindPack?.close) window.__mindPack.close();
         if (window.__praiseMe?.close) window.__praiseMe.close();
         if (onOpenChange) onOpenChange(false);
@@ -2561,6 +2652,11 @@
       syncHostTheme: (skin) => {
         const nextHost = skin === 'night' ? 'night' : 'her';
         state.hostSkin = nextHost;
+        if (window.HarnessThemeBus) {
+          window.HarnessThemeBus.setHostDarkHint(nextHost === 'night');
+          applyThemeAttributes();
+          return;
+        }
         if (state.paletteMode === 'auto') {
           const next = resolveEffectivePalette('auto', nextHost);
           if (state.palette !== next) {
@@ -2569,7 +2665,12 @@
           }
         }
       },
+      syncTheme: () => {
+        applyThemeAttributes();
+        if (state.open) render();
+      },
       destroy: () => {
+        if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }
         endDrag();
         clearTimeout(frameTimer);
         clearTimeout(releaseTimer);

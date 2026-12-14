@@ -317,6 +317,26 @@ def _check_cli_smoke(profile: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _list_git_tracked_files(workspace: Path) -> set[str]:
+    if not (workspace / ".git").exists():
+        return set()
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(workspace), "ls-files", "-z"],
+            capture_output=True,
+            timeout=5,
+        )
+        if res.returncode != 0:
+            return set()
+        return {
+            item.decode("utf-8", errors="ignore")
+            for item in res.stdout.split(b"\x00")
+            if item
+        }
+    except Exception:
+        return set()
+
+
 def _check_icloud_conflicts(force_refresh: bool = False) -> dict[str, Any]:
     now_ts = time.time()
     if not force_refresh and (now_ts - float(_ICLOUD_CACHE.get("ts") or 0.0)) < _ICLOUD_CACHE_TTL:
@@ -324,11 +344,22 @@ def _check_icloud_conflicts(force_refresh: bool = False) -> dict[str, Any]:
     else:
         found = []
         if WORKSPACE.exists():
+            tracked = _list_git_tracked_files(WORKSPACE)
             for root, dirs, files in os.walk(WORKSPACE):
-                dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "__pycache__", ".venv")]
+                dirs[:] = [
+                    d for d in dirs
+                    if d not in (".git", "node_modules", "__pycache__", ".venv", "worktrees")
+                ]
                 for fn in files:
                     if re.search(r" 2(\.[^.]+)?$", fn):
-                        found.append(str(Path(root) / fn))
+                        full = Path(root) / fn
+                        try:
+                            rel = full.relative_to(WORKSPACE).as_posix()
+                        except ValueError:
+                            rel = ""
+                        if rel and rel in tracked:
+                            continue
+                        found.append(str(full))
                         if len(found) >= 10:
                             break
                 if len(found) >= 10:

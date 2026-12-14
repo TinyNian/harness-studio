@@ -575,7 +575,9 @@ kbd { font-family: var(--mono); font-size: var(--fs-xs); line-height: 1; color: 
   display: none;
   z-index: 3;
   white-space: nowrap;
-  background: var(--raise);
+  background: linear-gradient(180deg, rgba(var(--glass), .96), rgba(var(--glass), .92));
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
   border-radius: var(--r-pill);
   padding: 2px;
   gap: 0;
@@ -647,13 +649,22 @@ kbd { font-family: var(--mono); font-size: var(--fs-xs); line-height: 1; color: 
   min-width: 220px;
   max-width: 300px;
   padding: var(--s-2);
-  background: var(--raise);
+  background: linear-gradient(180deg, rgba(var(--glass), .96), rgba(var(--glass), .92));
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
   border-radius: var(--r-block);
   box-shadow: var(--sh-pop);
   animation: ti-menu-in var(--t1) var(--out);
   transform-origin: var(--ox, 0) 0;
 }
-.menu button {
+.skin-menu {
+  min-width: 248px;
+  padding: 10px 12px;
+  --ox: 100%;
+}
+.menu > button,
+.menu .cmdk-list button,
+.menu .menu-row > button[data-do] {
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -665,12 +676,20 @@ kbd { font-family: var(--mono); font-size: var(--fs-xs); line-height: 1; color: 
   white-space: nowrap;
   font-size: var(--fs-sm);
 }
-.menu button .ic { color: var(--ink-2); }
-.menu button:hover, .menu button.on { background: var(--fill-2); }
-.menu button:disabled { color: var(--ink-4); background: none; cursor: default; }
-.menu button kbd { margin-left: auto; padding-left: var(--s-4); }
-.menu button .av { --av: 18px; }
-.menu button .tick { margin-left: auto; color: var(--acc); }
+.menu > button .ic,
+.menu .cmdk-list button .ic { color: var(--ink-2); }
+.menu > button:hover,
+.menu > button.on,
+.menu .cmdk-list button:hover,
+.menu .cmdk-list button.on { background: var(--fill-2); }
+.menu > button:disabled,
+.menu .cmdk-list button:disabled { color: var(--ink-4); background: none; cursor: default; }
+.menu > button kbd,
+.menu .cmdk-list button kbd { margin-left: auto; padding-left: var(--s-4); }
+.menu > button .av,
+.menu .cmdk-list button .av { --av: 18px; }
+.menu > button .tick,
+.menu .cmdk-list button .tick { margin-left: auto; color: var(--acc); }
 .menu-sep { height: 1px; background: var(--line); margin: var(--s-2) var(--s-3); }
 .menu-cap { font-size: var(--fs-xs); color: var(--ink-3); padding: var(--s-2) var(--s-3) var(--s-1); }
 .cmdk { right: var(--s-4); top: var(--h-bar); width: 288px; padding: 0; max-width: none; }
@@ -1202,7 +1221,9 @@ button.lg:hover .lg-q { color: var(--ink); }
   max-height: min(420px, calc(100% - 16px));
   overflow: hidden;
   padding: var(--s-4) var(--s-5) var(--s-3);
-  background: var(--raise);
+  background: linear-gradient(180deg, rgba(var(--glass), .96), rgba(var(--glass), .92));
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
   border-radius: var(--r-card);
   pointer-events: none;
   box-shadow: var(--sh-pop);

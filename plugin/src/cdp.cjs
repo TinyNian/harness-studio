@@ -9,6 +9,7 @@ const path = require('node:path');
 
 const BINDING_NAME = '__harnessStudioRpc';
 const CLIENT_SCRIPT_PATH = path.join(__dirname, 'client.js');
+const themeStore = require('../../shared/runtime/theme-store.cjs');
 
 function resolveAppDataDir(platform = process.platform, homeDir = os.homedir(), env = process.env) {
   if (platform === 'darwin') return path.join(homeDir, 'Library', 'Application Support');
@@ -92,9 +93,14 @@ function listWorkbenchTargets(port, timeoutMs = 2000) {
 function buildInjectSource(bootPayload) {
   const clientCode = fs.readFileSync(CLIENT_SCRIPT_PATH, 'utf8');
   const codeHash = crypto.createHash('sha1').update(clientCode).digest('hex').slice(0, 12);
+  let themeState = null;
+  try {
+    themeState = themeStore.readThemeState({ autoPersistMigration: false });
+  } catch {}
   const boot = {
     binding: BINDING_NAME,
     codeHash,
+    themeState,
     ...bootPayload,
   };
   return `window.__HARNESS_STUDIO_BOOT__ = ${JSON.stringify(boot)};\n${clientCode}`;

@@ -1,166 +1,160 @@
-// Harness Theme Sidecar 守护进程：自动挂载 Antigravity 工作台窗口、配置热同步与互斥皮肤清场
-import fs from 'node:fs'
-import http from 'node:http'
-import https from 'node:https'
-import path from 'node:path'
-import { createRequire } from 'node:module'
+// Harness Theme Unified Sidecar 守护进程：自动挂载 Antigravity 工作台窗口、theme.json 实时广播与资源热重载
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url)
-const cdp = require('../../src/cdp.cjs')
+const require = createRequire(import.meta.url);
+const cdp = require('../../src/cdp.cjs');
 
-const POLL_MS = 2500
-const PID_FILE = path.join(cdp.resolveStateDir(), '.daemon.pid')
+const POLL_MS = 1500;
+const PID_FILE = path.join(cdp.resolveStateDir(), '.daemon.pid');
 try {
-  fs.mkdirSync(path.dirname(PID_FILE), { recursive: true })
-  fs.writeFileSync(PID_FILE, String(process.pid) + '\n', { mode: 0o600 })
+  fs.mkdirSync(path.dirname(PID_FILE), { recursive: true });
+  fs.writeFileSync(PID_FILE, String(process.pid) + '\n', { mode: 0o600 });
 } catch { /* noop */ }
 
-const sessions = new Map()
-let currentCfg = cdp.readConfig()
-let lastCfgMtime = readCfgMtime()
-let lastAssetHash = ''
-let shuttingDown = false
+const sessions = new Map();
+let currentState = cdp.readThemeState();
+let lastThemeMtime = cdp.readThemeMtimeMs();
+let lastAssetHash = '';
+let shuttingDown = false;
 
-function readCfgMtime() {
-  try {
-    return fs.statSync(cdp.resolveConfigPath()).mtimeMs
-  } catch {
-    return 0
-  }
-}
-
-async function broadcastConfig(cfg) {
-  const expr = `if (window.__harnessTheme && typeof window.__harnessTheme.refreshConfig === 'function') window.__harnessTheme.refreshConfig(${JSON.stringify(cfg)});`
+async function broadcastThemeState(state) {
+  const expr = `if (window.__harnessTheme && typeof window.__harnessTheme.ingestState === 'function') window.__harnessTheme.ingestState(${JSON.stringify(state)});`;
   for (const entry of sessions.values()) {
     try {
-      await entry.session.evaluate(expr)
+      await entry.session.evaluate(expr);
     } catch { /* window closing */ }
   }
 }
 
 async function reinjectAll() {
-  const { script, codeHash } = cdp.buildInjectionSource(currentCfg)
-  lastAssetHash = codeHash
+  const { script, codeHash } = cdp.buildInjectionSource(currentState);
+  lastAssetHash = codeHash;
   for (const entry of sessions.values()) {
     try {
-      await refreshNewDocumentScript(entry, script)
-      await entry.session.evaluate(script)
+      await refreshNewDocumentScript(entry, script);
+      await entry.session.evaluate(script);
     } catch { /* window closing */ }
   }
 }
 
 async function attachWindow(target) {
-  const id = target.id || target.webSocketDebuggerUrl
-  if (sessions.has(id)) return
-  const session = await cdp.CdpSession.connect(target.webSocketDebuggerUrl)
-  const mainContexts = new Set()
-  const entry = { session, scriptId: null, mainContexts }
-  sessions.set(id, entry)
+  const id = target.id || target.webSocketDebuggerUrl;
+  if (sessions.has(id)) return;
+  const session = await cdp.CdpSession.connect(target.webSocketDebuggerUrl);
+  const mainContexts = new Set();
+  const entry = { session, scriptId: null, mainContexts };
+  sessions.set(id, entry);
 
   session.onClose = () => {
-    sessions.delete(id)
-  }
+    sessions.delete(id);
+  };
 
   session.on('Runtime.executionContextCreated', (params) => {
-    const ctx = params && params.context
+    const ctx = params && params.context;
     if (ctx && ctx.auxData && ctx.auxData.isDefault === true) {
-      mainContexts.add(ctx.id)
+      mainContexts.add(ctx.id);
     }
-  })
+  });
   session.on('Runtime.executionContextDestroyed', (params) => {
-    if (params && params.executionContextId) mainContexts.delete(params.executionContextId)
-  })
+    if (params && params.executionContextId) mainContexts.delete(params.executionContextId);
+  });
   session.on('Runtime.executionContextsCleared', () => {
-    mainContexts.clear()
-  })
+    mainContexts.clear();
+  });
 
   session.on('Runtime.bindingCalled', (params) => {
-    if (!params || params.name !== cdp.BINDING_NAME) return
-    if (mainContexts.size > 0 && !mainContexts.has(params.executionContextId)) return
+    if (!params || params.name !== cdp.BINDING_NAME) return;
+    if (mainContexts.size > 0 && !mainContexts.has(params.executionContextId)) return;
     try {
-      const next = JSON.parse(String(params.payload || '{}'))
-      currentCfg = cdp.writeConfigAtomic({ ...currentCfg, ...next })
-      lastCfgMtime = readCfgMtime()
-      refreshNewDocumentScript(entry).catch(() => {})
-      broadcastConfig(currentCfg).catch(() => {})
+      const payload = JSON.parse(String(params.payload || '{}'));
+      currentState = cdp.applyThemeAction(payload);
+      lastThemeMtime = cdp.readThemeMtimeMs();
+      for (const sEntry of sessions.values()) {
+        refreshNewDocumentScript(sEntry).catch(() => {});
+      }
+      broadcastThemeState(currentState).catch(() => {});
     } catch { /* ignore malformed payload */ }
-  })
+  });
 
   try {
-    await session.send('Page.enable')
-    await session.send('Runtime.enable')
-    await session.send('Runtime.addBinding', { name: cdp.BINDING_NAME })
-    const { script, codeHash } = cdp.buildInjectionSource(currentCfg)
-    lastAssetHash = codeHash
-    const added = await session.send('Page.addScriptToEvaluateOnNewDocument', { source: script })
-    entry.scriptId = added && added.identifier ? added.identifier : null
-    await session.evaluate(script)
+    await session.send('Page.enable');
+    await session.send('Runtime.enable');
+    await session.send('Runtime.addBinding', { name: cdp.BINDING_NAME });
+    const { script, codeHash } = cdp.buildInjectionSource(currentState);
+    lastAssetHash = codeHash;
+    const added = await session.send('Page.addScriptToEvaluateOnNewDocument', { source: script });
+    entry.scriptId = added && added.identifier ? added.identifier : null;
+    await session.evaluate(script);
   } catch {
-    sessions.delete(id)
-    session.close()
+    sessions.delete(id);
+    session.close();
   }
 }
 
 async function refreshNewDocumentScript(entry, cachedScript) {
-  const script = cachedScript || cdp.buildInjectionSource(currentCfg).script
+  const script = cachedScript || cdp.buildInjectionSource(currentState).script;
   if (entry.scriptId) {
     try {
-      await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId })
+      await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId });
     } catch { /* noop */ }
   }
-  const added = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source: script })
-  entry.scriptId = added && added.identifier ? added.identifier : null
+  const added = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source: script });
+  entry.scriptId = added && added.identifier ? added.identifier : null;
 }
 
 async function pollOnce() {
-  if (shuttingDown) return
+  if (shuttingDown) return;
 
-  const mtime = readCfgMtime()
-  if (mtime && mtime !== lastCfgMtime) {
-    lastCfgMtime = mtime
-    currentCfg = cdp.readConfig()
+  const mtime = cdp.readThemeMtimeMs();
+  if (mtime && mtime !== lastThemeMtime) {
+    lastThemeMtime = mtime;
+    currentState = cdp.readThemeState({ autoPersistMigration: false });
     for (const entry of sessions.values()) {
-      refreshNewDocumentScript(entry).catch(() => {})
+      refreshNewDocumentScript(entry).catch(() => {});
     }
-    await broadcastConfig(currentCfg)
+    await broadcastThemeState(currentState);
   }
 
-  // 检测 design/ 或 src/ 资源变化，自动热重载
+  // 检测 shared/ 或 src/ 资源变化，自动热重载
   try {
-    const { codeHash } = cdp.buildInjectionSource(currentCfg)
+    const { codeHash } = cdp.buildInjectionSource(currentState);
     if (lastAssetHash && codeHash !== lastAssetHash && sessions.size > 0) {
-      await reinjectAll()
+      await reinjectAll();
     }
   } catch { /* noop */ }
 
-  const port = cdp.readActivePort()
-  if (!port) return
-  let targets = []
+  const port = cdp.readActivePort();
+  if (!port) return;
+  let targets = [];
   try {
-    targets = await cdp.listWorkbenchTargets(port)
+    targets = await cdp.listWorkbenchTargets(port);
   } catch {
-    return
+    return;
   }
 
   for (const t of targets) {
-    const id = t.id || t.webSocketDebuggerUrl
+    const id = t.id || t.webSocketDebuggerUrl;
     if (!sessions.has(id)) {
-      await attachWindow(t)
+      await attachWindow(t);
     }
   }
 }
 
 function startHostWatchdog() {
-  const raw = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim()
-  if (!raw || raw.includes('test.invalid')) return
-  const urlStr = /^https?:\/\//i.test(raw) ? `${raw.replace(/\/+$/, '')}/healthz` : `http://${raw.replace(/\/+$/, '')}/healthz`
-  let u
-  try { u = new URL(urlStr) } catch { return }
-  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
-  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') return
+  const raw = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim();
+  if (!raw || raw.includes('test.invalid')) return;
+  const urlStr = /^https?:\/\//i.test(raw) ? `${raw.replace(/\/+$/, '')}/healthz` : `http://${raw.replace(/\/+$/, '')}/healthz`;
+  let u;
+  try { u = new URL(urlStr); } catch { return; }
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') return;
 
-  let failures = 0
-  const mod = u.protocol === 'https:' ? https : http
+  let failures = 0;
+  const mod = u.protocol === 'https:' ? https : http;
   const check = () => {
     const req = mod.request(
       {
@@ -170,59 +164,59 @@ function startHostWatchdog() {
         method: 'GET',
         agent: false,
         timeout: 1500,
-        ...(u.protocol === 'https:' ? { rejectUnauthorized: false } : {})
+        ...(u.protocol === 'https:' ? { rejectUnauthorized: false } : {}),
       },
       (res) => {
-        res.resume()
-        failures = 0
-      }
-    )
-    req.on('timeout', () => { req.destroy() })
+        res.resume();
+        failures = 0;
+      },
+    );
+    req.on('timeout', () => { req.destroy(); });
     req.on('error', () => {
-      failures++
-      if (failures >= 3) shutdown(0)
-    })
-    req.end()
-  }
-  const t = setInterval(check, 4000)
-  t.unref()
+      failures++;
+      if (failures >= 3) shutdown(0);
+    });
+    req.end();
+  };
+  const t = setInterval(check, 4000);
+  t.unref();
 }
 
 async function shutdown(code = 0) {
-  if (shuttingDown) return
-  shuttingDown = true
-  clearInterval(loopTimer)
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearInterval(loopTimer);
   try {
-    const curPid = Number.parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10)
-    if (curPid === process.pid) fs.rmSync(PID_FILE, { force: true })
+    const curPid = Number.parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10);
+    if (curPid === process.pid) fs.rmSync(PID_FILE, { force: true });
   } catch { /* noop */ }
-  const cleanupTasks = []
+  const cleanupTasks = [];
   for (const entry of sessions.values()) {
     cleanupTasks.push((async () => {
       if (entry.scriptId) {
         try {
-          await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId }, 1200)
+          await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry.scriptId }, 1200);
         } catch { /* noop */ }
       }
       try {
-        await entry.session.evaluate('if (window.__harnessTheme && typeof window.__harnessTheme.stop === "function") window.__harnessTheme.stop();')
+        await entry.session.evaluate('if (window.__harnessTheme && typeof window.__harnessTheme.stop === "function") window.__harnessTheme.stop();');
       } catch { /* noop */ }
-      try { entry.session.close() } catch { /* noop */ }
-    })())
+      try { entry.session.close(); } catch { /* noop */ }
+    })());
   }
   await Promise.race([
     Promise.allSettled(cleanupTasks),
     new Promise((resolve) => setTimeout(resolve, 1500)),
-  ])
-  sessions.clear()
-  process.exit(code)
+  ]);
+  sessions.clear();
+  process.exit(code);
 }
 
-process.on('SIGINT', () => shutdown(0))
-process.on('SIGTERM', () => shutdown(0))
+process.on('SIGINT', () => shutdown(0));
+process.on('SIGTERM', () => shutdown(0));
 
-startHostWatchdog()
+startHostWatchdog();
 const loopTimer = setInterval(() => {
-  pollOnce().catch(() => {})
-}, POLL_MS)
-pollOnce().catch(() => {})
+  pollOnce().catch(() => {});
+}, POLL_MS);
+pollOnce().catch(() => {});

@@ -116,10 +116,16 @@
 
   function mountDesignHelpers(scope) {
     if (!scope) return;
+    if (global.HarnessUI && typeof global.HarnessUI.mountHelpers === 'function') {
+      global.HarnessUI.mountHelpers(scope);
+      return;
+    }
     try { if (global.HIcons && typeof global.HIcons.mount === 'function') global.HIcons.mount(scope); } catch {}
     try { if (global.HKnot && typeof global.HKnot.mount === 'function') global.HKnot.mount(scope); } catch {}
     try { if (global.HLively && typeof global.HLively.mount === 'function') global.HLively.mount(scope); } catch {}
   }
+
+  const MODULE_ID = 'mind-pack';
 
   function createMindPackUI(opts) {
     const { mount, rpc, onNavigate = null, onCountsChange = null } = opts;
@@ -143,6 +149,7 @@
       pinDraftContent: String(savedDrafts.pinContent || ''),
       pinDraftTag: String(savedDrafts.pinTag || ''),
       paletteMenuOpen: false,
+      skinDrop: '',
       tagDropOpen: false,
       editTagDropOpen: false,
       pinTagDropOpen: false,
@@ -178,14 +185,28 @@
     }
 
     function applyPaletteToDom() {
-      root.setAttribute('data-palette', state.palette);
       const shell = root.querySelector('[data-shell]');
-      if (shell) shell.setAttribute('data-palette', state.palette);
       const pinEl = root.querySelector('[data-pin-widget]');
+      if (global.HarnessThemeBus) {
+        const eff = global.HarnessThemeBus.applyToElements([root, shell, pinEl], MODULE_ID);
+        state.palette = eff.legacyPalette;
+        return;
+      }
+      root.setAttribute('data-palette', state.palette);
+      if (shell) shell.setAttribute('data-palette', state.palette);
       if (pinEl) pinEl.setAttribute('data-palette', state.palette);
     }
 
+    function syncTheme() {
+      applyPaletteToDom();
+      if (state.paletteMenuOpen) render();
+    }
+
     function setPalette(pref, resolved) {
+      if (global.HarnessThemeBus) {
+        syncTheme();
+        return;
+      }
       const nextPref = normalizePalettePref(pref || state.palettePref);
       const nextResolved = (resolved === 'her' || resolved === 'spring' || resolved === 'night')
         ? resolved
@@ -198,6 +219,14 @@
     }
 
     function selectPalette(pref) {
+      if (global.HarnessThemeBus) {
+        global.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: normalizePalettePref(pref) });
+        state.paletteMenuOpen = false;
+        state.skinDrop = '';
+        applyPaletteToDom();
+        render();
+        return;
+      }
       const nextPref = normalizePalettePref(pref);
       const nextResolved = resolvePaletteFromPref(nextPref);
       try { localStorage.setItem(PALETTE_KEY, nextPref); } catch {}
@@ -319,6 +348,13 @@
 
     function renderPaletteMenuHtml() {
       if (!state.paletteMenuOpen) return '';
+      if (global.HarnessThemeBus && typeof global.HarnessThemeBus.renderModuleSkinPicker === 'function') {
+        return `
+          <div class="h-menu h-glass h-glass--pop mp-palette-menu" role="menu" style="min-width:244px;padding:10px;">
+            ${global.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)}
+          </div>
+        `;
+      }
       return `
         <div class="h-menu h-glass h-glass--pop mp-palette-menu" role="menu">
           <div class="h-menu__cap">界面皮肤</div>
@@ -336,6 +372,17 @@
     }
 
     function resolveGeom(anchorRect = null, hostRect = null) {
+      if (global.HarnessLayout && typeof global.HarnessLayout.resolveWidgetGeom === 'function') {
+        return global.HarnessLayout.resolveWidgetGeom(MODULE_ID, {
+          saved: state.geom,
+          anchorRect,
+          hostRect,
+          defaultW: 408,
+          minW: 340,
+          maxW: 540,
+          minH: 400,
+        });
+      }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const w = clamp(Number(state.geom.w) || 408, 340, Math.min(540, vw - 24));
@@ -668,7 +715,7 @@
               <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="digest" ${state.digestSubmitting ? 'disabled' : ''}>${state.digestSubmitting ? '整理中…' : '今日整理'}</button>
               <button type="button" class="h-ibtn h-ibtn--sm${state.pinWidget.pinned ? ' mp-pin-active' : ''}" aria-pressed="${state.pinWidget.pinned ? 'true' : 'false'}" data-action="toggle-pin" title="${state.pinWidget.pinned ? '已悬浮钉住，点击取消' : '悬浮为圆形小背包'}" aria-label="悬浮钉住"><i class="h-i" data-i="pin" data-s="14"></i></button>
               <div class="mp-pop-wrap">
-                <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" title="切换皮肤" aria-label="切换皮肤" aria-expanded="${state.paletteMenuOpen ? 'true' : 'false'}"><i class="h-i" data-i="sliders" data-s="14"></i></button>
+                <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" title="外观主题" aria-label="外观主题" aria-expanded="${state.paletteMenuOpen ? 'true' : 'false'}"><i class="h-i" data-i="palette" data-s="14"></i></button>
                 ${renderPaletteMenuHtml()}
               </div>
               <button type="button" class="h-ibtn h-ibtn--sm" data-action="close" title="关闭 (Esc)" aria-label="关闭"><i class="h-i" data-i="x" data-s="14"></i></button>
@@ -724,6 +771,7 @@
       }
 
       applyGeomStyles();
+      applyPaletteToDom();
       mountDesignHelpers(root);
       bindEvents();
       const sc = root.querySelector('.mp-scroll');
@@ -838,6 +886,17 @@
 
       root.onclick = async (e) => {
         if (Date.now() < state.suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+        if (state.paletteMenuOpen && global.HarnessThemeBus && typeof global.HarnessThemeBus.handleSkinPickerClick === 'function') {
+          const skinRes = global.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+          if (skinRes.handled) {
+            state.skinDrop = skinRes.openDrop;
+            if (skinRes.closeMenu) state.paletteMenuOpen = false;
+            if (skinRes.changed) applyPaletteToDom();
+            render();
+            return;
+          }
+          if (skinRes.openDrop !== state.skinDrop) state.skinDrop = skinRes.openDrop;
+        }
         const target = e.target.closest('[data-action], [data-filter]');
         if (!target) {
           let needRender = false;
@@ -848,6 +907,7 @@
           }
           if (state.paletteMenuOpen && !e.target.closest('.mp-pop-wrap')) {
             state.paletteMenuOpen = false;
+            state.skinDrop = '';
             needRender = true;
           }
           if ((state.openMenuId || state.confirmDelId) && !e.target.closest('.mp-menu-wrap')) {
@@ -866,6 +926,7 @@
         if (action === 'palette-toggle') {
           e.stopPropagation();
           state.paletteMenuOpen = !state.paletteMenuOpen;
+          if (!state.paletteMenuOpen) state.skinDrop = '';
           render();
           return;
         }
@@ -1140,6 +1201,7 @@
       isPinned: () => Boolean(state.pinWidget.pinned),
       setSkin,
       setPalette,
+      syncTheme,
       refreshNotes,
       handleEscape,
     };

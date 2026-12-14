@@ -16,6 +16,7 @@
   const NAV_STYLE_ID = 'system-control-nav-style';
   const NAV_TEST_ID = 'sidebar-nav-item-system-control';
   const HOST_ID = 'system-control-popover-host';
+  const MODULE_ID = 'system-control';
   const NAV_ICON = '<svg class="hc-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.9a2 2 0 0 1 2 0l6 3.4a2 2 0 0 1 1 1.7v6a2 2 0 0 1-1 1.7l-6 3.4a2 2 0 0 1-2 0l-6-3.4a2 2 0 0 1-1-1.7V9a2 2 0 0 1 1-1.7l6-3.4z"/><circle cx="12" cy="12" r="3"/></svg>';
 
   let disposed = false;
@@ -25,6 +26,7 @@
   let ui = null;
   let scanTimer = null;
   let skinObserver = null;
+  let unsubTheme = null;
   const pendingRpc = new Map();
 
   function rpc(action, payload = {}) {
@@ -66,7 +68,25 @@
   }
 
   function hostSkin() {
-    return isHostDark() ? 'night' : 'her';
+    const dark = isHostDark();
+    if (window.HarnessThemeBus) window.HarnessThemeBus.setHostDarkHint(dark);
+    return dark ? 'night' : 'her';
+  }
+
+  if (window.HarnessThemeBus) {
+    if (boot.themeState) {
+      window.HarnessThemeBus.ingestState(boot.themeState, { reason: 'boot' });
+    }
+    window.HarnessThemeBus.registerModulePersister(MODULE_ID, (payload) => {
+      rpc('theme_update', payload).then((res) => {
+        if (res && res.ok && res.theme && window.HarnessThemeBus) {
+          window.HarnessThemeBus.ingestState(res.theme, { reason: 'module-rpc' });
+        }
+      });
+    });
+    unsubTheme = window.HarnessThemeBus.subscribe(() => {
+      if (ui && typeof ui.syncTheme === 'function') ui.syncTheme();
+    });
   }
 
   function ensureNavStyle() {
@@ -221,6 +241,8 @@
 
   function stop() {
     disposed = true;
+    if (unsubTheme) { try { unsubTheme(); } catch {} unsubTheme = null; }
+    if (window.HarnessThemeBus) window.HarnessThemeBus.registerModulePersister(MODULE_ID, null);
     if (scanTimer) clearInterval(scanTimer);
     if (skinObserver) skinObserver.disconnect();
     if (ui && typeof ui.destroy === 'function') {

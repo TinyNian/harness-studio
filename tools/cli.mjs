@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 // Harness Studio Unified CLI (Node >= 22, zero dependencies)
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import {
   initStarterWorkspace,
   loadCatalog,
   loadConfig,
   saveConfig,
   resolveConfigPath,
+  resolveStudioHome,
 } from '../plugin/src/config.mjs';
 import {
+  detectPeerThemePlugins,
   exportFeedbackFile,
   formatDiagnosticMarkdown,
   runDoctor,
 } from '../plugin/src/doctor.mjs';
 import { checkUpdate, performUpdate } from '../plugin/src/updater.mjs';
+
+const require = createRequire(import.meta.url);
+const themeStore = require('../shared/runtime/theme-store.cjs');
+const themeRegistry = require('../shared/themes/registry.js');
 
 const args = process.argv.slice(2);
 const cmd = args[0] || 'help';
@@ -116,8 +124,12 @@ async function main() {
     const catalog = loadCatalog();
     const cfg = loadConfig();
     const report = await runDoctor();
+    const themeState = themeStore.readThemeState({ autoPersistMigration: false });
+    const overrideIds = Object.keys(themeState.overrides || {});
     console.log(`\nHarness Studio v${catalog.version}`);
     console.log(`配置文件: ${resolveConfigPath()}`);
+    console.log(`主题文件: ${themeStore.resolveThemePath()}`);
+    console.log(`当前主题: ${themeState.global.enabled ? themeRegistry.formatSelectionLabel(themeState.global) : '仅跟随宿主（已停用宿主主题）'}${overrideIds.length ? ` · 单模块覆盖: ${overrideIds.join(', ')}` : ''}`);
     console.log(`工作区:   ${cfg.workspaceDir}`);
     console.log(`用户称呼: ${cfg.userName} · 助手称呼: ${cfg.assistantName}`);
     console.log(`适配评分: ${report.score}/100 (${report.gradeLabel})\n`);
@@ -130,7 +142,141 @@ async function main() {
       const conflictStr = conflict ? ' [检测到独立旧插件]' : '';
       console.log(`  [${on ? 'ON ' : 'OFF'}] ${mod.id.padEnd(18)} ${mod.name.padEnd(6)} ${portStr}${conflictStr}`);
     }
+    if (report.peerThemes?.length) {
+      console.log(`\n[提示] 检测到已收编的独立皮肤插件：${report.peerThemes.map((p) => p.dir).join('、')}`);
+      console.log('       可运行 harness-studio cleanup-legacy-themes --apply 安全归档停用，避免重复注入。');
+    }
     console.log('');
+    return;
+  }
+
+  if (cmd === 'theme') {
+    const sub = args[1] || 'status';
+    if (sub === 'status') {
+      const state = themeStore.readThemeState({ autoPersistMigration: false });
+      if (hasFlag('--json')) {
+        console.log(JSON.stringify(state, null, 2));
+        return;
+      }
+      console.log(`\n统一主题状态（${themeStore.resolveThemePath()}）`);
+      console.log(`  宿主开关: ${state.global.enabled ? '已开启' : '已停用'}`);
+      console.log(`  全局主题: ${themeRegistry.formatSelectionLabel(state.global)} (family=${state.global.family}, variant=${state.global.variant}, appearance=${state.global.appearance})`);
+      if (state.global.accent) console.log(`  强调色:   ${state.global.accent}`);
+      const ovKeys = Object.keys(state.overrides || {});
+      if (ovKeys.length === 0) {
+        console.log('  单模块覆盖: 无（全部模块跟随全局）');
+      } else {
+        console.log('  单模块覆盖:');
+        for (const k of ovKeys) {
+          console.log(`    - ${k}: ${themeRegistry.formatSelectionLabel(state.overrides[k])}`);
+        }
+      }
+      console.log('');
+      return;
+    }
+    if (sub === 'set') {
+      const family = args[2];
+      if (!family || !themeRegistry.PACKS[family]) {
+        console.error('请指定有效主题家族：suite | archive | mochi');
+        process.exit(1);
+      }
+      const nextArg = args[3] && !args[3].startsWith('--') ? args[3] : '';
+      const appearance = flagValue('--appearance') || '';
+      const accent = flagValue('--accent') || '';
+      const frost = flagValue('--frost') || '';
+      const moduleId = flagValue('--module') || '';
+      const sel = { family };
+      if (nextArg) sel.variant = nextArg;
+      if (appearance) sel.appearance = appearance;
+      if (accent) sel.accent = accent;
+      if (frost) sel.options = { frost };
+      const next = moduleId
+        ? themeStore.setModuleOverride(moduleId, sel, { updatedBy: 'cli' })
+        : themeStore.setGlobalTheme(sel, { updatedBy: 'cli', clearOverrides: true });
+      if (hasFlag('--json')) {
+        console.log(JSON.stringify(next, null, 2));
+      } else {
+        console.log(moduleId
+          ? `已将模块 ${moduleId} 皮肤设为：${themeRegistry.formatSelectionLabel(next.overrides[moduleId])}`
+          : `已将全局主题切换为：${themeRegistry.formatSelectionLabel(next.global)}（所有模块联动更新）`);
+      }
+      return;
+    }
+    if (sub === 'reset') {
+      const moduleId = flagValue('--module') || '';
+      const next = moduleId
+        ? themeStore.setModuleOverride(moduleId, null, { updatedBy: 'cli' })
+        : themeStore.setGlobalTheme({ family: 'suite', variant: 'spring', appearance: 'auto', accent: '' }, { updatedBy: 'cli', clearOverrides: true });
+      if (hasFlag('--json')) {
+        console.log(JSON.stringify(next, null, 2));
+      } else {
+        console.log(moduleId
+          ? `已恢复模块 ${moduleId} 跟随全局主题。`
+          : `已重置全局主题为默认「春带彩」，并清空所有单模块覆盖。`);
+      }
+      return;
+    }
+    console.error('用法：harness-studio theme [status | set <suite|archive|mochi> [variant] [--appearance auto|light|dark] [--accent #hex] [--module ID] | reset [--module ID]]');
+    process.exit(1);
+  }
+
+  if (cmd === 'cleanup-legacy-themes') {
+    const apply = hasFlag('--apply');
+    const pluginsRoot = path.join(os.homedir(), '.gemini', 'config', 'plugins');
+    const targets = ['tiny-mochi', 'agy-harness-os', 'harness-theme'];
+    const found = targets
+      .map((name) => ({ name, fullPath: path.join(pluginsRoot, name) }))
+      .filter((item) => {
+        try { return Boolean(fs.lstatSync(item.fullPath)); } catch { return false; }
+      });
+
+    if (found.length === 0) {
+      const out = { ok: true, applied: false, archived: [], message: '未检测到旧版独立皮肤插件，无需清理。' };
+      if (hasFlag('--json')) console.log(JSON.stringify(out, null, 2));
+      else console.log(`\n${out.message}\n`);
+      return;
+    }
+
+    const archiveBase = path.join(resolveStudioHome(), 'archived-plugins');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const plan = found.map((item) => ({
+      name: item.name,
+      from: item.fullPath,
+      to: path.join(archiveBase, `${item.name}-${stamp}`),
+    }));
+
+    if (!apply) {
+      if (hasFlag('--json')) {
+        console.log(JSON.stringify({ ok: true, dryRun: true, plan }, null, 2));
+      } else {
+        console.log('\n[预演模式] 检测到以下已收编的独立皮肤插件：');
+        for (const p of plan) {
+          console.log(`  - ${p.name}: ${p.from}`);
+          console.log(`    将安全归档至 -> ${p.to}`);
+        }
+        console.log('\n确认执行请运行：harness-studio cleanup-legacy-themes --apply');
+        console.log('（归档前会自动迁移旧皮肤偏好到 ~/.harness-studio/theme.json，且保留完整目录可随时回滚）\n');
+      }
+      return;
+    }
+
+    // 归档前先读取一次确保旧版偏好已落盘到 ~/.harness-studio/theme.json
+    themeStore.readThemeState({ autoPersistMigration: true });
+    fs.mkdirSync(archiveBase, { recursive: true });
+    const archived = [];
+    for (const p of plan) {
+      fs.renameSync(p.from, p.to);
+      archived.push(p);
+    }
+    if (hasFlag('--json')) {
+      console.log(JSON.stringify({ ok: true, applied: true, archived }, null, 2));
+    } else {
+      console.log('\n已完成旧皮肤插件安全归档（重启 Antigravity 后彻底生效）：');
+      for (const p of archived) {
+        console.log(`  - ${p.name} -> ${p.to}`);
+      }
+      console.log('');
+    }
     return;
   }
 
@@ -178,7 +324,9 @@ async function main() {
 
 用法:
   harness-studio doctor [--json]               检测本地 Antigravity 环境与适配度
-  harness-studio status                        查看当前配置与 7 个模块状态
+  harness-studio status                        查看当前配置、统一主题与 7 个模块状态
+  harness-studio theme [status|set|reset]      查看、切换或重置全局/单模块统一主题
+  harness-studio cleanup-legacy-themes [--apply]  安全归档已收编的独立皮肤插件（tiny-mochi / agy-harness-os）
   harness-studio update [--check] [--dry-run]  检查或一键更新 Harness Studio 到最新版
   harness-studio enable <module-id>            启用指定模块
   harness-studio disable <module-id>           停用指定模块

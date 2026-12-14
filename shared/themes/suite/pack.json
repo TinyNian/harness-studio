@@ -1,0 +1,22 @@
+{
+  "id": "suite",
+  "name": "套件",
+  "phase": 1,
+  "description": "Harness UI 套件默认主题系列：素白 / 春带彩 / 暗夜 / 自动",
+  "supportsAppearance": ["auto"],
+  "supportsAccent": false,
+  "variants": [
+    { "id": "her", "name": "素白", "swatch": "#fafafb" },
+    { "id": "spring", "name": "春带彩", "swatch": "linear-gradient(135deg,#c9b7ff,#ffdca0,#9adbb8)" },
+    { "id": "night", "name": "暗夜", "swatch": "#1c1f24" },
+    { "id": "auto", "name": "自动", "swatch": "linear-gradient(135deg,#fafafb 50%,#1c1f24 50%)" }
+  ],
+  "layoutOverrides": {
+    "dockGap": 10,
+    "dockTop": 18,
+    "dockBottom": 18,
+    "viewportPad": 12
+  },
+  "hostDecorator": "suite-host",
+  "structuralRenderer": null
+}

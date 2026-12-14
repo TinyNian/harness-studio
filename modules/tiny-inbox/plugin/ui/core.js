@@ -164,7 +164,12 @@
     const $$ = (sel, el = pop) => [...el.querySelectorAll(sel)];
     const cssEsc = (s) => (win.CSS && win.CSS.escape ? win.CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'));
     const calm = () => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const MODULE_ID = 'tiny-inbox';
     const mountWidgets = (el) => {
+      if (win.HarnessUI && typeof win.HarnessUI.mountHelpers === 'function') {
+        win.HarnessUI.mountHelpers(el);
+        return;
+      }
       try { win.HIcons?.mount(el); } catch {}
       try { win.HKnot?.mount(el); } catch {}
       try { win.HLively?.mount(el); } catch {}
@@ -175,7 +180,7 @@
     const initPref = readPalettePref(win);
 
     const state = {
-      palettePref: initPref, palette: resolvePalette(initPref), act: 'hover',
+      palettePref: initPref, palette: resolvePalette(initPref), skinDrop: '', act: 'hover',
       open: mode === 'page', tid: null, view: 'home', moreTab: 'watch', period: 'today',
       filter: 'all', query: '', searching: false, hits: null,
       who: 'me', picked: new Set(), taskIdx: -1,
@@ -492,7 +497,20 @@
       return `<div class="pulse" aria-label="今天的消息分布"><div class="pulse-bars">${bars}</div><div class="pulse-marks">${marks}</div><div class="pulse-axis">${axis}</div></div>`;
     }
     const segHtml = (m) => `<div class="h-seg h-seg--sm">${[['today', '今天'], ['week', '本周']].map(([k, label]) => `<button class="${m.period === k ? 'is-on' : ''}" data-period="${k}" aria-pressed="${m.period === k}" type="button">${label}</button>`).join('')}</div>`;
-    const paletteSegHtml = () => `<div class="h-seg h-seg--sm" role="radiogroup" aria-label="外观主题">${PALETTES.map(([id, label]) => `<button class="${state.palettePref === id ? 'is-on' : ''}" data-palette-pick="${id}" aria-pressed="${state.palettePref === id}" type="button">${label}</button>`).join('')}</div>`;
+    const paletteSegHtml = () => {
+      if (win.HarnessThemeBus && typeof win.HarnessThemeBus.renderModuleSkinPicker === 'function') {
+        return `<div data-hskin-slot="1">${win.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop)}</div>`;
+      }
+      return `<div class="h-seg h-seg--sm" role="radiogroup" aria-label="外观主题">${PALETTES.map(([id, label]) => `<button class="${state.palettePref === id ? 'is-on' : ''}" data-palette-pick="${id}" aria-pressed="${state.palettePref === id}" type="button">${label}</button>`).join('')}</div>`;
+    };
+    const refreshSkinSlots = () => {
+      if (!win.HarnessThemeBus || typeof win.HarnessThemeBus.renderModuleSkinPicker !== 'function') return;
+      const html = win.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop);
+      $$('[data-hskin-slot]').forEach((slot) => { slot.innerHTML = html; });
+      if (menuEl) {
+        menuEl.querySelectorAll('[data-hskin-slot]').forEach((slot) => { slot.innerHTML = html; });
+      }
+    };
     const tail = (m) => (m.unread ? `还有 ${m.unread} 条没读` : '消息都看过了');
     function widgetBadgeCounts() {
       const pm = Number(win.__praiseMe?.getCounts?.('tiny-inbox')?.unread || 0);
@@ -525,6 +543,7 @@
         ? '<button class="h-ibtn h-ibtn--ghost" data-do="pop:close" type="button" title="关闭" aria-label="关闭"><i class="h-i" data-i="x" data-s="18"></i></button>'
         : '';
       return `<div class="top-actions">
+        <button class="h-ibtn" data-menu="skin" type="button" title="外观主题" aria-label="外观主题" aria-expanded="${!!menuEl?.classList.contains('skin-menu')}"><i class="h-i" data-i="palette" data-s="18"></i></button>
         <button class="h-ibtn" data-menu="inbox" type="button" title="设置与规则" aria-label="设置" aria-expanded="${!!menuEl?.classList.contains('inbox-menu')}"><i class="h-i" data-i="gear" data-s="18"></i></button>
         ${praise}${pack}${closeBtn}
       </div>`;
@@ -702,7 +721,17 @@
         <section class="sec"><h3 class="sec-h">纠偏记录${fbs.length ? `<b class="sec-n">${fbs.length}</b>` : ''}<span class="sp"></span>${fbs.length ? `<button class="btn plain" data-do="fb:session" type="button">${icon('session')}改规则并重测</button>` : ''}</h3>${fixes}</section>
         <section class="sec"><h3 class="sec-h">不经过模型直接处理的消息</h3>${data.rules ? rules || '<p class="blank">还没有规则。</p>' : '<p class="blank">正在读取…</p>'}
           <form class="inline-form" data-form="rule"><input name="kw" placeholder="关键词，用逗号隔开，比如：收到,好的" autocomplete="off" />
-            <select name="action"><option value="auto_ignore">直接略过</option><option value="auto_todo">直接记成待办</option></select>
+            ${win.HarnessUI ? win.HarnessUI.renderSelectField({
+              inputName: 'action',
+              value: 'auto_ignore',
+              sm: true,
+              inline: true,
+              style: 'width:124px;',
+              options: [
+                { value: 'auto_ignore', label: '直接略过' },
+                { value: 'auto_todo', label: '直接记成待办' },
+              ],
+            }) : '<input name="action" value="auto_ignore" />'}
             <button class="btn solid" type="submit">加一条</button></form></section>
         <section class="sec"><h3 class="sec-h">飞书里的人格<span class="sp"></span><button class="btn plain" data-do="persona:save" type="button">保存</button></h3>
           <textarea class="persona" spellcheck="false">${esc(data.persona || '')}</textarea></section>`;
@@ -744,7 +773,11 @@
       const providers = (data.health || {}).providers || {};
       const ids = ['gmail', 'qq', '163', 'exmail', 'outlook', 'custom'].filter((p) => providers[p] || p === 'custom');
       return `<form class="form" data-form="acct">
-        <div class="f-row"><label class="f"><span>邮箱类型</span><select name="provider">${ids.map((p) => `<option value="${p}"${a.provider === p ? ' selected' : ''}>${esc((providers[p] || {}).label || p)}</option>`).join('')}</select></label>
+        <div class="f-row"><label class="f"><span>邮箱类型</span>${win.HarnessUI ? win.HarnessUI.renderSelectField({
+          inputName: 'provider',
+          value: a.provider || ids[0] || 'custom',
+          options: ids.map((p) => ({ value: p, label: (providers[p] || {}).label || p })),
+        }) : `<input name="provider" value="${esc(a.provider || ids[0] || 'custom')}" />`}</label>
           <label class="f"><span>显示名</span><input name="label" value="${esc(a.label || '')}" autocomplete="off" /></label></div>
         <label class="f"><span>邮箱地址</span><input name="email" type="email" value="${esc(a.email || '')}" required autocomplete="off" /></label>
         <label class="f"><span>应用专用密码或授权码，只存在本机</span><input name="password" type="password" placeholder="${a.has_password ? '留空表示不改' : ''}" autocomplete="new-password" /></label>
@@ -892,6 +925,17 @@
       return undefined;
     }
     function applyPalette(pref, { broadcast = false } = {}) {
+      if (win.HarnessThemeBus) {
+        if (broadcast && VALID_PALETTES.has(pref)) {
+          win.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: pref });
+        }
+        const targets = mode === 'page' && doc.documentElement ? [doc.documentElement, pop, lightbox] : [pop, lightbox];
+        const eff = win.HarnessThemeBus.applyToElements(targets, MODULE_ID);
+        state.palette = eff.legacyPalette;
+        pop.dataset.act = state.act;
+        refreshSkinSlots();
+        return;
+      }
       state.palettePref = VALID_PALETTES.has(pref) ? pref : 'her';
       state.palette = resolvePalette(state.palettePref);
       pop.dataset.palette = state.palette;
@@ -913,6 +957,10 @@
         btn.classList.toggle('is-on', on);
         btn.setAttribute('aria-pressed', String(on));
       });
+    }
+    let unsubThemeBus = null;
+    if (win.HarnessThemeBus) {
+      unsubThemeBus = win.HarnessThemeBus.subscribe(() => applyPalette(state.palettePref));
     }
     function render() {
       closeMenu();
@@ -1279,10 +1327,14 @@
       { label: `${AN()}经手`, av: XN(), do: 'more:log' }, { label: `${AN()}值守与规则`, icon: 'pencil', do: 'more:watch' }, { label: '邮箱与工作流', icon: 'mail', do: 'more:setup' },
       { sep: 1 }, { label: '立即同步', icon: 'sync', do: 'sync' }, { label: '清理右上角红点', icon: 'brush', do: 'badges:clear' },
     ];
+    function openSkinMenu(button) {
+      win.__praiseMe?.close?.();
+      win.__mindPack?.close?.();
+      openMenu(null, button, { cls: 'skin-menu', prefer: 'left', html: paletteSegHtml() });
+    }
     function openInboxMenu(button) {
       win.__praiseMe?.close?.();
       win.__mindPack?.close?.();
-      const skinRows = `<div class="menu-row menu-row--col"><span class="menu-row-lbl">外观主题</span>${paletteSegHtml()}</div>`;
       const d = data.today[state.period];
       const items = inboxMenu();
       let home = '';
@@ -1295,15 +1347,18 @@
           home += `<button type="button" data-do="digest:hand" ${handed || state.busy.hand ? 'disabled' : ''}>${icon(handed ? 'check' : 'session')}${esc(label)}</button>`;
         }
       }
-      const headHtml = `${skinRows}${home}`;
-      const html = `${headHtml}${headHtml ? '<div class="menu-sep"></div>' : ''}${itemsHtml(items)}`;
+      const html = `${home}${home ? '<div class="menu-sep"></div>' : ''}${itemsHtml(items)}`;
       openMenu(null, button, { cls: 'inbox-menu', prefer: 'left', html });
       $('button[aria-pressed="true"], button[data-do]', menuEl)?.focus({ preventScroll: true });
     }
     function fixHtml(m) {
       const what = (TRIAGE[m.triage] || '').replace(/助手/g, AN()) || `这条到达时${AN()}还没有处置记录`;
       return `<div class="fix"><div class="fix-row">${XN()}<div><div class="fix-what">${what}</div>${m.reason ? `<div class="fix-why">${esc(m.reason)}</div>` : ''}</div></div>
-        <select class="fix-kind">${FIX_KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+        ${win.HarnessUI ? win.HarnessUI.renderSelectField({
+          extraClass: 'fix-kind',
+          value: FIX_KINDS[0][0],
+          options: FIX_KINDS.map(([k, l]) => ({ value: k, label: l })),
+        }) : `<input class="fix-kind" value="${esc(FIX_KINDS[0][0])}" />`}
         <textarea placeholder="它本该怎么处理这条"></textarea>
         <div class="fix-foot"><button class="btn plain" data-do="menu:close" type="button">取消</button><button class="btn solid" data-do="fix:save" type="button">记入纠偏</button></div></div>`;
     }
@@ -1482,7 +1537,9 @@
         const text = $('textarea', menuEl).value.trim();
         const m = menuEl.ctx.msg;
         if (!text) { $('textarea', menuEl).focus(); return undefined; }
-        const res = await call('feedback_add', { uid: m.uid, kind: $('.fix-kind', menuEl).value, expected: text });
+        const fkEl = $('.fix-kind', menuEl);
+        const fkVal = win.HarnessUI ? win.HarnessUI.getSelectValue(fkEl) : (fkEl && fkEl.value);
+        const res = await call('feedback_add', { uid: m.uid, kind: fkVal || FIX_KINDS[0][0], expected: text });
         if (!res.ok) return toast(res.error || '没记上', 'err');
         data.feedback = null;
         closeMenu();
@@ -1685,8 +1742,23 @@
 
     /* ───────── 事件 ───────── */
     pop.addEventListener('click', (e) => {
+      if (win.HarnessThemeBus && typeof win.HarnessThemeBus.handleSkinPickerClick === 'function') {
+        const skinRes = win.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+        if (skinRes.handled) {
+          state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) { closeMenu(); return undefined; }
+          if (skinRes.changed) applyPalette(state.palettePref);
+          else refreshSkinSlots();
+          return undefined;
+        }
+        if (skinRes.openDrop !== state.skinDrop) {
+          state.skinDrop = skinRes.openDrop;
+          refreshSkinSlots();
+        }
+      }
+      if (e.target.closest('[data-hselect="1"]')) return undefined;
       const inMenu = menuEl && menuEl.contains(e.target);
-      if (!inMenu && menuEl && !e.target.closest('[data-menu]')) closeMenu();
+      if (!inMenu && menuEl && !e.target.closest('[data-menu]')) { state.skinDrop = ''; closeMenu(); }
 
       const shot = e.target.closest('.shot');
       if (shot) { const img = $('img', shot); if (img && img.getAttribute('src')) { $('img', lightbox).src = img.src; lightbox.hidden = false; } return undefined; }
@@ -1700,6 +1772,7 @@
         const msg = msgEl ? msgByUid(msgEl.dataset.uid) : null;
         if (kind === 'msg') { openMenu(msgMenu(), menuBtn, { prefer: 'left', ctx: { msg, anchor: menuBtn } }); msgEl.classList.add('menu-on'); }
         else if (kind === 'thread') openMenu(threadMenu(), menuBtn, { prefer: 'left' });
+        else if (kind === 'skin') openSkinMenu(menuBtn);
         else if (kind === 'inbox') openInboxMenu(menuBtn);
         else if (kind === 'pflow') openMenu(flowItems('p').length ? flowItems('p') : [{ cap: '还没有快捷工作流，在「邮箱与工作流」里加' }], menuBtn);
         else if (kind === 'pfix') openMenu(null, menuBtn, { html: fixHtml(pickedMsgs()[0]), ctx: { msg: pickedMsgs()[0] } });
@@ -1882,6 +1955,18 @@
     const bounds = () => ({ W: win.innerWidth, H: win.innerHeight });
     function geom0() {
       const { W, H } = bounds();
+      if (win.HarnessLayout && typeof win.HarnessLayout.resolvePanelGeom === 'function') {
+        const a = (opts.anchor && opts.anchor()) || { x: 244, y: 18 };
+        const g = win.HarnessLayout.resolvePanelGeom(MODULE_ID, {
+          anchorRect: { right: Math.max(0, a.x - 10) },
+          minW: MIN_W,
+          minH: MIN_H,
+          widthRatio: 0.46,
+          minDefaultW: MIN_W,
+          maxDefaultW: 760,
+        });
+        return { w: g.w, h: g.h, x: g.x, y: g.y };
+      }
       const a = (opts.anchor && opts.anchor()) || { x: 244, y: 18 };
       const w = Math.min(760, Math.max(MIN_W, Math.round(W * 0.46)));
       const h = Math.max(MIN_H, H - 36);
@@ -2028,6 +2113,11 @@
     }
     function syncHostTheme(hostPal) {
       hostPaletteHint = hostPal === 'night' || hostPal === 'dark' ? 'night' : 'her';
+      if (win.HarnessThemeBus) {
+        win.HarnessThemeBus.setHostDarkHint(hostPaletteHint === 'night');
+        applyPalette(state.palettePref);
+        return;
+      }
       if (state.palettePref === 'auto') applyPalette('auto');
     }
     function setSkin(skin = {}) {
@@ -2047,6 +2137,7 @@
     const onVisChange = () => { if (doc.visibilityState === 'visible') onAutoResume(); };
     const onWidgetCounts = () => { syncTopWidgetBadges(); };
     const onPaletteChange = (e) => {
+      if (e?.detail?.source === 'theme-bus') { applyPalette(state.palettePref); return; }
       const next = e?.detail?.palette || readPalettePref(win);
       if (next !== state.palettePref || resolvePalette(next) !== state.palette) applyPalette(next);
     };
@@ -2074,11 +2165,13 @@
       isOpen: () => state.open,
       setSkin,
       syncHostTheme,
+      syncTheme: () => applyPalette(state.palettePref),
       // 消息内核推来新的计数：更新红点，开着的时候顺便刷新内容
       onCounts(counts) { if (counts) { data.counts = { ...data.counts, ...counts }; if (state.open) scheduleRefresh(); else data.stale = true; } },
       refresh: () => scheduleRefresh(0),
       destroy() {
         disposed = true;
+        if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }
         clearTimeout(refreshTimer); clearTimeout(avTimer); clearTimeout(searchTimer);
         doc.removeEventListener('visibilitychange', onVisChange);
         win.removeEventListener('focus', onAutoResume);

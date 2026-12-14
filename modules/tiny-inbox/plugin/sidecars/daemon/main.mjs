@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const cdp = require('../../src/cdp.cjs');
+const themeStore = require('../../../../../shared/runtime/theme-store.cjs');
 
 const API_INFO_PATH = path.join(os.homedir(), '.agent-inbox', 'api.json');
 // 新会话在哪个目录里启动：~/.agent-inbox/config.json 的 profile.workspace_root，没写就是用户主目录
@@ -141,6 +142,10 @@ async function createAntigravityConversation({ title, prompt, uids = [] }) {
 
 async function handleRpc(action, payload = {}) {
   switch (action) {
+    case 'theme_get':
+      return { ok: true, theme: themeStore.readThemeState({ autoPersistMigration: false }) };
+    case 'theme_update':
+      return { ok: true, theme: themeStore.applyThemeAction({ ...payload, moduleId: payload.moduleId || 'tiny-inbox' }) };
     case 'health': {
       const res = await callCore('GET', '/api/health');
       if (res?.ok && res.counts) lastCounts = res.counts;

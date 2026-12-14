@@ -34,6 +34,11 @@ import inbox_profile
 import inbox_sources
 import inbox_threads
 
+_SHARED_RUNTIME_DIR = Path(__file__).resolve().parents[3] / "shared" / "runtime"
+if str(_SHARED_RUNTIME_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_RUNTIME_DIR))
+import theme_store
+
 TIMEZONE = ZoneInfo("Asia/Shanghai")
 SCRIPT_DIR = Path(__file__).resolve().parent
 VAULT_ROOT = inbox_profile.workspace_root()
@@ -849,6 +854,12 @@ def make_handler(token: str, sync_callback: Callable[[], dict[str, Any]] | None 
                 self.wfile.write(raw)
                 return
 
+            if path.startswith("/shared/") or path.startswith("/design/"):
+                shared_fp, shared_ctype = theme_store.resolve_shared_asset(path)
+                if shared_fp is not None:
+                    self._send_static(shared_fp, shared_ctype)
+                    return
+
             static_map = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -856,12 +867,6 @@ def make_handler(token: str, sync_callback: Callable[[], dict[str, Any]] | None 
                 "/app.js": ("app.js", "application/javascript; charset=utf-8"),
                 "/core.js": ("core.js", "application/javascript; charset=utf-8"),
                 "/core.css": ("core.css", "text/css; charset=utf-8"),
-                "/design/tokens.css": ("design/tokens.css", "text/css; charset=utf-8"),
-                "/design/base.css": ("design/base.css", "text/css; charset=utf-8"),
-                "/design/patterns.css": ("design/patterns.css", "text/css; charset=utf-8"),
-                "/design/icons.js": ("design/icons.js", "application/javascript; charset=utf-8"),
-                "/design/knot.js": ("design/knot.js", "application/javascript; charset=utf-8"),
-                "/design/lively.js": ("design/lively.js", "application/javascript; charset=utf-8"),
             }
             if path in static_map:
                 fname, ctype = static_map[path]
@@ -870,6 +875,10 @@ def make_handler(token: str, sync_callback: Callable[[], dict[str, Any]] | None 
 
             if not self._check_auth(parsed):
                 self._send_json({"error": "unauthorized"}, 401)
+                return
+
+            if path == "/api/theme":
+                self._send_json({"ok": True, "theme": theme_store.read_theme_state()})
                 return
 
             if path == "/api/health":
@@ -1080,6 +1089,10 @@ def make_handler(token: str, sync_callback: Callable[[], dict[str, Any]] | None 
                 body = self._read_json_body()
             except Exception as exc:
                 self._send_json({"ok": False, "error": f"无效 JSON：{exc}"}, 400)
+                return
+
+            if path == "/api/theme":
+                self._send_json({"ok": True, "theme": theme_store.apply_theme_patch(body, default_module_id="tiny-inbox")})
                 return
 
             if path == "/api/messages/ack":

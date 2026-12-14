@@ -84,6 +84,14 @@
     return res.ok ? { ok: true, message: `已在终端里打开 ${name}` } : res;
   }
 
+  if (window.HarnessThemeBus && typeof window.HarnessThemeBus.connectStandaloneSync === 'function') {
+    window.HarnessThemeBus.connectStandaloneSync({
+      moduleId: 'tiny-inbox',
+      token: TOKEN,
+      tokenHeader: 'X-Inbox-Token',
+    });
+  }
+
   const baseTitle = document.title;
   const inbox = window.TinyInboxCore.mount(root, {
     api,

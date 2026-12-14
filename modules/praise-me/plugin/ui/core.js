@@ -131,10 +131,16 @@
 
   function mountDesignHelpers(scope) {
     if (!scope) return;
+    if (window.HarnessUI && typeof window.HarnessUI.mountHelpers === 'function') {
+      window.HarnessUI.mountHelpers(scope);
+      return;
+    }
     try { if (window.HIcons && typeof window.HIcons.mount === 'function') window.HIcons.mount(scope); } catch {}
     try { if (window.HKnot && typeof window.HKnot.mount === 'function') window.HKnot.mount(scope); } catch {}
     try { if (window.HLively && typeof window.HLively.mount === 'function') window.HLively.mount(scope); } catch {}
   }
+
+  const MODULE_ID = 'praise-me';
 
   function createPraiseMeUI({ mount, rpc, onNavigate, onCountsChange }) {
     const initPref = (() => {
@@ -155,6 +161,7 @@
       generatingReport: false,
       dispatchingPm: false,
       paletteMenuOpen: false,
+      skinDrop: '',
       palettePref: initPref,
       palette: resolvePaletteFromPref(initPref),
       pluginMeta: { id: 'system-control', name: '系统中控', tagline: '' },
@@ -192,7 +199,7 @@
             <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="harvest" data-el="harvest-btn" title="检查刚刚完成的会话并同步最新记录">更新记录</button>
             <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="dispatch-pm-overview" data-el="pm-head-btn" hidden title="把全量汇总发给 Harness 产品经理开启新会话">发给产品经理评估 ↗</button>
             <div class="pm-pop-wrap">
-              <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" data-el="palette-btn" title="切换皮肤" aria-label="切换皮肤" aria-expanded="false"><i class="h-i" data-i="sliders" data-s="14"></i></button>
+              <button type="button" class="h-ibtn h-ibtn--sm" data-action="palette-toggle" data-el="palette-btn" title="外观主题" aria-label="外观主题" aria-expanded="false"><i class="h-i" data-i="palette" data-s="14"></i></button>
               <div class="h-menu h-glass h-glass--pop pm-palette-menu" data-el="palette-menu" hidden role="menu"></div>
             </div>
             <button type="button" class="h-ibtn h-ibtn--sm" data-action="close" title="关闭（Esc）" aria-label="关闭"><i class="h-i" data-i="x" data-s="14"></i></button>
@@ -271,6 +278,13 @@
       paletteBtnEl.setAttribute('aria-expanded', state.paletteMenuOpen ? 'true' : 'false');
       paletteMenuEl.hidden = !state.paletteMenuOpen;
       if (!state.paletteMenuOpen) return;
+      if (window.HarnessThemeBus && typeof window.HarnessThemeBus.renderModuleSkinPicker === 'function') {
+        paletteMenuEl.style.minWidth = '244px';
+        paletteMenuEl.style.padding = '10px';
+        paletteMenuEl.innerHTML = window.HarnessThemeBus.renderModuleSkinPicker(MODULE_ID, state.skinDrop);
+        mountDesignHelpers(paletteMenuEl);
+        return;
+      }
       paletteMenuEl.innerHTML = `
         <div class="h-menu__cap">界面皮肤</div>
         ${PALETTE_OPTIONS.map((opt) => {
@@ -287,12 +301,25 @@
     }
 
     function applyPaletteToDom() {
-      root.setAttribute('data-palette', state.palette);
-      shell.setAttribute('data-palette', state.palette);
+      if (window.HarnessThemeBus) {
+        const eff = window.HarnessThemeBus.applyToElements([root, shell], MODULE_ID);
+        state.palette = eff.legacyPalette;
+      } else {
+        root.setAttribute('data-palette', state.palette);
+        shell.setAttribute('data-palette', state.palette);
+      }
       renderPaletteMenu();
     }
 
+    function syncTheme() {
+      applyPaletteToDom();
+    }
+
     function setPalette(pref, resolved) {
+      if (window.HarnessThemeBus) {
+        syncTheme();
+        return;
+      }
       const nextPref = normalizePalettePref(pref || state.palettePref);
       const nextResolved = (resolved === 'her' || resolved === 'spring' || resolved === 'night')
         ? resolved
@@ -303,6 +330,13 @@
     }
 
     function selectPalette(pref) {
+      if (window.HarnessThemeBus) {
+        window.HarnessThemeBus.setModuleOverride(MODULE_ID, { family: 'suite', variant: normalizePalettePref(pref) });
+        state.paletteMenuOpen = false;
+        state.skinDrop = '';
+        applyPaletteToDom();
+        return;
+      }
       const nextPref = normalizePalettePref(pref);
       const nextResolved = resolvePaletteFromPref(nextPref);
       try { localStorage.setItem(PALETTE_KEY, nextPref); } catch {}
@@ -355,6 +389,19 @@
     }
 
     function positionNear(anchorRect, hostRect) {
+      if (window.HarnessLayout && typeof window.HarnessLayout.resolveWidgetGeom === 'function') {
+        const g = window.HarnessLayout.resolveWidgetGeom(MODULE_ID, {
+          anchorRect,
+          hostRect,
+          defaultW: state.isSuper ? 840 : 420,
+          minW: state.isSuper ? 640 : 360,
+          maxW: state.isSuper ? 960 : 560,
+          minH: 420,
+        });
+        state.rect = { x: g.x, y: g.y, w: g.w, h: g.h };
+        applyRect();
+        return;
+      }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const targetW = state.isSuper ? 840 : 420;
@@ -733,8 +780,20 @@
     }
 
     root.addEventListener('click', async (e) => {
+      if (state.paletteMenuOpen && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
+        const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
+        if (skinRes.handled) {
+          state.skinDrop = skinRes.openDrop;
+          if (skinRes.closeMenu) state.paletteMenuOpen = false;
+          if (skinRes.changed) applyPaletteToDom();
+          else renderPaletteMenu();
+          return;
+        }
+        if (skinRes.openDrop !== state.skinDrop) state.skinDrop = skinRes.openDrop;
+      }
       if (state.paletteMenuOpen && !e.target.closest('.pm-pop-wrap')) {
         state.paletteMenuOpen = false;
+        state.skinDrop = '';
         renderPaletteMenu();
       }
 
@@ -776,6 +835,7 @@
       } else if (act === 'palette-toggle') {
         e.stopPropagation();
         state.paletteMenuOpen = !state.paletteMenuOpen;
+        if (!state.paletteMenuOpen) state.skinDrop = '';
         renderPaletteMenu();
       } else if (act === 'palette-set') {
         e.stopPropagation();
@@ -951,6 +1011,7 @@
       isOpen: () => state.open,
       setSkin,
       setPalette,
+      syncTheme,
       refreshEntries,
       setCounts: (c) => {
         if (c) state.counts = c;

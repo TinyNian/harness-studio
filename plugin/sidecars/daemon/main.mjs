@@ -25,6 +25,7 @@ import { checkUpdate, getLocalVersionInfo, performUpdate } from '../../src/updat
 
 const require = createRequire(import.meta.url);
 const { readActivePort, listWorkbenchTargets, CdpSession } = require('../../src/cdp.cjs');
+const themeStore = require('../../../shared/runtime/theme-store.cjs');
 
 const catalog = loadCatalog();
 const managedProcs = new Map(); // moduleId -> { backend: ChildProcess|null, sidecar: ChildProcess|null, startedAt: string }
@@ -232,6 +233,10 @@ async function handleRpc(rawPayload, session) {
       }
     } else if (action === 'checkUpdate') {
       res = checkUpdate();
+    } else if (action === 'themeGet') {
+      res = { ok: true, theme: themeStore.readThemeState({ autoPersistMigration: false }) };
+    } else if (action === 'themeUpdate') {
+      res = { ok: true, theme: themeStore.applyThemeAction(payload || {}) };
     } else if (action === 'runUpdate') {
       const upd = performUpdate({ dryRun: Boolean(payload?.dryRun) });
       if (upd.ok && upd.updated && !upd.impact?.needsAppRestart && upd.impact?.affectedModules?.length) {

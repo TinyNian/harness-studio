@@ -284,23 +284,28 @@ export async function runDoctor(opts = {}) {
   });
   if (!wsExists || !agentsExists) score -= 8;
 
-  // 7. Legacy Standalone Plugins & Peer Theme Coexistence Check
+  // 7. Legacy Standalone Plugins & Deprecated Theme Plugins Check
   const conflicts = detectLegacyPluginConflicts(env);
   const peerThemes = detectPeerThemePlugins(env);
   const peerNote = peerThemes.length > 0
-    ? `；检测到已有主题插件 ${peerThemes.map((p) => p.dir).join('、')}（Harness 主题默认待命不覆盖，可在「设置 → 外观」随时一键互切）`
+    ? `；检测到已收编的独立旧皮肤插件 ${peerThemes.map((p) => p.dir).join('、')}（建议归档停用以避免重复注入）`
     : '';
+  const hasThemeConflict = peerThemes.length > 0;
   checks.push({
     id: 'legacy_conflicts',
     title: '已有独立插件冲突检测',
-    status: conflicts.length === 0 ? 'pass' : 'warn',
+    status: conflicts.length === 0 && !hasThemeConflict ? 'pass' : 'warn',
     weight: 5,
     detail: conflicts.length === 0
-      ? `无冲突（全新环境，全部模块可由 Harness Studio 统一托管${peerNote}）`
+      ? (hasThemeConflict
+          ? `核心模块无冲突${peerNote}`
+          : '无冲突（全新环境，全部模块与主题均由 Harness Studio 统一托管）')
       : `检测到 ${conflicts.length} 个独立版旧插件：${conflicts.map((c) => c.legacyDir).join('、')}（默认自动跳过，避免重复注入${peerNote}）`,
-    fix: conflicts.length === 0
-      ? ''
-      : '如需完全切换为 Harness Studio 统一管理，可先停用或移除对应的独立旧插件软链。',
+    fix: hasThemeConflict
+      ? 'tiny-mochi 与 agy-harness-os 已整合进 Harness Studio 统一主题框架，运行 harness-studio cleanup-legacy-themes --apply 可将其安全归档至 ~/.harness-studio/archived-plugins/。'
+      : (conflicts.length === 0
+          ? ''
+          : '如需完全切换为 Harness Studio 统一管理，可先停用或移除对应的独立旧插件软链。'),
   });
 
   // 8. Module ports check
@@ -345,6 +350,7 @@ export async function runDoctor(opts = {}) {
     },
     checks,
     conflicts,
+    peerThemes,
     portStatus,
     optionalTools: Object.fromEntries(
       Object.entries(optionalTools).map(([k, v]) => [k, { ok: v.ok, version: v.output || null }]),
