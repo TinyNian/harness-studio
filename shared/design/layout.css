@@ -1,0 +1,26 @@
+/* Harness Studio · 公共布局与默认位置参数基座 v1.0
+   所有模块共享此层默认位置、锚点偏移、边距与结构尺寸参数。
+   微调这里的公共值时，全部主题与全部模块同步更新；
+   每套 Theme Pack 可在各自的 tokens.css 中覆写局部参数（硬约束：不得隐藏或减少功能）。 */
+
+:root, :host, .h-root {
+  /* ── 浮窗与挂件默认位置参数（与 shared/runtime/layout-manager.js 保持一一对应） ── */
+  --hs-dock-gap: 10px;         /* 主面板相对左侧栏导航按钮右缘的默认间距 */
+  --hs-dock-top: 18px;         /* 主面板默认顶边距 */
+  --hs-dock-bottom: 18px;      /* 主面板默认底边距 */
+  --hs-viewport-pad: 12px;     /* 面板拖动与缩放时的视口安全夹紧边距 */
+  --hs-widget-gap: 14px;       /* 顶栏挂件（思维行囊 / 超级小熊）弹出间距 */
+
+  /* ── 结构尺寸与留白默认参数 ── */
+  --hs-panel-pad: var(--s-5);  /* 面板内容区内边距 */
+  --hs-panel-gap: var(--s-4);  /* 面板内容区块间距 */
+  --hs-card-pad: 16px;         /* 卡片内边距 */
+  --hs-grid-gap: var(--s-4);   /* 卡片网格间距 */
+  --hs-side-w: var(--side-w, 220px);
+  --hs-split-w: var(--split-w, 280px);
+  --hs-drawer-w: var(--drawer-w, 400px);
+
+  /* ── 纯 DOM 自绘下拉层叠与最大高度 ── */
+  --hs-dd-max-h: 240px;
+  --hs-dd-z: 80;
+}

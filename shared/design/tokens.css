@@ -1,0 +1,259 @@
+/* Harness UI · tokens v0.8.2（2026-12-13）
+   取值来源：Her 手机端原型 V7；推导方法照 CA Design System（少数槽位 + color-mix）。
+   挂在 :root、:host、.h-root 三处：普通页面、Shadow DOM、局部容器都能用。
+   换肤只改一个属性 data-palette：her（素白，默认）/ spring（春带彩）/ night（暗夜）。
+   「自动」由脚本按宿主明暗解析成 her 或 night 再写到属性上，这个文件不处理。
+   v0.2：晴空和淡苔换成春带彩；玻璃红的边线改成均匀一圈，不再用上下偏移的内阴影。
+   v0.3：状态色和分类色每套皮肤各配一组，取值在 OKLCH 里定（明度 L、彩度 C、色相 H）：
+     素白  五个分类色明度都是 0.56，彩度 0.10 上下。压低彩度，像矿物颜料。
+     春带彩 彩度 0.11 到 0.15，明度错开：紫和蓝深，黄浅。蓝、绿、红的色相都朝紫偏。
+     暗夜  和素白同一组色相，明度提到 0.64，彩度不变。
+   v0.7：阴影里不再放上下偏移的内高光（inset 0 1px 0 白 这一类）。边线只有均匀一圈这一种，高光都画在面里面。春带彩的紫降了彩度。
+   分类色按固定顺序取：紫、绿、黄、蓝、红。三套都按红绿色觉障碍模拟检查过相邻两色。
+   状态色和分类色的色相错开，免得一条绿色进度条被读成「正常」。 */
+
+:root, :host, .h-root {
+  /* ── 八个基础槽位 ── */
+  --paper: #fafafb;            /* 底 */
+  --ink: #1b1d22;              /* 文字，也是墨色主按钮的底 */
+  --acc: #23262d;              /* 强调：开关、勾选、焦点环、链接 */
+  --her: #E2373A;              /* 品牌红，各套主题不变 */
+  --danger: #e63839;   /* 破坏性操作、报错      L .61  C .21  H 26 */
+  --success: #0ea361;   /* 完成、在线、正常      L .63  C .15  H 156 */
+  --info: #2580e2;   /* 进行中、提示          L .60  C .17  H 254 */
+  --warning: #e39420;   /* 待处理、告警          L .73  C .15  H 70 */
+
+  /* ── 材质量 ── */
+  --glass: 255, 255, 255;      /* 玻璃底色 */
+  --shade: 74, 80, 92;         /* 阴影色 */
+  --hi: 1;                     /* 白色高光的强度，暗夜降到 .2 */
+  --hero: linear-gradient(180deg, #e8ebf0 0%, #eef0f4 100%);   /* 面板顶部色块 */
+  --aura: none;                /* 外壳里垫的彩色柔光，只有春带彩有 */
+  --grain-o: 0;                /* 磨砂颗粒的浓度，只有春带彩有 */
+  --shell-g1: .92; --shell-g2: .86; --shell-blur: 20px;        /* 外壳的透明度和模糊量 */
+
+  /* ── 由槽位推导 ── */
+  --ink-2: color-mix(in srgb, var(--ink) 74%, transparent);
+  --ink-3: color-mix(in srgb, var(--ink) 56%, transparent);
+  --ink-4: color-mix(in srgb, var(--ink) 36%, transparent);
+  --line: color-mix(in srgb, var(--ink) 10%, transparent);
+  --line-2: color-mix(in srgb, var(--ink) 16%, transparent);
+  --fill-1: color-mix(in srgb, var(--ink) 4%, transparent);    /* 悬停底、卡内分块 */
+  --fill-2: color-mix(in srgb, var(--ink) 7%, transparent);    /* 次要按钮、分段器轨道 */
+  --fill-3: color-mix(in srgb, var(--ink) 11%, transparent);   /* 按下 */
+  --on-ink: var(--paper);      /* 墨底上的字 */
+  --on-her: #fff;
+  --ink-bg: var(--ink);        /* 墨色按钮的底，春带彩换成带紫的渐变 */
+
+  --acc-soft: color-mix(in srgb, var(--acc) 12%, transparent);
+  --her-soft: color-mix(in srgb, var(--her) 12%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+  --success-soft: color-mix(in srgb, var(--success) 14%, transparent);
+  --info-soft: color-mix(in srgb, var(--info) 12%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 16%, transparent);
+  --her-text: color-mix(in oklab, var(--her) 72%, var(--ink));
+  --danger-text: color-mix(in oklab, var(--danger) 68%, var(--ink));
+  --success-text: color-mix(in oklab, var(--success) 58%, var(--ink));
+  --info-text: color-mix(in oklab, var(--info) 68%, var(--ink));
+  --warning-text: color-mix(in oklab, var(--warning) 56%, var(--ink));
+
+  /* 分类色：只给图表、进度条、卡片色调用，不给文字。按这个顺序取，不跳着用 */
+  --tone-violet: #8567de;   /* L .60  C .175  H 292 */
+  --tone-jade: #07af81;   /* L .67  C .14   H 166 */
+  --tone-amber: #e6a826;   /* L .77  C .15   H 80   对白底 2.0:1，旁边要有文字 */
+  --tone-azure: #358ae9;   /* L .63  C .165  H 254 */
+  --tone-rose: #e5557a;   /* L .65  C .18   H 8 */
+
+  /* ── 面 ── */
+  --surface: linear-gradient(180deg, rgba(var(--glass), .9), rgba(var(--glass), .68));  /* 卡片 */
+  --raise: rgba(255, 255, 255, .96);                 /* 浮起的小面：分段器选中项、图标按钮 */
+  --field: rgba(var(--glass), .72);                  /* 输入框 */
+  --scrim: color-mix(in srgb, var(--ink) 26%, transparent);
+  --bubble: color-mix(in srgb, var(--ink) 4%, var(--paper));     /* 自己发的那一侧气泡的底色，只给自己那侧用。对方的发言、记录卡片用 --surface 的白底 */
+  --bubble-rim: rgba(255, 255, 255, calc(.94 * var(--hi)));       /* 气泡底色外沿的一圈白边 */
+  --sh-bubble: 0 0 0 1px rgba(var(--shade), .17), 0 6px 16px -10px rgba(var(--shade), .4);   /* 白边外面一道看得清的细线，再加一层贴身的小投影。线太淡、投影太散，气泡的边就会发虚 */
+  --glow: transparent;                               /* 卡片上跟着鼠标走的柔光，只有春带彩有 */
+  --sheen: none;                                     /* 墨色按钮悬停时扫过的一道光，只有春带彩有 */
+
+  /* ── 小件上的细节：素白和暗夜都是最朴素的取值，春带彩在这里加东西 ── */
+  --on-bg: var(--acc);          /* 开关打开、复选框勾上以后的底 */
+  --ribbon: var(--acc);         /* 一条细色带：导航选中项的竖条、进行中的进度条。春带彩是紫、金、蓝三色 */
+  --edge-ink: none;             /* 墨色按钮和选中胶囊外面的一圈镶边 */
+  --edge-card: none;            /* 卡片外面的一圈折光边线 */
+  --bar-gloss: linear-gradient(transparent, transparent), linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 58%);   /* 进度条填充上的高光。第一层留给春带彩的流光 */
+  --tile-gloss: none;           /* 图标底块上的高光 */
+  --tile-ring: 0%;              /* 图标底块一圈同色细边的浓度 */
+  --tile-hover: none;           /* 卡片悬停时图标底块的小动作 */
+  --badge-ring: 14%;   /* 灰色徽章一圈细边的浓度 */
+  --sep: var(--line);           /* 分隔线 */
+  --halo-a: 24%; --halo-stop: 96%; --halo-size: 170px;   /* 色调卡角上那团光晕的浓度、收边位置和大小。颜色默认跟 --tone，写了 --halo-c 就用它 */
+  --iris: none;                 /* 玻璃边线上晕彩的慢转，只有春带彩有 */
+  --bar-c: var(--ink);          /* 进度条没写 --c 时的颜色，春带彩是三色带 */
+  --bar-flow: none;             /* 进度条上流过的一道光，只有春带彩有 */
+  --aura-o: 1;                  /* 整页应用里柔光的浓度 */
+  --veil: none;                 /* 铺满整个底的一层朦胧彩色，只有春带彩有 */
+  --veil-o: 1;                  /* 整页应用里这层朦胧的浓度 */
+  --badge-a1: 8%; --badge-a2: 19%; --badge-edge: 24%; --badge-sh: 0%;   /* 彩色徽章：顶部和底部的底色浓度、细边浓度、底下那点同色影子的浓度 */
+  --icon-fill: .14;             /* 图标填充层的浓度；颜色写在 --icon-tint 上，默认和线同色 */
+  --rule: var(--line);          /* 整页应用顶栏下面那条线 */
+  --kpi-family: var(--sans); --kpi-weight: 600; --kpi-size: var(--fs-kpi); --kpi-track: -.01em;   /* 大数字 */
+
+  /* ── 玻璃：渐变白底 + 模糊 + 渐变描边 + 阴影 ── */
+  --edge: linear-gradient(128deg,
+      rgba(255, 255, 255, calc(.95 * var(--hi))), rgba(255, 255, 255, calc(.34 * var(--hi))) 22%,
+      rgba(255, 255, 255, calc(.05 * var(--hi))) 44%, rgba(255, 255, 255, calc(.05 * var(--hi))) 58%,
+      rgba(255, 255, 255, calc(.3 * var(--hi))) 80%, rgba(255, 255, 255, calc(.8 * var(--hi))));
+  --sh-glass: 0 16px 36px -18px rgba(var(--shade), .42), 0 3px 9px -3px rgba(var(--shade), .12);
+
+  /* ── 阴影：边线都写在第一层，不用 border ── */
+  --sh-shell: 0 0 0 1px rgba(var(--shade), .16), 0 36px 80px -30px rgba(var(--shade), .6), 0 10px 24px -12px rgba(var(--shade), .24);
+  --sh-card: 0 0 0 1px var(--line), 0 12px 26px -20px rgba(var(--shade), .5), 0 1px 3px -1px rgba(var(--shade), .1);
+  --sh-pop: 0 0 0 1px var(--line-2), 0 22px 48px -22px rgba(var(--shade), .58), 0 4px 12px -6px rgba(var(--shade), .2);
+  --sh-ctl: 0 0 0 1px var(--line), 0 1px 2px rgba(var(--shade), .1), 0 5px 10px -7px rgba(var(--shade), .35);   /* 只给白色的小面用：图标按钮、分段器选中项。彩色实底按钮用 --sh-ink */
+  --sh-ink: 0 1px 2px rgba(var(--shade), .28), 0 6px 12px -8px rgba(var(--shade), .6);   /* 墨色和彩色实底按钮的投影 */
+
+  /* ── 玻璃红：顶部照进来的光、底边透出去的暖光、红的本色，三层。
+     边线是 --edge-gr 画的均匀一圈（上亮下暗），阴影里不再放上下偏移的内阴影，免得边线和红的本体看着错开一个像素 ── */
+  --gr: radial-gradient(120% 90% at 50% -30%, rgba(255, 255, 255, .36), rgba(255, 255, 255, 0) 62%),
+        radial-gradient(96% 78% at 50% 132%, rgba(255, 186, 170, .6), rgba(255, 186, 170, 0) 62%),
+        linear-gradient(180deg, rgba(230, 52, 56, .9), rgba(214, 36, 42, .95));
+  --edge-gr: linear-gradient(180deg, rgba(176, 24, 32, .5), rgba(150, 14, 22, .72));   /* 比本色深的一圈细边，把边缘收干净。顶上的亮光由 --gr 第一层给 */
+  --sh-gr: 0 8px 16px -8px rgba(226, 55, 58, .5), 0 1px 3px -1px rgba(150, 16, 24, .25), inset 0 0 9px rgba(255, 150, 138, .3);
+
+  /* ── 字 ── */
+  --sans: "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", sans-serif;
+  --serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --num: "EB Garamond", "Noto Serif SC", serif;
+  --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --fs-page: 22px;     /* 整页应用的页标题，浮窗面板里不用 */
+  --fs-kpi: 26px;      /* 首页大数字 */
+  --fs-h: 16px;        /* 卡片主标题 */
+  --fs-title: 15px;    /* 顶栏标题 */
+  --fs-body: 13.5px;   /* 正文 */
+  --fs-sm: 12.5px;     /* 说明、按钮、分段器 */
+  --fs-xs: 11.5px;     /* 徽章、代码 */
+  --lh-body: 1.6;
+  --lh-tight: 1.35;
+
+  /* ── 尺寸 ── */
+  --h-sm: 26px; --h-md: 30px; --h-lg: 36px;          /* 控件高 */
+  --h-bar: 52px;                                      /* 顶栏高 */
+  --r-shell: 22px; --r-card: 18px; --r-block: 14px; --r-sm: 10px; --r-xs: 6px; --r-pill: 999px;
+  --s-1: 4px; --s-2: 6px; --s-3: 8px; --s-4: 12px; --s-5: 16px; --s-6: 22px;
+
+  /* ── 动 ── */
+  --out: cubic-bezier(.22, 1, .36, 1);       /* 进场、展开、位移 */
+  --in: cubic-bezier(.5, 0, .75, 0);         /* 离场 */
+  --spring: cubic-bezier(.3, 1.36, .5, 1);   /* 回弹，只给被点按的控件和活件 */
+  --t1: .16s; --t2: .24s; --t3: .36s; --tsp: .42s;
+  --drift: none;                             /* 外壳里柔光的慢漂，只有春带彩有 */
+  --pick: none;                              /* 选中项落定时的一下回弹，只有春带彩有 */
+
+  /* ── 层 ── */
+  --z-panel: 2147483000; --z-pack: 2147483020; --z-bear: 2147483030; --z-orb: 2147483040; --z-toast: 2147483500;
+
+  color-scheme: light;
+}
+
+/* ── 春带彩：底子和素白一样白净，在玻璃上做紫、黄、绿的流光晕彩。
+   流光落在三处：外壳顶部一片会慢慢游走的光，玻璃边线上很淡的一点虹彩，色调卡角上一片紫色柔光。主按钮、开关这类高亮的小件统一用紫。
+   面板下半部分和正文区保持白净，不铺颜色。 ── */
+[data-palette="spring"] {
+  --paper: #fbfbfd;
+  --ink: #241c3d;              /* 带紫的深墨 */
+  --acc: #7563c0;              /* 淡一档的紫            L .56  C .14  H 290 */
+  --danger: #e44061;           /* 报错还是红           L .62  C .20  H 14 */
+  --success: #16a56e;          /* 翠绿                 L .64  C .14  H 160 */
+  --info: #7b69c6;             /* 进行中用紫，不用蓝   L .58  C .14  H 290 */
+  --warning: #e3b831;          /* 黄                   L .80  C .15  H 90 */
+  --success-text: #016c46; --info-text: #5641a1; --warning-text: #7d5e07; --danger-text: #ae2749;   /* 徽章上的字单独定，免得和带紫的墨混出脏色 */
+  --shade: 104, 98, 160;
+  --hero: radial-gradient(48% 130% at 10% -24%, rgba(168, 140, 255, .15), rgba(168, 140, 255, 0) 72%),
+          radial-gradient(40% 120% at 52% -36%, rgba(255, 206, 120, .12), rgba(255, 206, 120, 0) 72%),
+          radial-gradient(48% 130% at 94% -20%, rgba(108, 204, 160, .15), rgba(108, 204, 160, 0) 72%),
+          linear-gradient(180deg, #f7f6fb 0%, #fafbfb 100%);
+  --aura: radial-gradient(closest-side, rgba(156, 122, 255, .54), rgba(156, 122, 255, 0)),
+          radial-gradient(closest-side, rgba(255, 198, 100, .46), rgba(255, 198, 100, 0)),
+          radial-gradient(closest-side, rgba(96, 204, 156, .5), rgba(96, 204, 156, 0)),
+          radial-gradient(closest-side, rgba(156, 122, 255, .2), rgba(156, 122, 255, 0)),
+          radial-gradient(closest-side, rgba(96, 204, 156, .18), rgba(96, 204, 156, 0));
+  /* 铺满整个底的一层朦胧：紫、黄、翠三种颜色，浓度一成上下。侧栏、正文区、面板下半截都在它上面，不是纯白 */
+  --veil: radial-gradient(62% 54% at 0% 0%, rgba(160, 128, 255, .17), rgba(160, 128, 255, 0) 72%),
+          radial-gradient(52% 44% at 56% 0%, rgba(255, 204, 120, .14), rgba(255, 204, 120, 0) 72%),
+          radial-gradient(58% 52% at 100% 6%, rgba(104, 204, 160, .16), rgba(104, 204, 160, 0) 72%),
+          radial-gradient(62% 58% at 100% 100%, rgba(160, 128, 255, .12), rgba(160, 128, 255, 0) 72%),
+          radial-gradient(62% 60% at 0% 100%, rgba(104, 204, 160, .15), rgba(104, 204, 160, 0) 72%),
+          radial-gradient(46% 42% at 44% 64%, rgba(255, 204, 120, .09), rgba(255, 204, 120, 0) 72%);
+  --aura-o: .2; --veil-o: .5;   /* 整页应用的侧栏是透的，朦胧会全透出来，所以这里压到一半 */
+  --grain-o: .45;
+  --shell-g1: .46; --shell-g2: .84; --shell-blur: 28px;
+  /* 主按钮：淡紫色的玻璃。比最早的浓紫亮一档、彩度降到 0.13 上下，不压成灰紫。顶上的光和底边透出的浅紫都在面里面，边上不留线 */
+  --ink-bg: radial-gradient(120% 90% at 50% -30%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 62%),
+            radial-gradient(96% 78% at 50% 132%, rgba(220, 208, 255, .55), rgba(220, 208, 255, 0) 62%),
+            linear-gradient(180deg, #9785de 0%, #7f6acc 100%);
+  --tone-violet: #8c77d6;      /* L .63  C .14   H 292 */
+  --tone-jade: #38c085;        /* 翠绿   L .72  C .145  H 160 */
+  --tone-amber: #e7c03a;       /* L .82  C .15   H 92   对白底 1.7:1，只做点缀和分段，旁边要有文字 */
+  --tone-azure: #0c7e65;       /* 这一格在春带彩里是深一档的绿，不用蓝   L .53  C .10  H 172 */
+  --tone-rose: #d294db;        /* 这一格在春带彩里是浅一档的紫   L .75  C .12  H 322 */
+  --surface: linear-gradient(180deg, rgba(255, 255, 255, .84), rgba(255, 255, 255, .64));
+  --raise: rgba(255, 255, 255, .94);
+  --field: rgba(255, 255, 255, .68);
+  --glow: rgba(158, 145, 228, .2);
+  --sheen: linear-gradient(105deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, .42) 50%, rgba(255, 255, 255, 0) 62%);
+  /* 玻璃边线：以白色高光为主，里面带很淡的一点紫、绿、黄，慢慢转。彩色淡到近看才分得出，免得像塑料 */
+  --edge: conic-gradient(from var(--ang, 110deg), rgba(255, 255, 255, .96), rgba(196, 180, 255, .5) 12%, rgba(150, 220, 186, .46) 27%,
+      rgba(255, 255, 255, .5) 41%, rgba(255, 228, 176, .5) 57%, rgba(255, 204, 228, .36) 71%, rgba(196, 180, 255, .46) 87%, rgba(255, 255, 255, .96));
+  --edge-card: conic-gradient(from var(--ang, 110deg), rgba(255, 255, 255, .92), rgba(196, 180, 255, .2) 12%, rgba(150, 220, 186, .18) 27%,
+      rgba(255, 255, 255, .16) 41%, rgba(255, 228, 176, .2) 57%, rgba(255, 204, 228, .14) 71%, rgba(196, 180, 255, .18) 87%, rgba(255, 255, 255, .92));
+  --edge-ink: linear-gradient(180deg, rgba(86, 69, 151, .38), rgba(86, 69, 151, .58));   /* 比本色深的一圈细边 */
+  --sh-shell: 0 0 0 1px rgba(var(--shade), .13), 0 40px 84px -32px rgba(var(--shade), .6), 0 10px 26px -12px rgba(var(--shade), .22);
+  --sh-ctl: 0 0 0 1px rgba(116, 102, 181, .16), 0 1px 2px rgba(var(--shade), .1), 0 6px 12px -8px rgba(116, 102, 181, .42);
+  --sh-ink: 0 1px 2px rgba(116, 102, 181, .3), 0 6px 12px -8px rgba(116, 102, 181, .55);
+  --on-bg: linear-gradient(180deg, #9482db 0%, #7c67c8 100%);
+  --ribbon: linear-gradient(90deg, #a698e4, #806fcd);
+  /* 进度条里一层深浅起伏，往前流。亮的一段和暗的一段交替，两个周期首尾相接，循环时看不出接缝 */
+  --bar-gloss: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .58) 14%, rgba(255, 255, 255, 0) 30%, rgba(20, 0, 60, .14) 40%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, .58) 64%, rgba(255, 255, 255, 0) 80%, rgba(20, 0, 60, .14) 90%, rgba(255, 255, 255, 0) 100%), linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 58%);
+  --bubble: linear-gradient(180deg, #fdfcff 0%, #f6f4fd 100%);   /* 春带彩里自己的气泡接近白，只在下半截带一点紫。气泡会很大，紫一多就闷 */
+  --sh-bubble: 0 0 0 1px rgba(116, 102, 181, .22), 0 6px 16px -10px rgba(116, 102, 181, .42);
+  --halo-c: #9e91e4; --halo-a: 17%; --halo-stop: 100%; --halo-size: 280px;   /* 色调卡角上只留一片没有轮廓的紫色柔光 */
+  --bar-c: var(--ribbon);
+  --icon-tint: #9588da; --icon-fill: .2;
+  --badge-ring: 16%;
+  --badge-a1: 2%; --badge-a2: 14%; --badge-edge: 32%; --badge-sh: 46%;   /* 徽章更通透：上面几乎是白，细边更清楚，底下一点同色的影子 */
+  --tile-hover: scale(1.07) rotate(-5deg);
+  --sep: linear-gradient(90deg, transparent, var(--line-2) 16%, var(--line-2) 84%, transparent);
+  --rule: linear-gradient(90deg, rgba(138, 111, 224, .5), rgba(240, 192, 96, .46) 38%, rgba(96, 196, 150, .46) 70%, rgba(96, 196, 150, 0));
+  --kpi-family: var(--num); --kpi-weight: 400; --kpi-size: 32px; --kpi-track: 0;
+  --drift: h-drift 24s ease-in-out infinite alternate;
+  --iris: h-iris 18s linear infinite;
+  --bar-flow: h-flow 3.2s linear infinite;
+  --pick: h-pick .42s cubic-bezier(.3, 1.36, .5, 1);
+}
+
+/* ── 暗夜：换底色、玻璃底色、阴影色，高光降到两成，状态色提亮 ── */
+[data-palette="night"] {
+  --paper: #141619; --ink: #e7e8ec; --acc: #dfe1e6;
+  --danger: #fe6c64; --success: #53d08b; --info: #71b1fe; --warning: #f8b74f;   /* 明度 .71 到 .82，彩度 .13 到 .18 */
+  --glass: 44, 47, 54; --shade: 0, 0, 0; --hi: .2;
+  --hero: linear-gradient(180deg, #1f2227 0%, #17191d 100%);
+  --ink-2: color-mix(in srgb, var(--ink) 83%, transparent);
+  --ink-3: color-mix(in srgb, var(--ink) 71%, transparent);
+  --ink-4: color-mix(in srgb, var(--ink) 46%, transparent);
+  --fill-1: color-mix(in srgb, var(--ink) 5%, transparent);
+  --fill-2: color-mix(in srgb, var(--ink) 9%, transparent);
+  --fill-3: color-mix(in srgb, var(--ink) 14%, transparent);
+  --tone-violet: #a18bf3; --tone-jade: #34b88c; --tone-amber: #c8942d; --tone-azure: #5ca1f3; --tone-rose: #ea728d;   /* 明度都是 .70，彩度 .13 到 .15 */
+  --raise: rgba(255, 255, 255, .13);
+  --field: rgba(255, 255, 255, .05);
+  --scrim: rgba(0, 0, 0, .5);
+  --bubble: rgba(255, 255, 255, .1); --sh-bubble: 0 0 0 1px rgba(0, 0, 0, .42), 0 8px 18px -10px rgba(0, 0, 0, .6);
+  --sh-shell: 0 0 0 1px rgba(255, 255, 255, .1), 0 36px 80px -30px rgba(0, 0, 0, .8), 0 10px 24px -12px rgba(0, 0, 0, .5);
+  --sh-card: 0 0 0 1px var(--line), 0 12px 26px -20px rgba(0, 0, 0, .7);
+  --sh-ctl: 0 0 0 1px var(--line-2), 0 1px 2px rgba(0, 0, 0, .3);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root, :host, .h-root, [data-palette="spring"] { --spring: var(--out); --t3: .2s; --tsp: .2s; --drift: none; --pick: none; --tile-hover: none; --iris: none; --bar-flow: none; }
+}

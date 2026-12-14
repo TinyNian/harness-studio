@@ -1,0 +1,28 @@
+{
+  "id": "mochi",
+  "name": "麻薯",
+  "phase": 1,
+  "description": "macOS 通透毛玻璃与物理阻尼弹簧（原 Tiny Mochi 四配色：晴空云朵 / 白桃奶冻 / 黑白芝麻 / 液态糖果）",
+  "supportsAppearance": ["light", "dark", "auto"],
+  "supportsAccent": true,
+  "variants": [
+    { "id": "cloud", "name": "晴空云朵", "defaultAccent": "#318eff", "swatch": "#318eff" },
+    { "id": "peach", "name": "白桃奶冻", "defaultAccent": "#ff7e6b", "swatch": "#ff7e6b" },
+    { "id": "sesame", "name": "黑白芝麻", "defaultAccent": "#222226", "swatch": "#222226" },
+    { "id": "candy", "name": "液态糖果", "defaultAccent": "#7364ff", "swatch": "linear-gradient(135deg,#7364ff,#54d2ff)" }
+  ],
+  "optionsSchema": {
+    "frost": { "type": "enum", "values": ["soft", "medium", "deep"], "default": "medium" },
+    "companion": { "type": "boolean", "default": true },
+    "seasonal": { "type": "enum", "values": ["color", "mono", "off"], "default": "color" },
+    "reduceMotion": { "type": "boolean", "default": false }
+  },
+  "layoutOverrides": {
+    "dockGap": 12,
+    "dockTop": 18,
+    "dockBottom": 18,
+    "viewportPad": 12
+  },
+  "hostDecorator": "mochi-host",
+  "structuralRenderer": null
+}

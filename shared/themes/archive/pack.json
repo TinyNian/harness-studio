@@ -1,0 +1,24 @@
+{
+  "id": "archive",
+  "name": "档案",
+  "phase": 1,
+  "description": "工业技术档案风（原 Harness OS）：黑白高对比、0px 直角、1px 锐线、双切角与信号强调色",
+  "supportsAppearance": ["light", "dark", "auto"],
+  "supportsAccent": true,
+  "variants": [
+    { "id": "default", "name": "标准档案", "defaultAccent": "#ff6b00", "swatch": "#ff6b00" }
+  ],
+  "optionsSchema": {
+    "chassis": { "type": "boolean", "default": true },
+    "seasonal": { "type": "enum", "values": ["color", "mono", "off"], "default": "color" },
+    "reduceMotion": { "type": "boolean", "default": false }
+  },
+  "layoutOverrides": {
+    "dockGap": 8,
+    "dockTop": 18,
+    "dockBottom": 18,
+    "viewportPad": 12
+  },
+  "hostDecorator": "archive-host",
+  "structuralRenderer": null
+}

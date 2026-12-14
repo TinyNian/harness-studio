@@ -1,0 +1,381 @@
+/* Harness Studio Theme Pack · 麻薯（Mochi / 原 Tiny Mochi）
+   作用范围：全部 6 个业务模块浮窗、独立网页端与引导中心。
+   完整支持 4 套子配色（cloud 晴空云朵 / peach 白桃奶冻 / sesame 黑白芝麻 / candy 液态玻璃糖）× 浅/深色 × 3 档毛玻璃厚度。 */
+
+/* ── 默认基座：白桃奶冻浅色（peach） ── */
+:host([data-theme-family="mochi"]),
+[data-theme-family="mochi"] {
+  --m-acc: #ff7e6b;
+  --m-acc2: #ffa091;
+  --m-deep: #c84a38;
+  --m-acc-rgb: 255, 126, 107;
+  --m-soft: rgba(var(--m-acc-rgb), .16);
+  --m-glass: rgba(255, 248, 243, .76);
+  --m-card: rgba(255, 255, 255, .78);
+  --m-card-2: rgba(255, 255, 255, .42);
+  --m-hair: rgba(255, 255, 255, .86);
+  --m-shade: 140, 70, 50;
+  --m-blur-px: 28px;
+  --m-sat: 178%;
+  --m-blur: blur(var(--m-blur-px)) saturate(var(--m-sat));
+  --m-solid-edge: inset 0 1px 0 rgba(255, 255, 255, .40);
+  --m-on-ink: #ffffff;
+  --m-orb: radial-gradient(circle at 12% 8%, rgba(255, 174, 146, .24) 0%, transparent 50%),
+           radial-gradient(circle at 88% 90%, rgba(255, 206, 152, .22) 0%, transparent 50%);
+
+  --spring: linear(0, .26 6%, .62 13%, .96 22%, 1.17 31%, 1.2 39%, 1.1 50%, .99 62%, .97 73%, 1);
+  --paper: #fdf4ee;
+  --ink: #3c2a26;
+  --ink-2: #644b45;
+  --ink-3: #8e736c;
+  --ink-4: rgba(var(--m-shade), .38);
+  --acc: var(--m-acc);
+  --on-ink: var(--m-on-ink);
+  --on-her: var(--m-on-ink);
+  --ink-bg: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  --on-bg: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  --bar-c: linear-gradient(90deg, var(--m-acc2), var(--m-acc));
+  --ribbon: linear-gradient(90deg, var(--m-acc2), var(--m-acc));
+
+  --line: rgba(var(--m-shade), .12);
+  --line-2: rgba(var(--m-shade), .20);
+  --rule: rgba(var(--m-shade), .12);
+  --sep: rgba(var(--m-shade), .12);
+  --fill-1: rgba(255, 255, 255, .44);
+  --fill-2: rgba(255, 255, 255, .64);
+  --fill-3: rgba(255, 255, 255, .80);
+  --surface: var(--m-card);
+  --raise: rgba(255, 255, 255, .90);
+  --field: var(--m-card);
+  --scrim: rgba(56, 36, 30, .14);
+  --bubble: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  --bubble-rim: var(--m-hair);
+  --hero: linear-gradient(180deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .36));
+
+  --acc-soft: var(--m-soft);
+  --info: var(--m-acc);
+  --info-soft: var(--m-soft);
+  --info-text: var(--m-deep);
+  --warning: #d97706;
+  --warning-soft: rgba(217, 119, 6, .14);
+  --warning-text: #b45309;
+  --danger: #e14949;
+  --danger-soft: rgba(225, 73, 73, .14);
+  --danger-text: #c23030;
+  --success: #16a36b;
+  --success-soft: rgba(22, 163, 107, .14);
+  --success-text: #0f7a50;
+
+  /* ── 布局与圆角覆写：大圆角果冻感 + 更宽松的呼吸感 ── */
+  --hs-dock-gap: 12px;
+  --hs-card-pad: 18px;
+  --hs-grid-gap: 14px;
+  --r-shell: 24px;
+  --r-card: 20px;
+  --r-block: 16px;
+  --r-sm: 12px;
+  --r-xs: 8px;
+  --r-pill: 999px;
+
+  --aura: none;
+  --veil: var(--m-orb);
+  --veil-o: 1;
+  --grain-o: 0;
+  --edge: none;
+  --edge-ink: none;
+  --edge-card: none;
+  --sh-shell: inset 0 0 0 1px var(--m-hair), 0 28px 60px -24px rgba(var(--m-shade), .46), 0 2px 10px rgba(var(--m-shade), .09);
+  --sh-card: inset 0 1px 0 var(--m-hair), 0 1px 2px rgba(var(--m-shade), .07), 0 12px 22px -18px rgba(var(--m-shade), .46);
+  --sh-pop: inset 0 0 0 1px var(--m-hair), 0 18px 36px -16px rgba(var(--m-shade), .46);
+  --sh-ctl: inset 0 1px 0 var(--m-hair), 0 1px 2px rgba(var(--m-shade), .08), 0 8px 16px -10px rgba(var(--m-shade), .34);
+  --sh-ink: var(--m-solid-edge), 0 6px 14px -8px var(--m-acc);
+  --sh-bubble: inset 0 1px 0 var(--m-hair), 0 2px 8px -4px rgba(var(--m-shade), .18);
+  --gr: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  --edge-gr: none;
+  --sh-gr: var(--sh-ink);
+  color-scheme: light;
+}
+
+/* ── 毛玻璃三档厚度 ── */
+[data-theme-family="mochi"][data-theme-frost="soft"] { --m-blur-px: 18px; }
+[data-theme-family="mochi"][data-theme-frost="medium"] { --m-blur-px: 28px; }
+[data-theme-family="mochi"][data-theme-frost="deep"] { --m-blur-px: 38px; }
+
+/* ── 配色 1：晴空云朵（cloud） ── */
+:host([data-theme-family="mochi"][data-theme-variant="cloud"]),
+[data-theme-family="mochi"][data-theme-variant="cloud"] {
+  --m-acc: #318eff;
+  --m-acc2: #62abff;
+  --m-deep: #1466d8;
+  --m-acc-rgb: 49, 142, 255;
+  --m-glass: rgba(242, 249, 255, .74);
+  --m-shade: 40, 70, 120;
+  --m-sat: 196%;
+  --m-orb: radial-gradient(circle at 10% 8%, rgba(116, 188, 255, .28) 0%, transparent 50%),
+           radial-gradient(circle at 90% 90%, rgba(108, 226, 210, .24) 0%, transparent 50%);
+  --spring: linear(0, .3 7%, .68 15%, .98 25%, 1.12 34%, 1.1 44%, 1.03 56%, .99 70%, 1);
+  --paper: #eef6fd;
+  --ink: #182334;
+  --ink-2: #3f5069;
+  --ink-3: #657a96;
+}
+
+/* ── 配色 3：黑白芝麻（sesame） ── */
+:host([data-theme-family="mochi"][data-theme-variant="sesame"]),
+[data-theme-family="mochi"][data-theme-variant="sesame"] {
+  --m-acc: #222226;
+  --m-acc2: #35353b;
+  --m-deep: #222226;
+  --m-acc-rgb: 34, 34, 38;
+  --m-soft: rgba(34, 34, 38, .08);
+  --m-glass: rgba(246, 247, 250, .78);
+  --m-shade: 40, 40, 46;
+  --m-sat: 136%;
+  --m-solid-edge: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  --m-orb: radial-gradient(circle at 12% 10%, rgba(255, 255, 255, .72) 0%, transparent 52%),
+           radial-gradient(circle at 88% 88%, rgba(182, 186, 198, .32) 0%, transparent 50%);
+  --paper: #f1f2f5;
+  --ink: #17171a;
+  --ink-2: #45454b;
+  --ink-3: #72727b;
+}
+
+/* ── 配色 4：液态糖果（candy） ── */
+:host([data-theme-family="mochi"][data-theme-variant="candy"]),
+[data-theme-family="mochi"][data-theme-variant="candy"] {
+  --m-acc: #7364ff;
+  --m-acc2: #54d2ff;
+  --m-deep: #4e3fd4;
+  --m-acc-rgb: 115, 100, 255;
+  --m-soft: rgba(115, 100, 255, .15);
+  --m-glass: rgba(248, 249, 255, .66);
+  --m-card: linear-gradient(155deg, rgba(255, 255, 255, .78) 0%, rgba(244, 249, 255, .62) 100%);
+  --m-hair: rgba(255, 255, 255, .92);
+  --m-shade: 52, 42, 118;
+  --m-sat: 210%;
+  --m-orb: radial-gradient(circle at 10% 8%, rgba(188, 182, 255, .36) 0%, transparent 50%),
+           radial-gradient(circle at 90% 16%, rgba(140, 224, 255, .34) 0%, transparent 48%),
+           radial-gradient(circle at 85% 92%, rgba(255, 198, 232, .28) 0%, transparent 48%);
+  --r-shell: 26px;
+  --r-card: 22px;
+  --paper: #f1f3ff;
+  --ink: #1f1c33;
+  --ink-2: #484269;
+  --ink-3: #6e688e;
+  --sh-shell: inset 0 1.5px 1px rgba(255, 255, 255, .86), inset 0 -1.5px 1px rgba(132, 224, 255, .32), 0 28px 66px -20px rgba(48, 38, 116, .34);
+  --sh-card: inset 0 1.5px 1px rgba(255, 255, 255, .82), inset 0 -1px 1px rgba(132, 224, 255, .22), 0 12px 26px -14px rgba(52, 42, 118, .22);
+}
+
+/* ── 麻薯 · 深色基座 ── */
+:host([data-theme-family="mochi"][data-theme-mode="dark"]),
+[data-theme-family="mochi"][data-theme-mode="dark"] {
+  --m-glass: rgba(34, 26, 25, .80);
+  --m-card: rgba(255, 255, 255, .09);
+  --m-card-2: rgba(255, 255, 255, .05);
+  --m-hair: rgba(255, 238, 232, .14);
+  --m-shade: 0, 0, 0;
+  --m-deep: #ffb0a2;
+  --m-soft: rgba(var(--m-acc-rgb), .22);
+  --m-solid-edge: inset 0 1px 0 rgba(255, 255, 255, .20);
+  --m-orb: radial-gradient(circle at 12% 10%, rgba(142, 64, 50, .28) 0%, transparent 50%),
+           radial-gradient(circle at 88% 90%, rgba(122, 50, 76, .24) 0%, transparent 50%);
+
+  --paper: #1d1615;
+  --ink: #fbf1ed;
+  --ink-2: #d6c1bb;
+  --ink-3: #a28983;
+  --ink-4: rgba(255, 255, 255, .26);
+  --line: rgba(255, 232, 224, .11);
+  --line-2: rgba(255, 232, 224, .20);
+  --rule: rgba(255, 232, 224, .11);
+  --sep: rgba(255, 232, 224, .11);
+  --fill-1: rgba(255, 255, 255, .06);
+  --fill-2: rgba(255, 255, 255, .10);
+  --fill-3: rgba(255, 255, 255, .16);
+  --raise: rgba(54, 42, 40, .94);
+  --field: rgba(255, 255, 255, .07);
+  --scrim: rgba(8, 6, 14, .48);
+  --hero: linear-gradient(180deg, rgba(64, 48, 44, .68), rgba(40, 30, 28, .48));
+  --danger-text: #ff8c85;
+  --success-text: #6ee7b7;
+  --warning-text: #fcd34d;
+  --sh-shell: inset 0 0 0 1px var(--m-hair), 0 30px 64px -22px rgba(0, 0, 0, .78);
+  color-scheme: dark;
+}
+
+/* ── 麻薯 · 晴空云朵深色 ── */
+:host([data-theme-family="mochi"][data-theme-variant="cloud"][data-theme-mode="dark"]),
+[data-theme-family="mochi"][data-theme-variant="cloud"][data-theme-mode="dark"] {
+  --m-glass: rgba(22, 31, 46, .80);
+  --m-hair: rgba(218, 236, 255, .14);
+  --m-deep: #8cc2ff;
+  --m-orb: radial-gradient(circle at 12% 10%, rgba(38, 92, 160, .34) 0%, transparent 50%),
+           radial-gradient(circle at 88% 90%, rgba(22, 104, 118, .28) 0%, transparent 50%);
+  --paper: #121a26;
+  --ink: #eff6fd;
+  --ink-2: #bfcfe4;
+  --ink-3: #8096b2;
+  --line: rgba(218, 236, 255, .11);
+  --line-2: rgba(218, 236, 255, .20);
+  --raise: rgba(34, 46, 64, .94);
+  --hero: linear-gradient(180deg, rgba(40, 56, 82, .68), rgba(24, 34, 50, .48));
+}
+
+/* ── 麻薯 · 黑白芝麻深色 ── */
+:host([data-theme-family="mochi"][data-theme-variant="sesame"][data-theme-mode="dark"]),
+[data-theme-family="mochi"][data-theme-variant="sesame"][data-theme-mode="dark"] {
+  --m-acc: #f1f1f3;
+  --m-acc2: #ffffff;
+  --m-deep: #f1f1f3;
+  --m-acc-rgb: 241, 241, 243;
+  --m-soft: rgba(255, 255, 255, .12);
+  --m-on-ink: #18181a;
+  --m-glass: rgba(24, 24, 28, .82);
+  --m-hair: rgba(255, 255, 255, .14);
+  --m-solid-edge: inset 0 0 0 1px rgba(255, 255, 255, .18);
+  --m-orb: radial-gradient(circle at 12% 10%, rgba(96, 96, 110, .26) 0%, transparent 50%),
+           radial-gradient(circle at 88% 90%, rgba(62, 62, 74, .24) 0%, transparent 50%);
+  --paper: #141418;
+  --ink: #f5f5f7;
+  --ink-2: #c8c8cf;
+  --ink-3: #8a8a93;
+  --line: rgba(255, 255, 255, .10);
+  --line-2: rgba(255, 255, 255, .18);
+  --raise: rgba(42, 42, 48, .94);
+  --hero: linear-gradient(180deg, rgba(44, 44, 52, .68), rgba(24, 24, 28, .48));
+}
+
+/* ── 麻薯 · 液态糖果深色 ── */
+:host([data-theme-family="mochi"][data-theme-variant="candy"][data-theme-mode="dark"]),
+[data-theme-family="mochi"][data-theme-variant="candy"][data-theme-mode="dark"] {
+  --m-acc: #8f82ff;
+  --m-acc2: #6ce0ff;
+  --m-deep: #b8b0ff;
+  --m-acc-rgb: 143, 130, 255;
+  --m-glass: rgba(24, 22, 44, .78);
+  --m-card: linear-gradient(155deg, rgba(54, 48, 92, .58) 0%, rgba(34, 31, 62, .42) 100%);
+  --m-hair: rgba(224, 220, 255, .20);
+  --m-orb: radial-gradient(circle at 10% 8%, rgba(96, 74, 198, .34) 0%, transparent 50%),
+           radial-gradient(circle at 90% 20%, rgba(38, 132, 188, .28) 0%, transparent 48%),
+           radial-gradient(circle at 85% 92%, rgba(136, 62, 132, .24) 0%, transparent 48%);
+  --paper: #141324;
+  --ink: #f3f1fc;
+  --ink-2: #c9c3e6;
+  --ink-3: #8e88b0;
+  --line: rgba(232, 228, 255, .11);
+  --line-2: rgba(232, 228, 255, .20);
+  --raise: rgba(46, 42, 80, .94);
+  --hero: linear-gradient(180deg, rgba(54, 48, 92, .68), rgba(28, 25, 52, .48));
+  --sh-shell: inset 0 1.5px 1px rgba(255, 255, 255, .24), inset 0 -1px 1px rgba(108, 224, 255, .18), 0 30px 68px -18px rgba(4, 3, 14, .76);
+}
+
+/* ── 公共组件麻薯风毛玻璃与 Q 弹手感覆盖 ── */
+[data-theme-family="mochi"].h-glass--shell,
+[data-theme-family="mochi"] .h-glass--shell {
+  background: var(--m-orb), var(--m-glass);
+  backdrop-filter: var(--m-blur);
+  -webkit-backdrop-filter: var(--m-blur);
+  border-radius: var(--r-shell);
+  box-shadow: var(--sh-shell);
+}
+[data-theme-family="mochi"].h-glass--shell::before,
+[data-theme-family="mochi"] .h-glass--shell::before,
+[data-theme-family="mochi"].h-glass--shell::after,
+[data-theme-family="mochi"] .h-glass--shell::after {
+  display: none;
+}
+
+[data-theme-family="mochi"] .h-card {
+  background: var(--m-card);
+  box-shadow: var(--sh-card);
+  border-radius: var(--r-card);
+  padding: var(--hs-card-pad);
+}
+[data-theme-family="mochi"] .h-seg {
+  background: var(--m-card-2);
+  box-shadow: inset 0 0 0 1px var(--m-hair);
+}
+[data-theme-family="mochi"] .h-seg > .is-on,
+[data-theme-family="mochi"] .h-chip.is-on,
+[data-theme-family="mochi"] .h-btn--ink,
+[data-theme-family="mochi"] .h-btn--her,
+[data-theme-family="mochi"] .h-send {
+  background: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  color: var(--on-ink);
+  box-shadow: var(--sh-ink);
+}
+[data-theme-family="mochi"] .h-btn,
+[data-theme-family="mochi"] .h-ibtn,
+[data-theme-family="mochi"] .h-chip,
+[data-theme-family="mochi"] .h-seg > button,
+[data-theme-family="mochi"] .h-dd__trigger {
+  transition: transform .42s var(--spring), background .15s, box-shadow .16s, color .15s;
+}
+[data-theme-family="mochi"] .h-ibtn:hover,
+[data-theme-family="mochi"] .h-btn--soft:hover {
+  transform: translateY(-1px);
+}
+[data-theme-family="mochi"] .h-bubble--me {
+  background: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  color: var(--on-ink);
+  box-shadow: var(--sh-ink);
+}
+[data-theme-family="mochi"] .h-menu,
+[data-theme-family="mochi"] .h-dd__list {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--sh-pop);
+}
+[data-theme-family="mochi"][data-theme-motion="low"] * {
+  transition-duration: .08s !important;
+}
+
+/* ── 团队通讯（Tiny Inbox）麻薯风细节增强 ── */
+.ti-pop.pop[data-theme-family="mochi"] {
+  background: var(--m-orb), var(--m-glass);
+  backdrop-filter: var(--m-blur);
+  -webkit-backdrop-filter: var(--m-blur);
+  border-radius: var(--r-shell);
+  box-shadow: var(--sh-shell);
+}
+.ti-pop.pop[data-theme-family="mochi"].full {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--m-orb), var(--paper);
+}
+.ti-pop.pop[data-theme-family="mochi"]::before,
+.ti-pop.pop[data-theme-family="mochi"]::after { display: none; }
+.ti-pop.pop[data-theme-family="mochi"] .side { background: transparent; box-shadow: inset -1px 0 0 var(--line); }
+.ti-pop.pop[data-theme-family="mochi"] .side-head .search { background: var(--m-card); box-shadow: inset 0 0 0 1px var(--m-hair); }
+.ti-pop.pop[data-theme-family="mochi"] .row,
+.ti-pop.pop[data-theme-family="mochi"] .today { border-radius: 16px; transition: transform .45s var(--spring), background .15s; }
+.ti-pop.pop[data-theme-family="mochi"] .row:hover,
+.ti-pop.pop[data-theme-family="mochi"] .today:hover { transform: translateY(-1px); background: var(--fill-1); }
+.ti-pop.pop[data-theme-family="mochi"] .row.sel,
+.ti-pop.pop[data-theme-family="mochi"] .today.sel { background: var(--m-card); box-shadow: var(--sh-ctl); }
+.ti-pop.pop[data-theme-family="mochi"] .filters button[aria-pressed="true"],
+.ti-pop.pop[data-theme-family="mochi"] .pill[aria-pressed="true"],
+.ti-pop.pop[data-theme-family="mochi"] .btn.solid,
+.ti-pop.pop[data-theme-family="mochi"] .cbox.has .send,
+.ti-pop.pop[data-theme-family="mochi"] .msg.out .bubble,
+.ti-pop.pop[data-theme-family="mochi"] .pickbar {
+  background: linear-gradient(180deg, var(--m-acc2), var(--m-acc));
+  color: var(--on-ink);
+  box-shadow: var(--sh-ink);
+}
+.ti-pop.pop[data-theme-family="mochi"] .bubble { background: var(--m-card); color: var(--ink); box-shadow: var(--sh-bubble); border-radius: 6px 18px 18px 18px; }
+.ti-pop.pop[data-theme-family="mochi"] .msg.cont .bubble { border-radius: 18px; }
+.ti-pop.pop[data-theme-family="mochi"] .msg.out .bubble { border-radius: 18px 6px 18px 18px; color: var(--on-ink); }
+.ti-pop.pop[data-theme-family="mochi"] .msg.xn .bubble { background: var(--m-soft); color: var(--ink); box-shadow: none; border-radius: 18px 6px 18px 18px; }
+.ti-pop.pop[data-theme-family="mochi"] .cbox,
+.ti-pop.pop[data-theme-family="mochi"] .cbox:focus-within {
+  background: var(--m-card); border-radius: 22px;
+  box-shadow: inset 0 0 0 1px var(--m-hair), 0 10px 22px -14px rgba(var(--m-shade), .42);
+}
+.ti-pop.pop[data-theme-family="mochi"] .menu,
+.ti-pop.pop[data-theme-family="mochi"] .tools,
+.ti-pop.pop[data-theme-family="mochi"] .toast,
+.ti-pop.pop[data-theme-family="mochi"] .peek {
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+}
