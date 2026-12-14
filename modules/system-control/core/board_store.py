@@ -333,6 +333,11 @@ def _clean_error(raw: str) -> str:
 
 
 def _run_sync(args: list[str], timeout: int = 35) -> tuple[bool, str]:
+    if not SYNC_BITABLE.is_file():
+        return (
+            False,
+            "尚未接入飞书双轨看板（可选高级功能，不影响本地使用其他模块；如需启用，请在工作区配置双轨看板同步脚本并登录 lark-cli）",
+        )
     res = subprocess.run(
         [sys.executable, str(SYNC_BITABLE), *args],
         capture_output=True,
