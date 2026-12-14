@@ -38,22 +38,23 @@
     '#' + SETTINGS_SEC_ID + ' .ht-seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:999px;background:var(--fill-2,var(--ht-seg));flex-wrap:wrap}',
     '#' + SETTINGS_SEC_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:var(--ink-3,var(--ht-muted));height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}',
     '#' + SETTINGS_SEC_ID + ' .ht-seg button[aria-pressed="true"]{background:var(--raise,var(--ht-btn));color:var(--ink,var(--ht-btn-ink));font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}',
-    '#' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:240px;max-height:70vh;overflow:auto;padding:8px;border-radius:14px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
-    '#' + NAV_POP_ID + ' .ht-pop-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 8px;border-bottom:1px solid var(--line,rgba(125,125,135,.16));margin-bottom:4px}',
-    '#' + NAV_POP_ID + ' .ht-pop-title{font-size:12px;font-weight:600}',
-    '#' + NAV_POP_ID + ' .ht-pop-reset{border:0;background:transparent;color:var(--acc,#3b6cf6);font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:6px}',
-    '#' + NAV_POP_ID + ' .ht-pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:inherit;padding:7px 8px;border-radius:8px;font-size:12.5px;cursor:pointer;text-align:left}',
-    '#' + NAV_POP_ID + ' .ht-pop-item:hover{background:var(--fill-1,rgba(125,125,135,.12))}',
-    '#' + NAV_POP_ID + ' .ht-pop-chk{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--acc,#3b6cf6)}',
-    // 原版状态下左下角快捷切肤条自包含样式（不依赖 bridge.css，点「原版」后仍可随时一键切回皮肤）
-    '#' + DOCK_ID + '{display:flex;align-items:center;gap:6px;margin:8px 10px 10px;padding:4px 6px;border-radius:999px;border:1px solid var(--line,rgba(125,125,135,.18));background:var(--surface,rgba(128,128,138,.08));color:var(--ink,inherit);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);box-sizing:border-box;flex-shrink:0}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]) #' + DOCK_ID + '{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f4f4f6}',
-    '#' + DOCK_ID + ' .ht-nav-btn{appearance:none;border:0;background:transparent;color:inherit;opacity:.72;width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}',
-    '#' + DOCK_ID + ' .ht-nav-btn:hover{opacity:1;background:rgba(125,125,135,.14)}',
-    '#' + DOCK_ID + ' .ht-seg{display:inline-flex;flex:1;min-width:0;gap:2px;padding:2px;border-radius:999px;background:var(--fill-2,rgba(125,125,135,.1))}',
-    '#' + DOCK_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:inherit;opacity:.74;flex:1;height:24px;padding:0 6px;border-radius:999px;font-size:11.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,opacity .14s ease}',
-    '#' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:var(--raise,#ffffff);color:var(--ink,#18181b);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]) #' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
+    // 以下兜底样式仅在「原版无皮肤」状态生效（body:not([data-harness-theme="1"])），绝不覆盖 bridge.css 的精美视觉
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:248px;max-height:70vh;overflow:auto;padding:12px;border-radius:18px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 10px;border-bottom:1px solid var(--line,rgba(125,125,135,.16));margin-bottom:6px}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-title{font-size:12.5px;font-weight:600}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-reset{border:0;background:rgba(125,125,135,.12);color:inherit;font-size:11.5px;cursor:pointer;padding:3px 10px;border-radius:999px}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:inherit;padding:7px 8px;border-radius:10px;font-size:12.5px;cursor:pointer;text-align:left}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item:hover{background:rgba(125,125,135,.1)}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-chk{width:18px;height:18px;border-radius:999px;border:1.5px solid rgba(125,125,135,.35);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#ffffff}',
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-item[data-visible="1"] .ht-pop-chk{background:#3b6cf6;border-color:#3b6cf6;color:#ffffff}',
+    'body:not([data-harness-theme="1"]) #' + DOCK_ID + '{display:flex;align-items:center;gap:6px;margin:8px 10px 10px;padding:4px 6px;border-radius:999px;border:1px solid rgba(125,125,135,.18);background:rgba(128,128,138,.08);color:inherit;font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);box-sizing:border-box;flex-shrink:0}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + DOCK_ID + '{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f4f4f6}',
+    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-nav-btn{appearance:none;border:0;background:transparent;color:inherit;opacity:.72;width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}',
+    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-nav-btn:hover{opacity:1;background:rgba(125,125,135,.14)}',
+    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg{display:inline-flex;flex:1;min-width:0;gap:2px;padding:2px;border-radius:999px;background:rgba(125,125,135,.1)}',
+    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg button{appearance:none;border:0;background:transparent;color:inherit;opacity:.74;flex:1;height:24px;padding:0 6px;border-radius:999px;font-size:11.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,opacity .14s ease}',
+    'body:not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:#ffffff;color:#18181b;opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + DOCK_ID + ' .ht-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
   ].join('\n');
 
   let stopped = false;
@@ -353,13 +354,16 @@
     }
 
     document.body.appendChild(pop);
-    const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: 16, top: window.innerHeight - 60 };
+    const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: 16, top: window.innerHeight - 60, bottom: window.innerHeight - 28 };
     const popRect = pop.getBoundingClientRect();
     pop.style.left = Math.min(Math.max(12, rect.left), window.innerWidth - popRect.width - 12) + 'px';
-    pop.style.top = Math.max(12, rect.top - popRect.height - 8) + 'px';
+    const openDown = rect.top < window.innerHeight / 2;
+    const top = openDown
+      ? Math.min(window.innerHeight - popRect.height - 12, (rect.bottom || rect.top + 32) + 8)
+      : Math.max(12, rect.top - popRect.height - 8);
+    pop.style.top = top + 'px';
 
-    const btn = document.getElementById('harness-theme-nav-cust-btn');
-    if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     outsideClickHandler = (ev) => {
       if (pop.contains(ev.target)) return;
       if (anchorEl && anchorEl.contains(ev.target)) return;
