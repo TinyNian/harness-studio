@@ -1325,6 +1325,11 @@
           const okN = Array.isArray(next.succeeded) ? next.succeeded.length : 0;
           const failN = Array.isArray(next.failed) ? next.failed.length : 0;
           const reason = next.failed?.find(f => f?.error?.trim())?.error.trim().split('\n')[0];
+          if (okN === 0 && failN > 0) {
+            state.avatarFallback = {
+              message: reason ? `批量生图失败（${reason}），可直接改用 Antigravity 内置生图。` : '批量生图未成功，可直接改用 Antigravity 内置生图。',
+            };
+          }
           toast(failN > 0 ? `头像补全结束：成功 ${okN} 个，失败 ${failN} 个。首条原因：${reason || '未返回具体原因'}` : `头像补全完成：已生成 ${okN} 个头像`);
           await loadRoles(true);
           if (state.view === 'channel') await loadChannel(true);
@@ -2982,6 +2987,7 @@
                   <div class="h-menu__sep"></div>
                   <div class="h-menu__cap">维护与配置</div>
                   <button type="button" class="h-menu__item" data-action="sync_avatars" ${state.avatarJob && state.avatarJob.running ? 'disabled' : ''}><span>补全缺失头像</span><span class="h-menu__note">${state.avatarJob && state.avatarJob.running ? `${state.avatarJob.done || 0}/${state.avatarJob.total || 0} 生成中` : '批量生成'}</span></button>
+                  <button type="button" class="h-menu__item" data-action="sync_avatars_ag"><span>用 Antigravity 补全头像</span><span class="h-menu__note">内置生图</span></button>
                   <button type="button" class="h-menu__item" data-action="refresh"><span>刷新角色列表</span></button>
                   <button type="button" class="h-menu__item" data-action="open_settings"><span>设置与路径</span></button>
                 </div>
@@ -3681,6 +3687,8 @@
         await submitWish();
       } else if (action === 'avatar_ag' && state.detail?.role) {
         await sendAvatarRequest({ name: state.detail.role.name, extra: state.avatarPrompt.trim() });
+      } else if (action === 'sync_avatars_ag') {
+        await sendAvatarRequest({});
       } else if (action === 'avatar_ag_fallback' && state.avatarFallback) {
         await sendAvatarRequest(state.avatarFallback);
       } else if (action === 'dismiss_avatar_fallback') {

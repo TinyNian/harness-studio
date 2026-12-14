@@ -314,6 +314,32 @@ def compress_to_avatar(src_path: Path, dst_path: Path, target_px: int = 512, max
         }
 
 
+def _extract_cli_error(raw: str) -> str:
+    text = (raw or "").strip()
+    if not text:
+        return "未返回具体错误信息"
+    parsed_msg = ""
+    idx = text.find("{")
+    if idx >= 0:
+        try:
+            obj = json.loads(text[idx:])
+            if isinstance(obj, dict):
+                err = obj.get("error")
+                if isinstance(err, dict):
+                    parsed_msg = str(err.get("message") or err.get("msg") or err.get("code") or "").strip()
+                elif isinstance(err, str):
+                    parsed_msg = err.strip()
+                if not parsed_msg:
+                    parsed_msg = str(obj.get("message") or obj.get("msg") or obj.get("detail") or "").strip()
+        except Exception:
+            pass
+    msg = re.sub(r"\s+", " ", parsed_msg or text).strip()
+    low = msg.lower()
+    if any(k in low for k in ("api key", "apikey", "unauthorized", "not logged in", "login", "credential", "token", "未登录", "密钥", "认证")):
+        return "arkcli 未登录或未配置 API Key，可改用「用 Antigravity 补全头像」"
+    return msg[:220]
+
+
 def _run_arkcli_gen(prompt: str, refs: list[Path], cfg: dict[str, Any], out_dir: Path) -> Path:
     arkcli = _find_arkcli()
     if not arkcli:
@@ -365,8 +391,8 @@ def _run_arkcli_gen(prompt: str, refs: list[Path], cfg: dict[str, Any], out_dir:
         timeout=180,
     )
     if proc.returncode != 0:
-        err_msg = (proc.stderr or proc.stdout or "").strip()
-        raise RuntimeError(f"arkcli 生图失败（exit {proc.returncode}）：{err_msg[:400]}")
+        err_msg = _extract_cli_error(proc.stderr or proc.stdout or "")
+        raise RuntimeError(f"arkcli 生图失败（exit {proc.returncode}）：{err_msg}")
 
     local_path = ""
     stdout = (proc.stdout or "").strip()
