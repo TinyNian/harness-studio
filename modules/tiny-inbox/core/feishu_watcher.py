@@ -503,8 +503,7 @@ def _context_from_db(chat_id: str, before_ts: float, limit: int) -> list[dict[st
     return out
 
 
-def fetch_chat_context(chat_id: str, current_mid: str, before_ts: float = 0, limit: int = 12) -> list[dict[str, str]]:
-    """这个群在当前消息之前的最近对话，从旧到新。主人、助手自己和其他机器人说的都在里面。"""
+def _fetch_chat_messages_raw(chat_id: str, limit: int = 12) -> list[dict[str, Any]]:
     if not chat_id.startswith("oc_"):
         return []
     lark_bin = str((inbox_profile.load_config().get("lark") or {}).get("bin") or "lark-cli")
@@ -513,11 +512,34 @@ def fetch_chat_context(chat_id: str, current_mid: str, before_ts: float = 0, lim
             [lark_bin, "im", "+chat-messages-list", "--as", "user", "--chat-id", chat_id, "--no-reactions", "--page-size", str(limit + 8), "--format", "json"],
             capture_output=True, text=True, timeout=20, env=build_exec_env(), check=False,
         )
-        raw = proc.stdout
+        raw = proc.stdout or ""
         payload = json.loads(raw[raw.index("{"):]) if proc.returncode == 0 and "{" in raw else {}
+        api_ok = False
+        if proc.returncode == 0 and isinstance(payload, dict):
+            if "ok" in payload:
+                api_ok = bool(payload.get("ok"))
+            elif "code" in payload:
+                api_ok = int(payload.get("code") or 0) == 0
+            else:
+                api_ok = bool(payload)
+        if not api_ok:
+            combined = f"{proc.stderr or ''}\n{raw}"
+            if "99991403" in combined:
+                log(f"[watcher] fetch_chat_context hit quota limit 99991403 for {chat_id}, falling back to local DB")
+            return []
         msgs = (payload.get("data") or {}).get("messages") or []
+        return msgs if isinstance(msgs, list) else []
     except (OSError, subprocess.TimeoutExpired, ValueError):
-        msgs = []
+        return []
+
+
+def _format_chat_context_from_raw(
+    msgs: list[dict[str, Any]],
+    chat_id: str,
+    current_mid: str,
+    before_ts: float = 0,
+    limit: int = 12,
+) -> list[dict[str, str]]:
     if not msgs:
         return _context_from_db(chat_id, before_ts, limit)
     ordered = list(reversed(msgs))  # 飞书返回的是新的在前
@@ -537,6 +559,32 @@ def fetch_chat_context(chat_id: str, current_mid: str, before_ts: float = 0, lim
             }
         )
     return out
+
+
+def fetch_chat_context(chat_id: str, current_mid: str, before_ts: float = 0, limit: int = 12) -> list[dict[str, str]]:
+    """这个群在当前消息之前的最近对话，从旧到新。主人、助手自己和其他机器人说的都在里面。"""
+    if not chat_id.startswith("oc_"):
+        return []
+    msgs = _fetch_chat_messages_raw(chat_id, limit=limit)
+    return _format_chat_context_from_raw(msgs, chat_id, current_mid, before_ts=before_ts, limit=limit)
+
+
+def _external_bot_owns_reply() -> bool:
+    """检查是否处于外部机器人接管回复模式（防止与已有机器人进程重复回复）。"""
+    cfg = inbox_profile.load_config()
+    lark_cfg = cfg.get("lark") if isinstance(cfg.get("lark"), dict) else {}
+    mode = str(lark_cfg.get("external_bot_mode") or "auto").strip().lower()
+    if mode == "coexist":
+        return True
+    if mode == "auto":
+        state_path = INBOX_DIR / "state.json"
+        if state_path.is_file():
+            with contextlib.suppress(OSError, json.JSONDecodeError):
+                st = json.loads(state_path.read_text(encoding="utf-8"))
+                ws = (st.get("health") or {}).get("lark_ws") if isinstance(st, dict) else None
+                if isinstance(ws, dict) and ws.get("external_conflict"):
+                    return True
+    return False
 
 
 def invoke_persistent_session(
@@ -562,18 +610,17 @@ def invoke_persistent_session(
         conv_id = ""
         turn_count = 0
 
-    # 每个群取一次最近的对话，批里同一个群的消息共用
-    ctx_cache: dict[str, list[dict[str, str]]] = {}
+    # 每个群只调一次飞书拉取原始对话，同批同一个群的多条消息共享原始列表
+    raw_chat_cache: dict[str, list[dict[str, Any]]] = {}
 
     def _ctx(m: dict[str, Any]) -> list[dict[str, str]]:
         cid = str(m.get("chat_id") or "")
         if dry_run or not str(m.get("channel") or "").startswith("群聊:") or not cid:
             return []
         mid = str(m["uid"]).split(":", 1)[-1]
-        key = f"{cid}:{mid}"
-        if key not in ctx_cache:
-            ctx_cache[key] = fetch_chat_context(cid, mid, float(m.get("received_ts") or 0))
-        return ctx_cache[key]
+        if cid not in raw_chat_cache:
+            raw_chat_cache[cid] = _fetch_chat_messages_raw(cid, limit=12)
+        return _format_chat_context_from_raw(raw_chat_cache[cid], cid, mid, float(m.get("received_ts") or 0), limit=12)
 
     prompt_payload = {
         "now": now_dt().strftime("%Y-%m-%d %H:%M"),
@@ -764,11 +811,26 @@ def process_pending(dry_run: bool = False, max_batch: int = 12) -> dict[str, Any
 
         with file_lock(INBOX_LOCK_PATH):
             items = load_inbox_items()
+            pending_uids = [
+                str(it.get("uid") or "")
+                for it in items
+                if it.get("source") == "lark"
+                and not (it.get("watcher_done") or (it.get("acked") and not it.get("owner_pending")))
+            ]
+            db_states = inbox_store.get_watcher_states(pending_uids) if pending_uids else {}
             changed_skip = False
             for it in items:
                 if it.get("source") != "lark":
                     continue
                 if it.get("watcher_done") or (it.get("acked") and not it.get("owner_pending")):
+                    continue
+                uid_str = str(it.get("uid") or "")
+                db_st = db_states.get(uid_str)
+                if db_st and (db_st.get("watcher_done") or db_st.get("has_bot_reply")):
+                    it["watcher_done"] = True
+                    if db_st.get("triage"):
+                        it["triage"] = db_st["triage"]
+                    changed_skip = True
                     continue
                 # 超过阈值的陈旧消息不自动回，避免重启后挖坟刷屏
                 age_sec = now_ts - float(it.get("received_ts") or now_ts)
@@ -898,17 +960,26 @@ def process_pending(dry_run: bool = False, max_batch: int = 12) -> dict[str, Any
             mode = msg["_mode"]
             is_bot = bool(msg["_is_bot_sender"])
 
-            # 物理硬门禁：再次校验绝对不允许回复的场景
-            can_reply = mode == "group_owner_call" or (mode in {"group_auto_reply", "dm_to_bot"} and (not is_bot or bool(msg.get("_bot_may_reply"))))
+            # 物理硬门禁：再次校验绝对不允许回复的场景（含外部机器人共存防双回复与 DB 级单次回复去重）
+            ext_bot_active = _external_bot_owns_reply()
+            can_reply = (not ext_bot_active) and (
+                mode == "group_owner_call"
+                or (mode in {"group_auto_reply", "dm_to_bot"} and (not is_bot or bool(msg.get("_bot_may_reply"))))
+            )
             did_reply = False
             if action in {"reply", "reply_and_task"} and reply_text:
                 if can_reply and not dry_run:
-                    mid = uid.split(":", 1)[1] if ":" in uid else ""
-                    did_reply = send_assistant_reply(mid, reply_text)
-                    if did_reply:
-                        replied_count += 1
+                    if inbox_store.has_bot_reply(uid):
+                        log(f"[guard] skipped duplicate bot reply for {uid}")
+                    else:
+                        mid = uid.split(":", 1)[1] if ":" in uid else ""
+                        did_reply = send_assistant_reply(mid, reply_text)
+                        if did_reply:
+                            with contextlib.suppress(Exception):
+                                inbox_store.record_bot_reply_once(uid, reply_text)
+                            replied_count += 1
                 elif not can_reply:
-                    log(f"[guard] blocked reply for {uid} (mode={mode}, is_bot={is_bot})")
+                    log(f"[guard] blocked reply for {uid} (mode={mode}, is_bot={is_bot}, ext_bot={ext_bot_active})")
 
             did_task = False
             if action in {"task", "reply_and_task"} and task_summary and mode != "group_owner_call":  # 主人自己说的话不记成他的待办

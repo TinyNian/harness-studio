@@ -10,6 +10,7 @@ inject unread originals directly into active conversations.
 from __future__ import annotations
 
 import argparse
+import collections
 import contextlib
 import fcntl
 import html
@@ -21,7 +22,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ CONFIG_PATH = INBOX_DIR / "config.json"
 INBOX_PATH = INBOX_DIR / "inbox.jsonl"
 STATE_PATH = INBOX_DIR / "state.json"
 LOCK_PATH = INBOX_DIR / ".lock"
+SYNC_LOCK_PATH = INBOX_DIR / ".lark_sync.lock"
 LOG_PATH = INBOX_DIR / "daemon.log"
 ERR_LOG_PATH = INBOX_DIR / "daemon.err.log"
 LAUNCHD_LABEL = "com.tinyinbox.daemon"
@@ -52,19 +54,48 @@ LAUNCHD_PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCHD_LABEL}.pli
 
 MAX_SEEN_IDS_PER_BUCKET = 500
 MAX_INBOX_RECORDS = 300
+LARK_QUOTA_ERROR_CODE = 99991403
+DEFAULT_CHANGE_POLL_INTERVAL_SEC = 180
+DEFAULT_RECONCILE_INTERVAL_SEC = 3600
+DEFAULT_OVERLAP_SEC = 120
+DEFAULT_INITIAL_LOOKBACK_SEC = 3600
+DEFAULT_PAGE_SIZE = 50
+MIN_CHANGE_POLL_INTERVAL_SEC = 60
+MIN_RECONCILE_INTERVAL_SEC = 300
+P2P_BATCH_SIZE = 50
+P2P_MISS_COOLDOWN_SEC = 3600
+SEARCH_CHAT_BATCH_SIZE = 50
+MAX_SEARCH_PAGES = 10
+MAX_PAGES_PER_CHAT = 200
+SCOPE_CACHE_TTL_SEC = 6 * 3600
+
+_LARK_SYNC_THREAD_LOCK = threading.Lock()
+_WS_DEDUP_LOCK = threading.Lock()
+_WS_RECENT_MIDS: collections.OrderedDict[str, float] = collections.OrderedDict()
+_WS_RECENT_LIMIT = 2000
+
+
+class SyncLockBusy(RuntimeError):
+    """已有同步任务正在占用飞书同步锁。"""
 
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "lark": {
         "enabled": True,
         "bin": "lark-cli",
-        "poll_interval_sec": 12,
         "event_ws_enabled": True,
         "watcher_enabled": True,
+        # 已有外部机器人进程时的协同策略：auto（自动检测冲突并避让）| off（由 Tiny Inbox 独占）| coexist（仅收件箱入库，不抢回复）
+        "external_bot_mode": "auto",
+        # 轻量批量搜索变化间隔（默认 3 分钟）与每小时逐会话兜底核对间隔（默认 1 小时）
+        "change_poll_interval_sec": DEFAULT_CHANGE_POLL_INTERVAL_SEC,
+        "reconcile_interval_sec": DEFAULT_RECONCILE_INTERVAL_SEC,
+        "overlap_sec": DEFAULT_OVERLAP_SEC,
+        "initial_lookback_sec": DEFAULT_INITIAL_LOOKBACK_SEC,
         # 主人自己的 open_id、助手机器人的 app_id 和 open_id，装的时候填
         "self_open_id": "",
         "self_bot_ids": [],
-        "page_size": 10,
+        "page_size": DEFAULT_PAGE_SIZE,
         # 要收哪些人的私聊、哪些群：[{"name": "张三", "open_id": "ou_xxx"}]、[{"name": "项目群", "chat_id": "oc_xxx"}]
         "users": [],
         "chats": [],
@@ -167,6 +198,116 @@ def inbox_lock():
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+@contextlib.contextmanager
+def lark_sync_lock(blocking: bool = True, timeout: float = 0.0):
+    """后台增量补查、每小时核对、手动同步与 poll-once 共用的跨进程/跨线程互斥锁。"""
+    ensure_inbox_dir()
+    deadline = (time.monotonic() + timeout) if (blocking and timeout > 0) else None
+
+    if blocking:
+        if deadline is not None:
+            acquired_thread = _LARK_SYNC_THREAD_LOCK.acquire(timeout=max(0.0, deadline - time.monotonic()))
+        else:
+            acquired_thread = _LARK_SYNC_THREAD_LOCK.acquire(blocking=True)
+    else:
+        acquired_thread = _LARK_SYNC_THREAD_LOCK.acquire(blocking=False)
+
+    if not acquired_thread:
+        raise SyncLockBusy("飞书同步正在进行中")
+
+    handle = None
+    try:
+        SYNC_LOCK_PATH.touch(exist_ok=True)
+        handle = SYNC_LOCK_PATH.open("r+", encoding="utf-8")
+        while True:
+            try:
+                flags = fcntl.LOCK_EX | (0 if (blocking and deadline is None) else fcntl.LOCK_NB)
+                fcntl.flock(handle.fileno(), flags)
+                break
+            except BlockingIOError:
+                if not blocking:
+                    raise SyncLockBusy("飞书同步正在进行中")
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise SyncLockBusy("等待飞书同步锁超时")
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            with contextlib.suppress(OSError):
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    finally:
+        if handle is not None:
+            with contextlib.suppress(OSError):
+                handle.close()
+        _LARK_SYNC_THREAD_LOCK.release()
+
+
+def normalize_lark_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    """将配置归一化为新版飞书采集参数，兼容老用户 config.json（不再继承旧 12s poll_interval_sec）。"""
+    raw = cfg.get("lark") if isinstance(cfg, dict) and isinstance(cfg.get("lark"), dict) else {}
+    has_new_schedule = "change_poll_interval_sec" in raw or "reconcile_interval_sec" in raw
+
+    ext_mode = str(raw.get("external_bot_mode") or "auto").strip().lower()
+    if ext_mode not in {"auto", "off", "coexist"}:
+        ext_mode = "auto"
+
+    raw_change = raw.get("change_poll_interval_sec")
+    try:
+        change_sec = int(raw_change) if raw_change is not None else DEFAULT_CHANGE_POLL_INTERVAL_SEC
+    except (TypeError, ValueError):
+        change_sec = DEFAULT_CHANGE_POLL_INTERVAL_SEC
+    change_sec = max(MIN_CHANGE_POLL_INTERVAL_SEC, change_sec)
+
+    raw_reconcile = raw.get("reconcile_interval_sec")
+    try:
+        reconcile_sec = int(raw_reconcile) if raw_reconcile is not None else DEFAULT_RECONCILE_INTERVAL_SEC
+    except (TypeError, ValueError):
+        reconcile_sec = DEFAULT_RECONCILE_INTERVAL_SEC
+    reconcile_sec = max(MIN_RECONCILE_INTERVAL_SEC, reconcile_sec)
+
+    try:
+        overlap_sec = int(raw.get("overlap_sec") if raw.get("overlap_sec") is not None else DEFAULT_OVERLAP_SEC)
+    except (TypeError, ValueError):
+        overlap_sec = DEFAULT_OVERLAP_SEC
+    overlap_sec = max(10, min(overlap_sec, 1800))
+
+    try:
+        lookback_sec = int(
+            raw.get("initial_lookback_sec") if raw.get("initial_lookback_sec") is not None else DEFAULT_INITIAL_LOOKBACK_SEC
+        )
+    except (TypeError, ValueError):
+        lookback_sec = DEFAULT_INITIAL_LOOKBACK_SEC
+    lookback_sec = max(60, min(lookback_sec, 7 * 86400))
+
+    raw_page_size = raw.get("page_size")
+    try:
+        page_size = int(raw_page_size) if raw_page_size is not None else DEFAULT_PAGE_SIZE
+    except (TypeError, ValueError):
+        page_size = DEFAULT_PAGE_SIZE
+    # 老用户配置默认 page_size=10；升级后自动提升到 50 减少翻页与 API 调用次数
+    if not has_new_schedule and page_size <= 10:
+        page_size = DEFAULT_PAGE_SIZE
+    page_size = max(1, min(page_size, 50))
+
+    return {
+        "enabled": bool(raw.get("enabled", True)),
+        "bin": str(raw.get("bin") or "lark-cli"),
+        "event_ws_enabled": bool(raw.get("event_ws_enabled", True)),
+        "watcher_enabled": bool(raw.get("watcher_enabled", True)),
+        "external_bot_mode": ext_mode,
+        "change_poll_interval_sec": change_sec,
+        "reconcile_interval_sec": reconcile_sec,
+        "overlap_sec": overlap_sec,
+        "initial_lookback_sec": lookback_sec,
+        "page_size": page_size,
+        "self_open_id": str(raw.get("self_open_id") or "").strip(),
+        "self_bot_ids": [str(x).strip() for x in (raw.get("self_bot_ids") or []) if str(x).strip()],
+        "users": [u for u in (raw.get("users") or []) if isinstance(u, dict) and u.get("open_id")],
+        "chats": [c for c in (raw.get("chats") or []) if isinstance(c, dict) and c.get("chat_id")],
+        "legacy_poll_interval_sec": raw.get("poll_interval_sec"),
+    }
+
+
 def atomic_write_text(path: Path, text: str, mode: int = 0o600) -> None:
     ensure_inbox_dir()
     tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}.{threading.get_ident()}")
@@ -200,20 +341,33 @@ def init_config(force: bool = False) -> Path:
     return CONFIG_PATH
 
 
+def _default_state() -> dict[str, Any]:
+    return {
+        "lark_seen": {},
+        "lark_p2p_cache": {},
+        "lark_cursors": {},
+        "lark_quota": {},
+        "lark_last_search_ts": 0,
+        "lark_last_reconcile_ts": 0,
+        "lark_scope_cache": {},
+        "mail_seen": [],
+        "mail_seeded": False,
+        "health": {},
+    }
+
+
 def _load_state_unlocked() -> dict[str, Any]:
     if not STATE_PATH.is_file():
-        return {"lark_seen": {}, "mail_seen": [], "mail_seeded": False, "health": {}}
+        return _default_state()
     try:
         data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
         if isinstance(data, dict):
-            data.setdefault("lark_seen", {})
-            data.setdefault("mail_seen", [])
-            data.setdefault("mail_seeded", False)
-            data.setdefault("health", {})
+            for k, v in _default_state().items():
+                data.setdefault(k, v)
             return data
     except (OSError, json.JSONDecodeError):
         pass
-    return {"lark_seen": {}, "mail_seen": [], "mail_seeded": False, "health": {}}
+    return _default_state()
 
 
 def _save_state_unlocked(state: dict[str, Any]) -> None:
@@ -261,7 +415,7 @@ def _save_inbox_unlocked(items: list[dict[str, Any]]) -> None:
     atomic_write_text(INBOX_PATH, ("\n".join(lines) + "\n") if lines else "")
 
 
-def append_messages(new_items: list[dict[str, Any]]) -> int:
+def append_messages(new_items: list[dict[str, Any]], strict_db: bool = False) -> int:
     if not new_items:
         return 0
     # Dual-write: SQLite is the primary structured store; inbox.jsonl remains
@@ -270,6 +424,8 @@ def append_messages(new_items: list[dict[str, Any]]) -> int:
     try:
         sql_added = inbox_store.upsert_messages(new_items)
     except Exception as exc:
+        if strict_db:
+            raise
         log(f"[store] sqlite upsert warning: {exc}")
 
     with inbox_lock():
@@ -286,7 +442,7 @@ def append_messages(new_items: list[dict[str, Any]]) -> int:
         if added > 0:
             _save_inbox_unlocked(existing)
 
-    effective_added = max(added, sql_added)
+    effective_added = sql_added if strict_db else max(added, sql_added)
     if effective_added > 0:
         if _IN_DAEMON_API:
             inbox_api.publish_update("new_messages")
@@ -345,168 +501,1252 @@ def _trim_seen(ids: list[str]) -> list[str]:
     return ids[-MAX_SEEN_IDS_PER_BUCKET:]
 
 
-def poll_lark_once(cfg: dict[str, Any], seed_only: bool = False) -> tuple[int, list[str]]:
-    lark_cfg = cfg.get("lark") or {}
-    if not lark_cfg.get("enabled", True):
-        return 0, []
+def _fmt_iso_ts(ts: int | float) -> str:
+    return datetime.fromtimestamp(int(ts), tz=TIMEZONE).isoformat(timespec="seconds")
 
-    lark_bin = str(lark_cfg.get("bin") or "lark-cli")
-    self_open_id = str(lark_cfg.get("self_open_id") or "")
-    self_bot_ids = {str(x) for x in (lark_cfg.get("self_bot_ids") or [])}
-    page_size = str(lark_cfg.get("page_size") or 10)
 
-    targets: list[tuple[str, str, list[str]]] = []
-    for u in lark_cfg.get("users") or []:
-        if not isinstance(u, dict) or not u.get("open_id"):
-            continue
-        name = str(u.get("name") or u["open_id"])
-        oid = str(u["open_id"])
-        targets.append((f"user:{oid}", f"私聊:{name}", ["--user-id", oid]))
+def _parse_lark_timestamp_sec(val: Any) -> int:
+    """将飞书 create_time / timestamp（毫秒数字、秒数字、ISO8601 或本地时间字符串）解析为秒级 Unix 时间戳。"""
+    if val is None or val == "":
+        return 0
+    if isinstance(val, (int, float)):
+        num = float(val)
+        return int(num / 1000.0) if num >= 1e12 else int(num)
+    s = str(val).strip()
+    if not s:
+        return 0
+    if re.fullmatch(r"\d+(?:\.\d+)?", s):
+        num = float(s)
+        return int(num / 1000.0) if num >= 1e12 else int(num)
+    iso = s[:-1] + "+00:00" if s.endswith("Z") else s
+    with contextlib.suppress(ValueError):
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=TIMEZONE)
+        return int(dt.timestamp())
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d %H:%M"):
+        with contextlib.suppress(ValueError):
+            dt = datetime.strptime(s, fmt).replace(tzinfo=TIMEZONE)
+            return int(dt.timestamp())
+    return 0
 
-    for c in lark_cfg.get("chats") or []:
-        if not isinstance(c, dict) or not c.get("chat_id"):
-            continue
-        name = str(c.get("name") or c["chat_id"])
-        cid = str(c["chat_id"])
-        targets.append((f"chat:{cid}", f"群聊:{name}", ["--chat-id", cid]))
 
-    if not targets:
-        return 0, []
+def _format_sent_at(raw_time: Any, fallback_ts: int) -> str:
+    ts = _parse_lark_timestamp_sec(raw_time)
+    if ts > 0:
+        return datetime.fromtimestamp(ts, tz=TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(raw_time, str) and raw_time.strip():
+        return raw_time.strip()
+    return datetime.fromtimestamp(fallback_ts, tz=TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
 
-    env = build_exec_env()
-    errors: list[str] = []
-    fetched: list[tuple[str, str, list[dict[str, Any]]]] = []
 
-    for bucket, channel_label, flag_args in targets:
-        cmd = [
-            lark_bin,
-            "im",
-            "+chat-messages-list",
-            "--as",
-            "user",
-            *flag_args,
-            "--no-reactions",
-            "--page-size",
-            page_size,
-            "--format",
-            "json",
-        ]
-        try:
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=20,
-                env=env,
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            errors.append(f"{channel_label}: {exc}")
-            continue
+def _next_month_reset_ts(now_ts: float | None = None) -> int:
+    """飞书企业自建应用月额度在每月 1 日 00:00 刷新，默认冷却至下月 1 日 00:05。"""
+    dt = datetime.fromtimestamp(now_ts if now_ts is not None else time.time(), tz=TIMEZONE)
+    if dt.month == 12:
+        nxt = dt.replace(year=dt.year + 1, month=1, day=1, hour=0, minute=5, second=0, microsecond=0)
+    else:
+        nxt = dt.replace(month=dt.month + 1, day=1, hour=0, minute=5, second=0, microsecond=0)
+    return int(nxt.timestamp())
 
-        if proc.returncode != 0:
-            err_msg = (proc.stderr or proc.stdout).strip().splitlines()
-            snippet = err_msg[-1] if err_msg else f"exit={proc.returncode}"
-            errors.append(f"{channel_label}: {snippet}")
-            continue
 
-        payload = parse_first_json_object(proc.stdout)
-        if not payload or not payload.get("ok"):
-            errors.append(f"{channel_label}: invalid response")
-            continue
+def _extract_error_code(obj: dict[str, Any] | None, text: str) -> int | None:
+    if isinstance(obj, dict):
+        for candidate in (
+            obj.get("code"),
+            (obj.get("error") or {}).get("code") if isinstance(obj.get("error"), dict) else None,
+            (obj.get("response") or {}).get("code") if isinstance(obj.get("response"), dict) else None,
+            ((obj.get("response") or {}).get("error") or {}).get("code")
+            if isinstance(obj.get("response"), dict) and isinstance((obj.get("response") or {}).get("error"), dict)
+            else None,
+        ):
+            if candidate is not None:
+                with contextlib.suppress(ValueError, TypeError):
+                    ival = int(candidate)
+                    if ival != 0:
+                        return ival
+    if str(LARK_QUOTA_ERROR_CODE) in text:
+        return LARK_QUOTA_ERROR_CODE
+    m = re.search(r'"code"\s*:\s*(\d{5,10})', text)
+    if m:
+        with contextlib.suppress(ValueError):
+            ival = int(m.group(1))
+            if ival != 0:
+                return ival
+    return None
 
-        messages = (payload.get("data") or {}).get("messages") or []
-        if isinstance(messages, list):
-            fetched.append((bucket, channel_label, messages))
 
-    to_append: list[dict[str, Any]] = []
+def _extract_error_message(obj: dict[str, Any] | None, stderr: str, stdout: str, returncode: int) -> str:
+    if isinstance(obj, dict):
+        err = obj.get("error")
+        if isinstance(err, dict):
+            msg = str(err.get("message") or err.get("msg") or "").strip()
+            code = err.get("code")
+            if msg:
+                return f"{msg} (code={code})" if code is not None else msg
+        elif isinstance(err, str) and err.strip():
+            return err.strip()
+        msg = str(obj.get("msg") or obj.get("message") or "").strip()
+        code = obj.get("code")
+        if msg and msg.lower() != "success":
+            return f"{msg} (code={code})" if code not in (None, 0) else msg
+    combined = (stderr or "").strip() or (stdout or "").strip()
+    meaningful = [ln.strip() for ln in combined.splitlines() if ln.strip() and ln.strip() not in {"{", "}", "[", "]"}]
+    if meaningful:
+        return " ".join(meaningful[-2:])[:240]
+    return f"exit={returncode}"
+
+
+def _run_lark_cli(
+    lark_bin: str,
+    args: list[str],
+    timeout: int = 25,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """统一执行 lark-cli 并结构化解析返回值、错误码、月额度耗尽(99991403)与分页游标失效。"""
+    exec_env = env or build_exec_env()
+    exec_env.setdefault("LARKSUITE_CLI_NO_UPDATE_NOTIFIER", "1")
+    exec_env.setdefault("LARKSUITE_CLI_NO_SKILLS_NOTIFIER", "1")
+    cmd = [lark_bin, *args]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=exec_env,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        msg = str(exc)
+        return {
+            "ok": False,
+            "data": {},
+            "raw": {},
+            "error_code": None,
+            "error_message": msg,
+            "is_quota_exceeded": str(LARK_QUOTA_ERROR_CODE) in msg,
+            "is_invalid_page_token": False,
+        }
+
+    stdout = proc.stdout or ""
+    stderr = proc.stderr or ""
+    payload = parse_first_json_object(stdout) or parse_first_json_object(stderr)
+    combined_text = f"{stderr}\n{stdout}"
+
+    # raw `lark-cli api ...` 返回 {"code": 0, "data": ...}；快捷命令返回 {"ok": true, "data": ...}
+    # 必须先判断结构化成功信封，避免聊天正文里提到 "99991403" 触发误熔断
+    api_ok = False
+    if proc.returncode == 0 and isinstance(payload, dict):
+        if "ok" in payload:
+            api_ok = bool(payload.get("ok"))
+        elif "code" in payload:
+            api_ok = int(payload.get("code") or 0) == 0
+        else:
+            api_ok = True
+
+    if api_ok:
+        data = payload.get("data") if isinstance(payload, dict) else {}
+        if data is None:
+            data = {}
+        return {
+            "ok": True,
+            "data": data,
+            "raw": payload or {},
+            "error_code": None,
+            "error_message": "",
+            "is_quota_exceeded": False,
+            "is_invalid_page_token": False,
+        }
+
+    err_code = _extract_error_code(payload, combined_text)
+    is_quota = (err_code == LARK_QUOTA_ERROR_CODE) or (str(LARK_QUOTA_ERROR_CODE) in combined_text)
+    err_msg = _extract_error_message(payload, stderr, stdout, proc.returncode)
+    low = f"{err_msg} {combined_text}".lower()
+    is_invalid_pt = ("page_token" in low) and any(k in low for k in ("invalid", "expired", "illegal", "not found", "无效", "过期"))
+    return {
+        "ok": False,
+        "data": (payload.get("data") if isinstance(payload, dict) else {}) or {},
+        "raw": payload or {},
+        "error_code": err_code,
+        "error_message": err_msg,
+        "is_quota_exceeded": is_quota,
+        "is_invalid_page_token": is_invalid_pt,
+    }
+
+
+def _is_quota_blocked(state: dict[str, Any], now_ts: float | None = None) -> tuple[bool, dict[str, Any]]:
+    q = state.get("lark_quota")
+    if not isinstance(q, dict) or not q.get("blocked"):
+        return False, {}
+    ts = now_ts if now_ts is not None else time.time()
+    retry_after = float(q.get("retry_after_ts") or 0)
+    if retry_after > 0 and ts >= retry_after:
+        return False, q
+    return True, q
+
+
+def mark_lark_quota_blocked(detail: str = "", now_ts: float | None = None) -> dict[str, Any]:
+    ts = now_ts if now_ts is not None else time.time()
+    retry_after = _next_month_reset_ts(ts)
+    reset_str = datetime.fromtimestamp(retry_after, tz=TIMEZONE).strftime("%Y-%m-%d %H:%M")
+    msg = (
+        f"飞书月度 API 额度已耗尽({LARK_QUOTA_ERROR_CODE})，已停止自动空重试，待 {reset_str} 刷新或手动同步后再探测"
+        + (f"：{detail[:120]}" if detail else "")
+    )
+    quota_obj = {
+        "blocked": True,
+        "code": LARK_QUOTA_ERROR_CODE,
+        "blocked_at": now_str(),
+        "blocked_ts": int(ts),
+        "retry_after_ts": retry_after,
+        "detail": detail[:240],
+    }
     with inbox_lock():
         state = _load_state_unlocked()
-        lark_seen: dict[str, list[str]] = state.setdefault("lark_seen", {})
-
-        for bucket, channel_label, messages in fetched:
-            first_seen_bucket = bucket not in lark_seen
-            seen_list: list[str] = list(lark_seen.get(bucket) or [])
-            seen_set = set(seen_list)
-
-            # lark-cli returns desc by default; iterate oldest -> newest
-            ordered = list(reversed(messages))
-            prev_sender_id = ""
-            for msg in ordered:
-                if not isinstance(msg, dict):
-                    continue
-                # 这条是不是紧跟在助手的话后面（主人接着助手的话往下说，不点名也是在对它说）
-                _cur_sender = msg.get("sender") if isinstance(msg.get("sender"), dict) else {}
-                follows_assistant = prev_sender_id in self_bot_ids
-                prev_sender_id = str(_cur_sender.get("id") or "")
-                mid = str(msg.get("message_id") or "")
-                if not mid or mid in seen_set:
-                    continue
-                seen_set.add(mid)
-                seen_list.append(mid)
-
-                if seed_only or first_seen_bucket:
-                    continue
-                if msg.get("deleted"):
-                    continue
-
-                sender = msg.get("sender") if isinstance(msg.get("sender"), dict) else {}
-                sender_id = str(sender.get("id") or "")
-                sender_type = str(sender.get("sender_type") or "")
-                sender_name = str(sender.get("name") or sender_id or "未知发件人")
-                msg_type = str(msg.get("msg_type") or "text")
-                if msg_type == "system":
-                    continue
-                is_owner_msg = bool(self_open_id and sender_id == self_open_id)
-                if is_owner_msg:
-                    # 主人自己的发言一般不入库；在群里点名叫助手的那几句要留下，交给值守当指令
-                    owner_followup = channel_label.startswith("群聊:") and follows_assistant
-                    if not (owner_followup or owner_calls_assistant(channel_label, str(msg.get("content") or ""))):
-                        continue
-                    sender_name = inbox_profile.profile()["owner_name"]
-                else:
-                    owner_followup = False
-                if sender_id in self_bot_ids or sender_name == inbox_profile.profile()["assistant_name"]:
-                    continue
-
-                content = str(msg.get("content") or "").strip()
-                if not content:
-                    content = f"[{msg_type} 消息]"
-
-                to_append.append(
-                    {
-                        "uid": f"lark:{mid}",
-                        "source": "lark",
-                        "channel": channel_label,
-                        "chat_id": str(msg.get("chat_id") or ""),
-                        "sender_name": sender_name,
-                        "sender_id": sender_id,
-                        "sender_type": sender_type,
-                        "subject": "",
-                        "content": content,
-                        "msg_type": msg_type,
-                        "attachments": [],
-                        "link": str(msg.get("message_app_link") or ""),
-                        "sent_at": str(msg.get("create_time") or now_str()),
-                        "received_ts": int(time.time()),
-                        # 主人自己的话不算他的未读，但还要过一次值守（owner_pending）
-                        "acked": is_owner_msg,
-                        "owner_pending": is_owner_msg,
-                        "delivered_sessions": [],
-                        "owner_followup": owner_followup,
-                    }
-                )
-
-            lark_seen[bucket] = _trim_seen(seen_list)
-
+        state["lark_quota"] = quota_obj
+        health = state.setdefault("health", {})
+        health["lark"] = {
+            "ok": False,
+            "updated_at": now_str(),
+            "updated_ts": int(ts),
+            "detail": msg[:240],
+            "quota_blocked": True,
+            "error_code": LARK_QUOTA_ERROR_CODE,
+        }
+        health["daemon_pid"] = os.getpid()
         _save_state_unlocked(state)
+    return quota_obj
 
-    added = append_messages(to_append)
-    if errors:
-        update_health("lark", len(errors) < len(targets), "; ".join(errors[:3]))
+
+def clear_lark_quota_blocked() -> None:
+    with inbox_lock():
+        state = _load_state_unlocked()
+        if state.get("lark_quota"):
+            state["lark_quota"] = {}
+            _save_state_unlocked(state)
+
+
+def _load_contacts_user_names() -> dict[str, str]:
+    cpath = inbox_profile.CONTACTS_PATH
+    if not cpath.is_file():
+        return {}
+    try:
+        data = json.loads(cpath.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    out: dict[str, str] = {}
+    users = data.get("users") if isinstance(data, dict) else None
+    if isinstance(users, dict):
+        for name, info in users.items():
+            if isinstance(info, dict) and info.get("id"):
+                out[str(info["id"]).strip()] = str(name).strip()
+    return out
+
+
+def _is_placeholder_sender_name(name: str, sender_id: str) -> bool:
+    s = name.strip()
+    if not s or s == sender_id or s.startswith("ou_"):
+        return True
+    if re.fullmatch(r"用户\d{4,}", s):
+        return True
+    return False
+
+
+def _resolve_local_sender_name(
+    sender_id: str,
+    raw_name: str,
+    user_map: dict[str, str],
+    contacts_map: dict[str, str],
+    db_name_map: dict[str, str],
+    dm_label_name: str = "",
+) -> str:
+    # 若是与白名单联系人的私聊且发件人正是对方，优先用白名单名字（避免出现「用户898770」占位名）
+    if dm_label_name and sender_id in user_map:
+        return user_map[sender_id]
+    cleaned = str(raw_name or "").strip()
+    if not _is_placeholder_sender_name(cleaned, sender_id):
+        return cleaned
+    if sender_id in user_map and user_map[sender_id]:
+        return user_map[sender_id]
+    if sender_id in contacts_map and contacts_map[sender_id]:
+        return contacts_map[sender_id]
+    if sender_id in db_name_map and db_name_map[sender_id]:
+        return db_name_map[sender_id]
+    return cleaned or sender_id or "未知发件人"
+
+
+def _parse_p2p_batch_response(data: Any) -> dict[str, str]:
+    """兼容解析 POST /open-apis/im/v1/chat_p2p/batch_query 的返回结构。"""
+    out: dict[str, str] = {}
+    if not isinstance(data, dict):
+        return out
+    items = data.get("p2p_chats") or data.get("items") or data.get("chats") or []
+    if isinstance(items, dict):
+        for k, v in items.items():
+            if isinstance(v, str) and v.startswith("oc_"):
+                out[str(k)] = v
+            elif isinstance(v, dict):
+                cid = str(v.get("chat_id") or v.get("p2p_chat_id") or "").strip()
+                if cid.startswith("oc_"):
+                    out[str(k)] = cid
+        return out
+    if isinstance(items, list):
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            oid = str(
+                it.get("chatter_id")
+                or it.get("p2p_target_id")
+                or it.get("open_id")
+                or it.get("user_id")
+                or ""
+            ).strip()
+            cid = str(it.get("chat_id") or it.get("p2p_chat_id") or "").strip()
+            if oid and cid.startswith("oc_"):
+                out[oid] = cid
+    return out
+
+
+def ensure_p2p_chat_ids(
+    cfg: dict[str, Any],
+    now_ts: float | None = None,
+    force_refresh_missing: bool = False,
+) -> tuple[dict[str, str], list[str], bool]:
+    """批量解析白名单私聊用户的 p2p chat_id 并持久化缓存。返回 (open_id->chat_id, errors, quota_exceeded)。"""
+    lark_cfg = normalize_lark_config(cfg)
+    users = lark_cfg["users"]
+    if not users:
+        return {}, [], False
+
+    ts = int(now_ts if now_ts is not None else time.time())
+    self_open_id = lark_cfg["self_open_id"]
+    lark_bin = lark_cfg["bin"]
+
+    # 1. 先从本地 SQLite 零成本预热老用户已知私聊 chat_id
+    db_seed = inbox_store.seed_lark_metadata_from_db(self_open_id=self_open_id)
+    db_p2p = db_seed.get("p2p_by_open_id") or {}
+
+    resolved: dict[str, str] = {}
+    missing_oids: list[str] = []
+    cache_dirty = False
+
+    with inbox_lock():
+        state = _load_state_unlocked()
+        cache: dict[str, Any] = state.setdefault("lark_p2p_cache", {})
+        for oid, cid in db_p2p.items():
+            ent = cache.get(oid)
+            if not (isinstance(ent, dict) and str(ent.get("chat_id") or "").startswith("oc_")):
+                cache[oid] = {"chat_id": cid, "updated_ts": ts, "source": "db_seed"}
+                cache_dirty = True
+
+        for u in users:
+            oid = str(u.get("open_id") or "").strip()
+            if not oid:
+                continue
+            explicit_cid = str(u.get("chat_id") or "").strip()
+            if explicit_cid.startswith("oc_"):
+                resolved[oid] = explicit_cid
+                if not isinstance(cache.get(oid), dict) or cache[oid].get("chat_id") != explicit_cid:
+                    cache[oid] = {"chat_id": explicit_cid, "updated_ts": ts, "source": "config"}
+                    cache_dirty = True
+                continue
+            ent = cache.get(oid)
+            if isinstance(ent, dict) and str(ent.get("chat_id") or "").startswith("oc_"):
+                resolved[oid] = str(ent["chat_id"])
+                continue
+            miss_ts = int(ent.get("miss_ts") or 0) if isinstance(ent, dict) else 0
+            if not force_refresh_missing and miss_ts > 0 and (ts - miss_ts) < P2P_MISS_COOLDOWN_SEC:
+                continue
+            if oid not in missing_oids:
+                missing_oids.append(oid)
+
+        if cache_dirty:
+            _save_state_unlocked(state)
+
+    if not missing_oids:
+        return resolved, [], False
+
+    errors: list[str] = []
+    newly_found: dict[str, str] = {}
+    confirmed_miss: set[str] = set()
+    batch_api_failed = False
+
+    # 2. 按批次调用 POST /open-apis/im/v1/chat_p2p/batch_query
+    for i in range(0, len(missing_oids), P2P_BATCH_SIZE):
+        chunk = missing_oids[i : i + P2P_BATCH_SIZE]
+        res = _run_lark_cli(
+            lark_bin,
+            [
+                "api",
+                "POST",
+                "/open-apis/im/v1/chat_p2p/batch_query",
+                "--as",
+                "user",
+                "--data",
+                json.dumps({"chatter_ids": chunk}, ensure_ascii=False),
+            ],
+            timeout=20,
+        )
+        if res["is_quota_exceeded"]:
+            mark_lark_quota_blocked(res["error_message"], now_ts=ts)
+            errors.append(f"p2p 批查触发月额度限制({LARK_QUOTA_ERROR_CODE})")
+            return resolved, errors, True
+        if not res["ok"]:
+            batch_api_failed = True
+            errors.append(f"p2p 批查失败: {res['error_message']}")
+            break
+        parsed = _parse_p2p_batch_response(res["data"])
+        for oid in chunk:
+            cid = parsed.get(oid, "")
+            if cid.startswith("oc_"):
+                newly_found[oid] = cid
+            else:
+                confirmed_miss.add(oid)
+
+    # 3. 若 batch_query 因非额度原因不可用，做一次低成本 +chat-list --types p2p 批量兜底
+    if batch_api_failed:
+        fb = _run_lark_cli(
+            lark_bin,
+            ["im", "+chat-list", "--as", "user", "--types", "p2p", "--page-size", "100", "--format", "json"],
+            timeout=20,
+        )
+        if fb["is_quota_exceeded"]:
+            mark_lark_quota_blocked(fb["error_message"], now_ts=ts)
+            errors.append(f"p2p 列表兜底触发月额度限制({LARK_QUOTA_ERROR_CODE})")
+            return resolved, errors, True
+        if fb["ok"]:
+            chats = (fb["data"].get("chats") or fb["data"].get("items") or []) if isinstance(fb["data"], dict) else []
+            by_target: dict[str, str] = {}
+            for ch in chats:
+                if not isinstance(ch, dict):
+                    continue
+                tid = str(ch.get("p2p_target_id") or "").strip()
+                cid = str(ch.get("chat_id") or "").strip()
+                if tid and cid.startswith("oc_"):
+                    by_target[tid] = cid
+            for oid in missing_oids:
+                if oid in by_target:
+                    newly_found[oid] = by_target[oid]
+                else:
+                    confirmed_miss.add(oid)
+            # 兜底成功则清掉前面 batch_query 的报错
+            errors = []
+
+    if newly_found or confirmed_miss:
+        with inbox_lock():
+            state = _load_state_unlocked()
+            cache = state.setdefault("lark_p2p_cache", {})
+            for oid, cid in newly_found.items():
+                cache[oid] = {"chat_id": cid, "updated_ts": ts, "source": "batch_query"}
+                resolved[oid] = cid
+            for oid in confirmed_miss:
+                if oid not in newly_found:
+                    cache[oid] = {"chat_id": "", "miss_ts": ts, "source": "batch_query_miss"}
+            _save_state_unlocked(state)
+
+    return resolved, errors, False
+
+
+def _build_lark_targets(cfg: dict[str, Any], p2p_map: dict[str, str]) -> list[dict[str, Any]]:
+    lark_cfg = normalize_lark_config(cfg)
+    targets: list[dict[str, Any]] = []
+    seen_cids: set[str] = set()
+
+    for u in lark_cfg["users"]:
+        oid = str(u.get("open_id") or "").strip()
+        if not oid:
+            continue
+        cid = p2p_map.get(oid) or str(u.get("chat_id") or "").strip()
+        if not cid.startswith("oc_") or cid in seen_cids:
+            continue
+        seen_cids.add(cid)
+        name = str(u.get("name") or oid).strip()
+        targets.append(
+            {
+                "bucket": f"user:{oid}",
+                "chat_id": cid,
+                "channel": f"私聊:{name}",
+                "is_dm": True,
+                "dm_open_id": oid,
+                "dm_name": name,
+            }
+        )
+
+    for c in lark_cfg["chats"]:
+        cid = str(c.get("chat_id") or "").strip()
+        if not cid.startswith("oc_") or cid in seen_cids:
+            continue
+        seen_cids.add(cid)
+        name = str(c.get("name") or cid).strip()
+        targets.append(
+            {
+                "bucket": f"chat:{cid}",
+                "chat_id": cid,
+                "channel": f"群聊:{name}",
+                "is_dm": False,
+                "dm_open_id": "",
+                "dm_name": "",
+            }
+        )
+
+    return targets
+
+
+def _normalize_history_messages(
+    messages: list[dict[str, Any]],
+    target: dict[str, Any],
+    lark_cfg: dict[str, Any],
+    user_map: dict[str, str],
+    contacts_map: dict[str, str],
+    prev_sender_id: str,
+    fallback_ts: int,
+) -> tuple[list[dict[str, Any]], list[str], int, str]:
+    """将按时间升序返回的飞书历史消息页转为待入库记录，同时返回 (records, all_mids, page_max_ts, last_sender_id)。"""
+    self_open_id = lark_cfg["self_open_id"]
+    self_bot_ids = set(lark_cfg["self_bot_ids"])
+    prof = inbox_profile.profile()
+    owner_name = prof["owner_name"]
+    assistant_name = prof["assistant_name"]
+
+    channel_label = target["channel"]
+    chat_id = target["chat_id"]
+    dm_name = target.get("dm_name") or ""
+
+    # 一次性查出本页需要补全名字的发件人
+    unknown_sids: list[str] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        snd = m.get("sender") if isinstance(m.get("sender"), dict) else {}
+        sid = str(snd.get("id") or "").strip()
+        sname = str(snd.get("name") or "").strip()
+        if sid and _is_placeholder_sender_name(sname, sid) and sid not in user_map and sid not in contacts_map:
+            unknown_sids.append(sid)
+    db_name_map = inbox_store.get_known_sender_names(list(dict.fromkeys(unknown_sids))) if unknown_sids else {}
+
+    records: list[dict[str, Any]] = []
+    all_mids: list[str] = []
+    page_max_ts = 0
+    cur_prev_sender = prev_sender_id
+
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        mid = str(msg.get("message_id") or "").strip()
+        msg_ts = _parse_lark_timestamp_sec(msg.get("create_time"))
+        if msg_ts > page_max_ts:
+            page_max_ts = msg_ts
+
+        sender = msg.get("sender") if isinstance(msg.get("sender"), dict) else {}
+        sender_id = str(sender.get("id") or "").strip()
+        follows_assistant = bool(cur_prev_sender and cur_prev_sender in self_bot_ids)
+        if sender_id:
+            cur_prev_sender = sender_id
+
+        if not mid:
+            continue
+        all_mids.append(mid)
+
+        if msg.get("deleted"):
+            continue
+        msg_type = str(msg.get("msg_type") or "text")
+        if msg_type == "system":
+            continue
+
+        sender_type = str(sender.get("sender_type") or "")
+        is_owner_msg = bool(self_open_id and sender_id == self_open_id)
+        if is_owner_msg:
+            owner_followup = channel_label.startswith("群聊:") and follows_assistant
+            if not (owner_followup or owner_calls_assistant(channel_label, str(msg.get("content") or ""))):
+                continue
+            sender_name = owner_name
+        else:
+            owner_followup = False
+            sender_name = _resolve_local_sender_name(
+                sender_id=sender_id,
+                raw_name=str(sender.get("name") or ""),
+                user_map=user_map,
+                contacts_map=contacts_map,
+                db_name_map=db_name_map,
+                dm_label_name=dm_name if target.get("is_dm") else "",
+            )
+
+        if sender_id in self_bot_ids or sender_name == assistant_name:
+            continue
+
+        content = str(msg.get("content") or "").strip() or f"[{msg_type} 消息]"
+        effective_ts = msg_ts if msg_ts > 0 else fallback_ts
+        records.append(
+            {
+                "uid": f"lark:{mid}",
+                "source": "lark",
+                "channel": channel_label,
+                "chat_id": str(msg.get("chat_id") or chat_id),
+                "message_id": mid,
+                "sender_name": sender_name,
+                "sender_id": sender_id,
+                "sender_type": sender_type,
+                "subject": "",
+                "content": content,
+                "msg_type": msg_type,
+                "attachments": [],
+                "link": str(msg.get("message_app_link") or ""),
+                "sent_at": _format_sent_at(msg.get("create_time"), effective_ts),
+                "received_ts": effective_ts,
+                "acked": is_owner_msg,
+                "owner_pending": is_owner_msg,
+                "delivered_sessions": [],
+                "owner_followup": owner_followup,
+                "via": "history_sync",
+            }
+        )
+
+    return records, all_mids, page_max_ts, cur_prev_sender
+
+
+def sync_single_lark_chat(
+    target: dict[str, Any],
+    cfg: dict[str, Any],
+    fixed_end_ts: int,
+    seed_only: bool = False,
+    db_latest_ts: dict[str, int] | None = None,
+) -> dict[str, Any]:
+    """对单个飞书会话执行固定结束时间、重叠回读、按时间升序逐页翻页同步。
+
+    强约束：
+    - 每页先写 SQLite 成功，再持久化断点/游标；
+    - 仅在翻到最后一页（has_more=False，含空群）且写库成功后，才将 cursor_ts 推进至固定结束时间；
+    - 遇到断网、翻页失败、休眠、写库失败或月额度错误 99991403 时，保留已完成页与断点进度。
+    """
+    lark_cfg = normalize_lark_config(cfg)
+    lark_bin = lark_cfg["bin"]
+    overlap_sec = lark_cfg["overlap_sec"]
+    lookback_sec = lark_cfg["initial_lookback_sec"]
+    page_size = lark_cfg["page_size"]
+
+    chat_id = target["chat_id"]
+    bucket = target["bucket"]
+    channel_label = target["channel"]
+
+    user_map = {str(u["open_id"]): str(u.get("name") or u["open_id"]) for u in lark_cfg["users"]}
+    contacts_map = _load_contacts_user_names()
+
+    with inbox_lock():
+        state = _load_state_unlocked()
+        cursors: dict[str, Any] = state.setdefault("lark_cursors", {})
+        cur = dict(cursors.get(chat_id) or {})
+
+    cursor_ts = int(cur.get("cursor_ts") or 0)
+    in_progress = cur.get("in_progress") if isinstance(cur.get("in_progress"), dict) else None
+
+    if seed_only:
+        with inbox_lock():
+            state = _load_state_unlocked()
+            cursors = state.setdefault("lark_cursors", {})
+            c = dict(cursors.get(chat_id) or {})
+            c["cursor_ts"] = max(int(c.get("cursor_ts") or 0), int(fixed_end_ts))
+            c.pop("in_progress", None)
+            c["last_ok_at"] = now_str()
+            c["last_error"] = ""
+            cursors[chat_id] = c
+            _save_state_unlocked(state)
+        return {"ok": True, "added": 0, "pages": 0, "error": "", "quota_exceeded": False}
+
+    # 老用户升级或全新会话冷启动：无 cursor_ts 时从数据库历史时间或 initial_lookback_sec 初始化
+    if cursor_ts <= 0 and not in_progress:
+        hist_ts = int((db_latest_ts or {}).get(chat_id) or 0)
+        if hist_ts > 0:
+            cursor_ts = min(fixed_end_ts, max(hist_ts, fixed_end_ts - 7 * 86400))
+        else:
+            cursor_ts = max(0, fixed_end_ts - lookback_sec)
+
+    # 构造拉取阶段：若存在未完断点，先续翻原固定窗口，再补拉 [old_end - overlap, fixed_end_ts]
+    phases: list[dict[str, Any]] = []
+    if in_progress and int(in_progress.get("end_ts") or 0) > 0:
+        ip_end = int(in_progress["end_ts"])
+        ip_start = int(in_progress.get("start_ts") or max(0, cursor_ts - overlap_sec))
+        phases.append(
+            {
+                "start_ts": ip_start,
+                "end_ts": ip_end,
+                "page_token": str(in_progress.get("page_token") or ""),
+                "last_page_msg_ts": int(in_progress.get("last_page_msg_ts") or 0),
+                "prev_sender_id": str(in_progress.get("prev_sender_id") or ""),
+                "resumed": True,
+            }
+        )
+        if fixed_end_ts > ip_end:
+            phases.append(
+                {
+                    "start_ts": max(0, ip_end - overlap_sec),
+                    "end_ts": fixed_end_ts,
+                    "page_token": "",
+                    "last_page_msg_ts": 0,
+                    "prev_sender_id": "",
+                    "resumed": False,
+                }
+            )
     else:
-        update_health("lark", True, f"polled {len(targets)} targets, +{added}")
-    return added, errors
+        win_start = max(0, cursor_ts - overlap_sec)
+        if win_start >= fixed_end_ts:
+            win_start = max(0, fixed_end_ts - overlap_sec)
+        phases.append(
+            {
+                "start_ts": win_start,
+                "end_ts": fixed_end_ts,
+                "page_token": "",
+                "last_page_msg_ts": 0,
+                "prev_sender_id": "",
+                "resumed": False,
+            }
+        )
+
+    total_added = 0
+    total_pages = 0
+
+    idx = 0
+    while idx < len(phases):
+        ph = phases[idx]
+        win_start = int(ph["start_ts"])
+        win_end = int(ph["end_ts"])
+        if win_start >= win_end:
+            win_start = max(0, win_end - max(10, overlap_sec))
+        page_token = str(ph["page_token"] or "")
+        last_page_msg_ts = int(ph["last_page_msg_ts"] or 0)
+        prev_sender_id = str(ph["prev_sender_id"] or "")
+        resumed = bool(ph["resumed"])
+        fallback_retried = False
+        seen_tokens: set[str] = set()
+        pages_in_phase = 0
+
+        while pages_in_phase < MAX_PAGES_PER_CHAT:
+            args = [
+                "im",
+                "+chat-messages-list",
+                "--as",
+                "user",
+                "--chat-id",
+                chat_id,
+                "--start",
+                _fmt_iso_ts(win_start),
+                "--end",
+                _fmt_iso_ts(win_end),
+                "--order",
+                "asc",
+                "--page-size",
+                str(page_size),
+                "--no-reactions",
+                "--format",
+                "json",
+            ]
+            if page_token:
+                args.extend(["--page-token", page_token])
+
+            res = _run_lark_cli(lark_bin, args, timeout=25)
+            if res["is_quota_exceeded"]:
+                mark_lark_quota_blocked(res["error_message"], now_ts=fixed_end_ts)
+                with inbox_lock():
+                    state = _load_state_unlocked()
+                    c = dict(state.setdefault("lark_cursors", {}).get(chat_id) or {})
+                    c["last_error"] = f"月额度耗尽({LARK_QUOTA_ERROR_CODE}): {res['error_message'][:120]}"
+                    state["lark_cursors"][chat_id] = c
+                    _save_state_unlocked(state)
+                return {
+                    "ok": False,
+                    "added": total_added,
+                    "pages": total_pages,
+                    "error": f"{channel_label}: 月额度耗尽({LARK_QUOTA_ERROR_CODE})",
+                    "quota_exceeded": True,
+                }
+
+            if not res["ok"]:
+                # 续翻旧断点若遇到 page_token 过期，按已写入进度重开新窗口回退重试一次
+                if resumed and page_token and res["is_invalid_page_token"] and not fallback_retried:
+                    fallback_retried = True
+                    base_ts = max(cursor_ts, last_page_msg_ts)
+                    win_start = max(0, base_ts - overlap_sec) if base_ts > 0 else max(0, fixed_end_ts - lookback_sec)
+                    win_end = fixed_end_ts
+                    page_token = ""
+                    seen_tokens.clear()
+                    # 若已直接重开到 fixed_end_ts，去掉后续冗余阶段
+                    phases = phases[: idx + 1]
+                    continue
+
+                with inbox_lock():
+                    state = _load_state_unlocked()
+                    c = dict(state.setdefault("lark_cursors", {}).get(chat_id) or {})
+                    c["last_error"] = res["error_message"][:200]
+                    state["lark_cursors"][chat_id] = c
+                    _save_state_unlocked(state)
+                return {
+                    "ok": False,
+                    "added": total_added,
+                    "pages": total_pages,
+                    "error": f"{channel_label}: {res['error_message']}",
+                    "quota_exceeded": False,
+                }
+
+            pages_in_phase += 1
+            total_pages += 1
+            data = res["data"] if isinstance(res["data"], dict) else {}
+            messages = data.get("messages") or data.get("items") or []
+            if not isinstance(messages, list):
+                messages = []
+            has_more = bool(data.get("has_more"))
+            next_token = str(data.get("page_token") or "").strip()
+
+            page_records, all_mids, page_max_ts, prev_sender_id = _normalize_history_messages(
+                messages=messages,
+                target=target,
+                lark_cfg=lark_cfg,
+                user_map=user_map,
+                contacts_map=contacts_map,
+                prev_sender_id=prev_sender_id,
+                fallback_ts=win_end,
+            )
+
+            # 必须先写库成功，才允许推进断点或游标
+            try:
+                page_added = append_messages(page_records, strict_db=True) if page_records else 0
+            except Exception as exc:
+                err_txt = f"数据库写入失败，进度已保留: {exc}"
+                log(f"[lark] {channel_label}: {err_txt}")
+                with inbox_lock():
+                    state = _load_state_unlocked()
+                    c = dict(state.setdefault("lark_cursors", {}).get(chat_id) or {})
+                    c["last_error"] = err_txt[:200]
+                    state["lark_cursors"][chat_id] = c
+                    _save_state_unlocked(state)
+                return {
+                    "ok": False,
+                    "added": total_added,
+                    "pages": total_pages,
+                    "error": f"{channel_label}: {err_txt}",
+                    "quota_exceeded": False,
+                }
+
+            total_added += page_added
+            if page_max_ts > last_page_msg_ts:
+                last_page_msg_ts = page_max_ts
+
+            should_continue = has_more and bool(next_token) and next_token != page_token and next_token not in seen_tokens
+            with inbox_lock():
+                state = _load_state_unlocked()
+                if all_mids:
+                    lark_seen = state.setdefault("lark_seen", {})
+                    seen_list = list(lark_seen.get(bucket) or [])
+                    seen_set = set(seen_list)
+                    for m in all_mids:
+                        if m not in seen_set:
+                            seen_set.add(m)
+                            seen_list.append(m)
+                    lark_seen[bucket] = _trim_seen(seen_list)
+
+                c = dict(state.setdefault("lark_cursors", {}).get(chat_id) or {})
+                if last_page_msg_ts > int(c.get("last_msg_ts") or 0):
+                    c["last_msg_ts"] = last_page_msg_ts
+                if all_mids:
+                    c["last_msg_id"] = all_mids[-1]
+
+                if should_continue:
+                    c["in_progress"] = {
+                        "start_ts": win_start,
+                        "end_ts": win_end,
+                        "page_token": next_token,
+                        "last_page_msg_ts": last_page_msg_ts,
+                        "prev_sender_id": prev_sender_id,
+                    }
+                    c["last_error"] = ""
+                    state["lark_cursors"][chat_id] = c
+                    _save_state_unlocked(state)
+                else:
+                    # 翻到最后一页（含空群）且写库成功，才将游标推进到固定结束时间
+                    c.pop("in_progress", None)
+                    c["cursor_ts"] = max(int(c.get("cursor_ts") or 0), win_end)
+                    cursor_ts = c["cursor_ts"]
+                    c["last_ok_at"] = now_str()
+                    c["last_error"] = ""
+                    state["lark_cursors"][chat_id] = c
+                    _save_state_unlocked(state)
+
+            if not should_continue:
+                break
+            seen_tokens.add(next_token)
+            page_token = next_token
+
+        idx += 1
+
+    return {
+        "ok": True,
+        "added": total_added,
+        "pages": total_pages,
+        "error": "",
+        "quota_exceeded": False,
+    }
+
+
+def _search_changed_chat_ids(
+    chat_ids: list[str],
+    lark_bin: str,
+    start_ts: int,
+    end_ts: int,
+) -> tuple[set[str], list[str], bool]:
+    """按白名单批量搜索近期变化，仅返回存在未入库新消息的 chat_id 集合（不作为已同步依据）。"""
+    if not chat_ids:
+        return set(), [], False
+
+    valid_chat_set = set(chat_ids)
+    found_mids: list[str] = []
+    direct_chat_by_mid: dict[str, str] = {}
+    errors: list[str] = []
+
+    for i in range(0, len(chat_ids), SEARCH_CHAT_BATCH_SIZE):
+        batch = chat_ids[i : i + SEARCH_CHAT_BATCH_SIZE]
+        page_token = ""
+        seen_tokens: set[str] = set()
+        for _ in range(MAX_SEARCH_PAGES):
+            params: dict[str, Any] = {"page_size": 50}
+            if page_token:
+                params["page_token"] = page_token
+            body = {
+                "filter": {
+                    "chat_ids": batch,
+                    "time_range": {
+                        "start_time": _fmt_iso_ts(start_ts),
+                        "end_time": _fmt_iso_ts(end_ts),
+                    },
+                },
+                "query": "",
+            }
+            res = _run_lark_cli(
+                lark_bin,
+                [
+                    "api",
+                    "POST",
+                    "/open-apis/im/v1/messages/search",
+                    "--as",
+                    "user",
+                    "--params",
+                    json.dumps(params, ensure_ascii=False),
+                    "--data",
+                    json.dumps(body, ensure_ascii=False),
+                ],
+                timeout=20,
+            )
+            if res["is_quota_exceeded"]:
+                mark_lark_quota_blocked(res["error_message"], now_ts=end_ts)
+                errors.append(f"批量变化搜索触发月额度限制({LARK_QUOTA_ERROR_CODE})")
+                return set(), errors, True
+            if not res["ok"]:
+                errors.append(f"批量变化搜索失败: {res['error_message']}")
+                break
+
+            data = res["data"] if isinstance(res["data"], dict) else {}
+            items = data.get("items") or data.get("messages") or []
+            if isinstance(items, list):
+                for it in items:
+                    if isinstance(it, str) and it.strip():
+                        found_mids.append(it.strip())
+                    elif isinstance(it, dict):
+                        mid = str(it.get("message_id") or it.get("id") or "").strip()
+                        if mid:
+                            found_mids.append(mid)
+                            cid = str(it.get("chat_id") or "").strip()
+                            if cid in valid_chat_set:
+                                direct_chat_by_mid[mid] = cid
+
+            has_more = bool(data.get("has_more"))
+            next_tok = str(data.get("page_token") or "").strip()
+            if not (has_more and next_tok and next_tok != page_token and next_tok not in seen_tokens):
+                break
+            seen_tokens.add(next_tok)
+            page_token = next_tok
+
+    if not found_mids:
+        return set(), errors, False
+
+    unique_mids = list(dict.fromkeys(found_mids))
+    existing = inbox_store.existing_uids([f"lark:{m}" for m in unique_mids])
+    unseen_mids = [m for m in unique_mids if f"lark:{m}" not in existing]
+    if not unseen_mids:
+        return set(), errors, False
+
+    changed_cids: set[str] = set()
+    need_mget: list[str] = []
+    for m in unseen_mids:
+        if m in direct_chat_by_mid:
+            changed_cids.add(direct_chat_by_mid[m])
+        else:
+            need_mget.append(m)
+
+    for i in range(0, len(need_mget), 50):
+        chunk = need_mget[i : i + 50]
+        mres = _run_lark_cli(
+            lark_bin,
+            [
+                "im",
+                "+messages-mget",
+                "--as",
+                "user",
+                "--message-ids",
+                ",".join(chunk),
+                "--no-reactions",
+                "--format",
+                "json",
+            ],
+            timeout=20,
+        )
+        if mres["is_quota_exceeded"]:
+            mark_lark_quota_blocked(mres["error_message"], now_ts=end_ts)
+            errors.append(f"mget 定位会话触发月额度限制({LARK_QUOTA_ERROR_CODE})")
+            return changed_cids, errors, True
+        if not mres["ok"]:
+            errors.append(f"mget 定位会话失败: {mres['error_message']}")
+            break
+        mdata = mres["data"] if isinstance(mres["data"], dict) else {}
+        msgs = mdata.get("messages") or mdata.get("items") or []
+        if isinstance(msgs, list):
+            for msg in msgs:
+                if isinstance(msg, dict):
+                    cid = str(msg.get("chat_id") or "").strip()
+                    if cid in valid_chat_set:
+                        changed_cids.add(cid)
+
+    return changed_cids, errors, False
+
+
+def _sync_lark_changes_unlocked(
+    cfg: dict[str, Any],
+    now_ts: float | None = None,
+    ignore_quota_block: bool = False,
+) -> dict[str, Any]:
+    lark_cfg = normalize_lark_config(cfg)
+    if not lark_cfg["enabled"]:
+        return {"ok": True, "added": 0, "errors": [], "changed_chats": 0, "quota_blocked": False}
+
+    ts = int(now_ts if now_ts is not None else time.time())
+    with inbox_lock():
+        state = _load_state_unlocked()
+    blocked, qinfo = _is_quota_blocked(state, now_ts=ts)
+    if blocked and not ignore_quota_block:
+        return {"ok": False, "added": 0, "errors": [], "changed_chats": 0, "quota_blocked": True, "detail": qinfo.get("detail", "")}
+
+    p2p_map, p2p_errs, quota_hit = ensure_p2p_chat_ids(cfg, now_ts=ts, force_refresh_missing=ignore_quota_block)
+    if quota_hit:
+        return {"ok": False, "added": 0, "errors": p2p_errs, "changed_chats": 0, "quota_blocked": True}
+
+    targets = _build_lark_targets(cfg, p2p_map)
+    if not targets:
+        return {"ok": True, "added": 0, "errors": p2p_errs, "changed_chats": 0, "quota_blocked": False}
+
+    target_by_cid = {t["chat_id"]: t for t in targets}
+    last_search_ts = int(state.get("lark_last_search_ts") or 0)
+    search_overlap = min(lark_cfg["overlap_sec"], 120)
+    if last_search_ts > 0:
+        search_start = max(0, last_search_ts - search_overlap)
+    else:
+        search_start = max(0, ts - max(lark_cfg["change_poll_interval_sec"] * 2, 600))
+    if search_start >= ts:
+        search_start = max(0, ts - search_overlap)
+
+    changed_cids, search_errs, quota_hit = _search_changed_chat_ids(
+        chat_ids=list(target_by_cid.keys()),
+        lark_bin=lark_cfg["bin"],
+        start_ts=search_start,
+        end_ts=ts,
+    )
+    errors = [*p2p_errs, *search_errs]
+    if quota_hit:
+        return {"ok": False, "added": 0, "errors": errors, "changed_chats": 0, "quota_blocked": True}
+
+    # 若有上次中断遗留的断点会话，优先纳入本轮恢复，无需苦等整小时
+    cursors = state.get("lark_cursors") or {}
+    for cid in target_by_cid:
+        c = cursors.get(cid)
+        if isinstance(c, dict) and isinstance(c.get("in_progress"), dict):
+            changed_cids.add(cid)
+
+    db_seed = inbox_store.seed_lark_metadata_from_db(self_open_id=lark_cfg["self_open_id"]) if changed_cids else {}
+    db_latest_ts = db_seed.get("latest_ts_by_chat") or {}
+
+    total_added = 0
+    synced_chats = 0
+    for cid in sorted(changed_cids):
+        res = sync_single_lark_chat(
+            target=target_by_cid[cid],
+            cfg=cfg,
+            fixed_end_ts=ts,
+            seed_only=False,
+            db_latest_ts=db_latest_ts,
+        )
+        total_added += int(res.get("added") or 0)
+        if res.get("quota_exceeded"):
+            errors.append(str(res.get("error") or f"月额度耗尽({LARK_QUOTA_ERROR_CODE})"))
+            return {"ok": False, "added": total_added, "errors": errors, "changed_chats": synced_chats, "quota_blocked": True}
+        if res.get("ok"):
+            synced_chats += 1
+        elif res.get("error"):
+            errors.append(str(res["error"]))
+
+    if not errors:
+        if blocked:
+            clear_lark_quota_blocked()
+        with inbox_lock():
+            st2 = _load_state_unlocked()
+            st2["lark_last_search_ts"] = ts
+            _save_state_unlocked(st2)
+        update_health("lark", True, f"变化检测 {len(targets)} 会话（命中 {len(changed_cids)}），+{total_added}")
+    else:
+        update_health("lark", False, "; ".join(errors[:2]))
+
+    return {
+        "ok": len(errors) == 0,
+        "added": total_added,
+        "errors": errors,
+        "changed_chats": len(changed_cids),
+        "quota_blocked": False,
+    }
+
+
+def _reconcile_lark_all_unlocked(
+    cfg: dict[str, Any],
+    now_ts: float | None = None,
+    seed_only: bool = False,
+    ignore_quota_block: bool = False,
+) -> dict[str, Any]:
+    lark_cfg = normalize_lark_config(cfg)
+    if not lark_cfg["enabled"]:
+        return {"ok": True, "added": 0, "errors": [], "targets": 0, "quota_blocked": False}
+
+    ts = int(now_ts if now_ts is not None else time.time())
+    with inbox_lock():
+        state = _load_state_unlocked()
+    blocked, qinfo = _is_quota_blocked(state, now_ts=ts)
+    if blocked and not ignore_quota_block:
+        return {"ok": False, "added": 0, "errors": [], "targets": 0, "quota_blocked": True, "detail": qinfo.get("detail", "")}
+
+    p2p_map, p2p_errs, quota_hit = ensure_p2p_chat_ids(cfg, now_ts=ts, force_refresh_missing=True)
+    if quota_hit:
+        return {"ok": False, "added": 0, "errors": p2p_errs, "targets": 0, "quota_blocked": True}
+
+    targets = _build_lark_targets(cfg, p2p_map)
+    if not targets:
+        return {"ok": True, "added": 0, "errors": p2p_errs, "targets": 0, "quota_blocked": False}
+
+    db_seed = inbox_store.seed_lark_metadata_from_db(self_open_id=lark_cfg["self_open_id"])
+    db_latest_ts = db_seed.get("latest_ts_by_chat") or {}
+
+    total_added = 0
+    errors = list(p2p_errs)
+    succeeded = 0
+    for target in targets:
+        res = sync_single_lark_chat(
+            target=target,
+            cfg=cfg,
+            fixed_end_ts=ts,
+            seed_only=seed_only,
+            db_latest_ts=db_latest_ts,
+        )
+        total_added += int(res.get("added") or 0)
+        if res.get("quota_exceeded"):
+            errors.append(str(res.get("error") or f"月额度耗尽({LARK_QUOTA_ERROR_CODE})"))
+            return {
+                "ok": False,
+                "added": total_added,
+                "errors": errors,
+                "targets": len(targets),
+                "succeeded": succeeded,
+                "quota_blocked": True,
+            }
+        if res.get("ok"):
+            succeeded += 1
+        elif res.get("error"):
+            errors.append(str(res["error"]))
+
+    if succeeded > 0 and blocked:
+        clear_lark_quota_blocked()
+
+    if not errors:
+        with inbox_lock():
+            st2 = _load_state_unlocked()
+            st2["lark_last_reconcile_ts"] = ts
+            st2["lark_last_search_ts"] = max(int(st2.get("lark_last_search_ts") or 0), ts)
+            _save_state_unlocked(st2)
+        update_health("lark", True, f"逐会话核对 {len(targets)} 会话，+{total_added}")
+    else:
+        # 哪怕部分会话临时失败，也记录核对尝试时间但保留失败会话原游标待下次核对补齐
+        if succeeded > 0:
+            with inbox_lock():
+                st2 = _load_state_unlocked()
+                st2["lark_last_reconcile_ts"] = ts
+                _save_state_unlocked(st2)
+        update_health("lark", succeeded > 0, "; ".join(errors[:3]))
+
+    return {
+        "ok": len(errors) == 0,
+        "added": total_added,
+        "errors": errors,
+        "targets": len(targets),
+        "succeeded": succeeded,
+        "quota_blocked": False,
+    }
+
+
+def poll_lark_changes(
+    cfg: dict[str, Any],
+    now_ts: float | None = None,
+    blocking: bool = False,
+    timeout: float = 0.0,
+    ignore_quota_block: bool = False,
+) -> dict[str, Any]:
+    """带全局同步锁的轻量变化检测同步。"""
+    try:
+        with lark_sync_lock(blocking=blocking, timeout=timeout):
+            return _sync_lark_changes_unlocked(cfg, now_ts=now_ts, ignore_quota_block=ignore_quota_block)
+    except SyncLockBusy as exc:
+        return {"ok": True, "added": 0, "errors": [], "skipped": "sync_busy", "detail": str(exc)}
+
+
+def reconcile_lark_all(
+    cfg: dict[str, Any],
+    now_ts: float | None = None,
+    seed_only: bool = False,
+    blocking: bool = False,
+    timeout: float = 0.0,
+    ignore_quota_block: bool = False,
+) -> dict[str, Any]:
+    """带全局同步锁的逐会话全量核对同步。"""
+    try:
+        with lark_sync_lock(blocking=blocking, timeout=timeout):
+            return _reconcile_lark_all_unlocked(
+                cfg,
+                now_ts=now_ts,
+                seed_only=seed_only,
+                ignore_quota_block=ignore_quota_block,
+            )
+    except SyncLockBusy as exc:
+        return {"ok": True, "added": 0, "errors": [], "skipped": "sync_busy", "detail": str(exc)}
+
+
+def poll_lark_once(
+    cfg: dict[str, Any],
+    seed_only: bool = False,
+    manual: bool = True,
+    now_ts: float | None = None,
+) -> tuple[int, list[str]]:
+    """兼容旧入口：加全局锁执行一次逐会话安全增量同步（使用 P2P 缓存与固定窗升序翻页）。"""
+    res = reconcile_lark_all(
+        cfg,
+        now_ts=now_ts,
+        seed_only=seed_only,
+        blocking=True,
+        timeout=30.0 if manual else 5.0,
+        ignore_quota_block=manual,
+    )
+    if res.get("skipped") == "sync_busy":
+        return 0, ["后台正在同步飞书消息，请稍候再试"]
+    return int(res.get("added") or 0), list(res.get("errors") or [])
 
 
 def _format_mail_record(msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -745,9 +1985,27 @@ def mail_watch_loop(stop_event: threading.Event, cfg_loader) -> None:
             stop_event.wait(restart_sec)
 
 
+def should_trigger_local_watcher(cfg: dict[str, Any], state: dict[str, Any] | None = None) -> bool:
+    """判断本机 Tiny Inbox 是否应触发本地值守回复（兼容已有外部机器人进程，避免双回复）。"""
+    lark_cfg = normalize_lark_config(cfg)
+    if not lark_cfg["watcher_enabled"]:
+        return False
+    mode = lark_cfg["external_bot_mode"]
+    if mode == "coexist":
+        return False
+    if mode == "auto":
+        st = state
+        if st is None:
+            with inbox_lock():
+                st = _load_state_unlocked()
+        ws = (st.get("health") or {}).get("lark_ws")
+        if isinstance(ws, dict) and ws.get("external_conflict"):
+            return False
+    return True
+
+
 def trigger_watcher_async(cfg: dict[str, Any]) -> None:
-    lark_cfg = cfg.get("lark") or {}
-    if not lark_cfg.get("watcher_enabled", True):
+    if not should_trigger_local_watcher(cfg):
         return
     watcher_script = Path(__file__).resolve().parent / "feishu_watcher.py"
     if not watcher_script.is_file():
@@ -771,35 +2029,68 @@ def owner_calls_assistant(channel_label: str, content: str) -> bool:
     return channel_label.startswith("群聊:") and bool(name) and name.lower() in content.lower()
 
 
+def _ws_mid_seen_recently(mid: str) -> bool:
+    with _WS_DEDUP_LOCK:
+        return mid in _WS_RECENT_MIDS
+
+
+def _ws_mark_mid_seen(mid: str) -> None:
+    with _WS_DEDUP_LOCK:
+        _WS_RECENT_MIDS[mid] = time.time()
+        _WS_RECENT_MIDS.move_to_end(mid)
+        while len(_WS_RECENT_MIDS) > _WS_RECENT_LIMIT:
+            _WS_RECENT_MIDS.popitem(last=False)
+
+
 def ingest_lark_ws_event(obj: dict[str, Any], cfg: dict[str, Any]) -> int:
-    mid = str(obj.get("message_id") or obj.get("id") or "")
+    mid = str(obj.get("message_id") or obj.get("id") or "").strip()
     if not mid:
         return 0
-    lark_cfg = cfg.get("lark") or {}
-    self_open_id = str(lark_cfg.get("self_open_id") or "")
-    self_bot_ids = {str(x) for x in (lark_cfg.get("self_bot_ids") or [])}
+    if _ws_mid_seen_recently(mid):
+        return 0
+
+    uid = f"lark:{mid}"
+    if uid in inbox_store.existing_uids([uid]):
+        _ws_mark_mid_seen(mid)
+        return 0
+
+    lark_cfg = normalize_lark_config(cfg)
+    self_open_id = lark_cfg["self_open_id"]
+    self_bot_ids = set(lark_cfg["self_bot_ids"])
 
     msg_type = str(obj.get("message_type") or "text")
     if msg_type == "system":
         return 0
-    sender_id = str(obj.get("sender_id") or "")
+    sender_id = str(obj.get("sender_id") or "").strip()
     sender_type = str(obj.get("sender_type") or "")
     if not sender_id or sender_id in self_bot_ids:
         return 0
 
     chat_type = str(obj.get("chat_type") or "")
-    chat_id = str(obj.get("chat_id") or "")
+    chat_id = str(obj.get("chat_id") or "").strip()
 
     # 仅接收私聊助手的消息，或白名单群里的消息（跳过未列入白名单的外部群）
-    chat_map = {str(c.get("chat_id")): str(c.get("name") or c.get("chat_id")) for c in (lark_cfg.get("chats") or []) if isinstance(c, dict) and c.get("chat_id")}
-    user_map = {str(u.get("open_id")): str(u.get("name") or u.get("open_id")) for u in (lark_cfg.get("users") or []) if isinstance(u, dict) and u.get("open_id")}
+    chat_map = {str(c.get("chat_id")): str(c.get("name") or c.get("chat_id")) for c in lark_cfg["chats"]}
+    user_map = {str(u.get("open_id")): str(u.get("name") or u.get("open_id")) for u in lark_cfg["users"]}
 
     # 主人自己发给助手的私聊不触发自动回复循环；群里的发言只留点名叫助手的那几句
     is_owner = bool(self_open_id and sender_id == self_open_id)
     if is_owner and not (chat_type == "group" and owner_calls_assistant("群聊:", str(obj.get("content") or ""))):
         return 0
 
-    sender_name = inbox_profile.profile()["owner_name"] if is_owner else (user_map.get(sender_id) or sender_id)
+    if is_owner:
+        sender_name = inbox_profile.profile()["owner_name"]
+    else:
+        contacts_map = _load_contacts_user_names()
+        db_names = inbox_store.get_known_sender_names([sender_id]) if (sender_id not in user_map and sender_id not in contacts_map) else {}
+        sender_name = _resolve_local_sender_name(
+            sender_id=sender_id,
+            raw_name=str(obj.get("sender_name") or ""),
+            user_map=user_map,
+            contacts_map=contacts_map,
+            db_name_map=db_names,
+        )
+
     if chat_type == "p2p":
         channel_label = f"私聊助手:{sender_name}"
         bucket = f"bot_p2p:{chat_id or sender_id}"
@@ -812,27 +2103,17 @@ def ingest_lark_ws_event(obj: dict[str, Any], cfg: dict[str, Any]) -> int:
         return 0
 
     content = str(obj.get("content") or "").strip() or f"[{msg_type} 消息]"
-    sent_at = now_str()
-    ts_ms = obj.get("create_time") or obj.get("timestamp")
-    if ts_ms:
-        with contextlib.suppress(ValueError, TypeError):
-            sent_at = datetime.fromtimestamp(int(str(ts_ms)) / 1000.0, tz=TIMEZONE).strftime("%Y-%m-%d %H:%M")
-
-    # 写入去重表（与 poll_lark_once 共用 bucket/uid）
-    with inbox_lock():
-        state = _load_state_unlocked()
-        lark_seen: dict[str, list[str]] = state.setdefault("lark_seen", {})
-        seen_list: list[str] = list(lark_seen.get(bucket) or [])
-        if mid not in seen_list:
-            seen_list.append(mid)
-            lark_seen[bucket] = _trim_seen(seen_list)
-            _save_state_unlocked(state)
+    now_sec = int(time.time())
+    ts_raw = obj.get("create_time") or obj.get("timestamp")
+    msg_ts = _parse_lark_timestamp_sec(ts_raw) or now_sec
+    sent_at = _format_sent_at(ts_raw, msg_ts)
 
     rec = {
-        "uid": f"lark:{mid}",
+        "uid": uid,
         "source": "lark",
         "channel": channel_label,
         "chat_id": chat_id,
+        "message_id": mid,
         "sender_name": sender_name,
         "sender_id": sender_id,
         "sender_type": sender_type,
@@ -842,14 +2123,33 @@ def ingest_lark_ws_event(obj: dict[str, Any], cfg: dict[str, Any]) -> int:
         "attachments": [],
         "link": "",
         "sent_at": sent_at,
-        "received_ts": int(time.time()),
+        "received_ts": msg_ts,
         "acked": is_owner,
         "owner_pending": is_owner,
         "delivered_sessions": [],
         "via": "ws_event",
     }
-    added = append_messages([rec])
-    update_health("lark_ws", True, f"event received {mid} ({channel_label})")
+    added = append_messages([rec], strict_db=True)
+    _ws_mark_mid_seen(mid)
+
+    with inbox_lock():
+        state = _load_state_unlocked()
+        lark_seen: dict[str, list[str]] = state.setdefault("lark_seen", {})
+        seen_list: list[str] = list(lark_seen.get(bucket) or [])
+        if mid not in seen_list:
+            seen_list.append(mid)
+            lark_seen[bucket] = _trim_seen(seen_list)
+        health = state.setdefault("health", {})
+        health["lark_ws"] = {
+            "ok": True,
+            "updated_at": now_str(),
+            "updated_ts": now_sec,
+            "detail": f"event received {mid} ({channel_label})",
+            "external_conflict": False,
+        }
+        health["daemon_pid"] = os.getpid()
+        _save_state_unlocked(state)
+
     return added
 
 
@@ -857,16 +2157,18 @@ def lark_event_watch_loop(stop_event: threading.Event, cfg_loader) -> None:
     env = build_exec_env()
     env["LARKSUITE_CLI_NO_UPDATE_NOTIFIER"] = "1"
     env["LARKSUITE_CLI_NO_SKILLS_NOTIFIER"] = "1"
+    conflict_backoff = 300
     while not stop_event.is_set():
         cfg = cfg_loader()
-        lark_cfg = cfg.get("lark") or {}
-        if not lark_cfg.get("enabled", True) or not lark_cfg.get("event_ws_enabled", True):
+        lark_cfg = normalize_lark_config(cfg)
+        if not lark_cfg["enabled"] or not lark_cfg["event_ws_enabled"]:
             stop_event.wait(10)
             continue
 
-        lark_bin = str(lark_cfg.get("bin") or "lark-cli")
+        lark_bin = lark_cfg["bin"]
         cmd = [lark_bin, "event", "consume", "im.message.receive_v1", "--as", "bot"]
         proc: subprocess.Popen[str] | None = None
+        retry_wait = 10
         try:
             # stdin=PIPE 保持永不 EOF，避免 event consume 提前退出
             proc = subprocess.Popen(
@@ -878,7 +2180,17 @@ def lark_event_watch_loop(stop_event: threading.Event, cfg_loader) -> None:
                 bufsize=1,
                 env=env,
             )
-            update_health("lark_ws", True, f"ws connecting (pid={proc.pid})")
+            with inbox_lock():
+                st = _load_state_unlocked()
+                st.setdefault("health", {})["lark_ws"] = {
+                    "ok": True,
+                    "updated_at": now_str(),
+                    "updated_ts": int(time.time()),
+                    "detail": f"ws connecting (pid={proc.pid})",
+                    "external_conflict": False,
+                }
+                st["health"]["daemon_pid"] = os.getpid()
+                _save_state_unlocked(st)
             log(f"[lark-ws] started event consume im.message.receive_v1 (pid={proc.pid})")
 
             def _ws_killer() -> None:
@@ -900,27 +2212,54 @@ def lark_event_watch_loop(stop_event: threading.Event, cfg_loader) -> None:
                 obj = parse_first_json_object(line)
                 if not obj:
                     continue
-                got = ingest_lark_ws_event(obj, cfg_loader())
+                conflict_backoff = 300
+                cur_cfg = cfg_loader()
+                try:
+                    got = ingest_lark_ws_event(obj, cur_cfg)
+                except Exception as exc:
+                    log(f"[lark-ws] ingest error: {exc}")
+                    continue
                 if got:
-                    log(f"[lark-ws] realtime message ingested (+{got}), triggering watcher")
-                    trigger_watcher_async(cfg_loader())
+                    if should_trigger_local_watcher(cur_cfg):
+                        log(f"[lark-ws] realtime message ingested (+{got}), triggering watcher")
+                        trigger_watcher_async(cur_cfg)
+                    else:
+                        log(f"[lark-ws] realtime message ingested (+{got}), local watcher skipped (external bot / disabled)")
 
             ret = proc.wait(timeout=5)
             stderr_tail = ""
             if proc.stderr:
-                stderr_tail = proc.stderr.read().strip()[-240:]
-            retry_wait = 10
+                stderr_tail = proc.stderr.read().strip()[-360:]
             if not stop_event.is_set():
-                if "remote event connection detected" in stderr_tail.lower():
-                    retry_wait = 60
-                    detail = "检测到另一台设备或进程正占用同一机器人长连接，已降级为轮询兜底（60 秒后重试）"
+                low = stderr_tail.lower()
+                is_external_conflict = ("remote event connection" in low) or ("already connected to this app" in low)
+                is_quota = str(LARK_QUOTA_ERROR_CODE) in stderr_tail
+                if is_external_conflict:
+                    retry_wait = conflict_backoff
+                    conflict_backoff = min(600, conflict_backoff * 2)
+                    detail = f"检测到已有机器人进程占用同一应用长连接，已退避 {retry_wait}s 并改由增量补查兜底（不重复回复）"
                     log(f"[lark-ws] {detail}")
+                    with inbox_lock():
+                        st = _load_state_unlocked()
+                        st.setdefault("health", {})["lark_ws"] = {
+                            "ok": False,
+                            "updated_at": now_str(),
+                            "updated_ts": int(time.time()),
+                            "detail": detail,
+                            "external_conflict": True,
+                        }
+                        st["health"]["daemon_pid"] = os.getpid()
+                        _save_state_unlocked(st)
+                elif is_quota:
+                    retry_wait = 3600
+                    detail = f"长连接建连触发月额度限制({LARK_QUOTA_ERROR_CODE})，暂停重连 {retry_wait}s"
+                    log(f"[lark-ws] {detail}")
+                    update_health("lark_ws", False, detail)
                 else:
                     detail = f"event consume exited code={ret}" + (f": {stderr_tail}" if stderr_tail else "")
                     log(f"[lark-ws] {detail}, retrying in {retry_wait}s")
-                update_health("lark_ws", False, detail)
+                    update_health("lark_ws", False, detail)
         except Exception as exc:
-            retry_wait = 10
             log(f"[lark-ws] error: {exc}, retrying in {retry_wait}s")
             update_health("lark_ws", False, str(exc))
         finally:
@@ -955,6 +2294,46 @@ def imap_poll_loop(stop_event: threading.Event) -> None:
         stop_event.wait(60)
 
 
+def daemon_lark_tick(cfg: dict[str, Any], now_ts: float | None = None) -> dict[str, Any]:
+    """主循环单次调度检查：按变化搜索周期与每小时核对周期触发，不再高频全量轮询。"""
+    lark_cfg = normalize_lark_config(cfg)
+    if not lark_cfg["enabled"]:
+        return {"action": "disabled", "added": 0, "errors": []}
+
+    ts = now_ts if now_ts is not None else time.time()
+    with inbox_lock():
+        state = _load_state_unlocked()
+
+    blocked, _ = _is_quota_blocked(state, now_ts=ts)
+    if blocked:
+        return {"action": "quota_blocked", "added": 0, "errors": []}
+
+    last_reconcile = int(state.get("lark_last_reconcile_ts") or 0)
+    last_search = int(state.get("lark_last_search_ts") or 0)
+    change_interval = lark_cfg["change_poll_interval_sec"]
+    reconcile_interval = lark_cfg["reconcile_interval_sec"]
+
+    # 1. 每小时逐会话兜底核对（首次启动若未记录上次核对，则先走轻量变化检测避免重启风暴）
+    if last_reconcile > 0 and (ts - last_reconcile) >= reconcile_interval:
+        res = reconcile_lark_all(cfg, now_ts=ts, seed_only=False, blocking=False, ignore_quota_block=False)
+        res["action"] = "reconcile"
+        return res
+
+    # 2. 轻量批量变化搜索（默认每 3 分钟；若刚初始化还没记录 last_reconcile，也记录起始锚点待满 1 小时后核对）
+    if last_search == 0 or (ts - last_search) >= change_interval:
+        res = poll_lark_changes(cfg, now_ts=ts, blocking=False, ignore_quota_block=False)
+        if last_reconcile == 0 and not res.get("quota_blocked") and res.get("skipped") != "sync_busy":
+            with inbox_lock():
+                st2 = _load_state_unlocked()
+                if int(st2.get("lark_last_reconcile_ts") or 0) == 0:
+                    st2["lark_last_reconcile_ts"] = int(ts)
+                    _save_state_unlocked(st2)
+        res["action"] = "change_poll"
+        return res
+
+    return {"action": "idle", "added": 0, "errors": []}
+
+
 def run_daemon() -> int:
     global _IN_DAEMON_API
     init_config(force=False)
@@ -970,11 +2349,11 @@ def run_daemon() -> int:
 
     def _manual_sync() -> dict[str, Any]:
         cfg = load_config()
-        la, lerrs = poll_lark_once(cfg, seed_only=False)
+        la, lerrs = poll_lark_once(cfg, seed_only=False, manual=True)
         ma, merr = poll_mail_list_once(cfg, seed_only=False)
         imap_recs, ierrs = inbox_imap.poll_all_imap_accounts()
         ia = append_messages(imap_recs) if imap_recs else 0
-        if la:
+        if la and should_trigger_local_watcher(cfg):
             trigger_watcher_async(cfg)
         all_errs = [*lerrs, *([merr] if merr else []), *ierrs]
         return {"ok": True, "lark_added": la, "agently_mail_added": ma, "imap_added": ia, "errors": all_errs}
@@ -983,7 +2362,12 @@ def run_daemon() -> int:
     api_server, _, actual_port, _ = inbox_api.start_api_server(port=api_port, sync_callback=_manual_sync)
     _IN_DAEMON_API = True
 
-    log(f"[daemon] starting agent-inbox (pid={os.getpid()}, api=http://127.0.0.1:{actual_port})")
+    lark_cfg0 = normalize_lark_config(load_config())
+    log(
+        f"[daemon] starting agent-inbox (pid={os.getpid()}, api=http://127.0.0.1:{actual_port}, "
+        f"lark_ws={lark_cfg0['event_ws_enabled']}, change={lark_cfg0['change_poll_interval_sec']}s, "
+        f"reconcile={lark_cfg0['reconcile_interval_sec']}s)"
+    )
     mail_thread = threading.Thread(target=mail_watch_loop, args=(stop_event, load_config), daemon=True)
     mail_thread.start()
     lark_ws_thread = threading.Thread(target=lark_event_watch_loop, args=(stop_event, load_config), daemon=True)
@@ -993,18 +2377,23 @@ def run_daemon() -> int:
 
     while not stop_event.is_set():
         cfg = load_config()
-        interval = max(10, int((cfg.get("lark") or {}).get("poll_interval_sec") or 12))
         try:
-            added, errors = poll_lark_once(cfg, seed_only=False)
+            res = daemon_lark_tick(cfg)
+            action = res.get("action")
+            added = int(res.get("added") or 0)
+            errors = list(res.get("errors") or [])
             if added:
-                log(f"[lark] new messages ingested (+{added}), triggering watcher")
-                trigger_watcher_async(cfg)
+                if should_trigger_local_watcher(cfg):
+                    log(f"[lark:{action}] new messages ingested (+{added}), triggering watcher")
+                    trigger_watcher_async(cfg)
+                else:
+                    log(f"[lark:{action}] new messages ingested (+{added}), local watcher skipped")
             if errors:
-                log(f"[lark] partial errors: {'; '.join(errors[:2])}")
+                log(f"[lark:{action}] partial errors: {'; '.join(errors[:2])}")
         except Exception as exc:
-            log(f"[lark] poll exception: {exc}")
+            log(f"[lark] scheduler exception: {exc}")
             update_health("lark", False, str(exc))
-        stop_event.wait(interval)
+        stop_event.wait(5)
 
     with contextlib.suppress(Exception):
         api_server.shutdown()
@@ -1015,13 +2404,22 @@ def run_daemon() -> int:
     return 0
 
 
-def _check_lark_reply_scope() -> str | None:
+def _check_lark_reply_scope(force: bool = False) -> str | None:
+    now_ts = int(time.time())
+    if not force:
+        with inbox_lock():
+            state = _load_state_unlocked()
+            cached = state.get("lark_scope_cache")
+        if isinstance(cached, dict) and cached.get("ok") and (now_ts - int(cached.get("checked_ts") or 0)) < SCOPE_CACHE_TTL_SEC:
+            return str(cached.get("status") or "")
+
     try:
         proc = subprocess.run(
             ["lark-cli", "auth", "status", "--json"],
             capture_output=True,
             text=True,
             timeout=5,
+            env=build_exec_env(),
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
@@ -1036,11 +2434,22 @@ def _check_lark_reply_scope() -> str | None:
         return None
     user_info = (data.get("identities") or {}).get("user") or {}
     if not user_info.get("available"):
-        return '未登录用户身份（界面直接回复飞书消息会失败，请运行：lark-cli auth login --scope "im:message.send_as_user"）'
-    scopes = set(str(user_info.get("scope") or "").split())
-    if "im:message.send_as_user" not in scopes:
-        return '缺少 im:message.send_as_user（界面直接回复飞书消息会失败，请运行：lark-cli auth login --scope "im:message.send_as_user"）'
-    return "正常（已授权 im:message.send_as_user）"
+        status_text = '未登录用户身份（界面直接回复飞书消息会失败，请运行：lark-cli auth login --scope "im:message.send_as_user"）'
+        ok_flag = False
+    else:
+        scopes = set(str(user_info.get("scope") or "").split())
+        if "im:message.send_as_user" not in scopes:
+            status_text = '缺少 im:message.send_as_user（界面直接回复飞书消息会失败，请运行：lark-cli auth login --scope "im:message.send_as_user"）'
+            ok_flag = False
+        else:
+            status_text = "正常（已授权 im:message.send_as_user）"
+            ok_flag = True
+
+    with inbox_lock():
+        state = _load_state_unlocked()
+        state["lark_scope_cache"] = {"ok": ok_flag, "status": status_text, "checked_ts": now_ts}
+        _save_state_unlocked(state)
+    return status_text
 
 
 def _check_node_version() -> str:
@@ -1170,17 +2579,24 @@ def _format_channel_brief(cfg: dict[str, Any], health: dict[str, Any], mail_acco
     else:
         lk = health.get("lark")
         ws = health.get("lark_ws")
-        lk_str = "正常" if isinstance(lk, dict) and lk.get("ok") else ("异常" if isinstance(lk, dict) else "未记录")
+        if isinstance(lk, dict) and lk.get("quota_blocked"):
+            lk_str = f"月额度暂停({LARK_QUOTA_ERROR_CODE})"
+        else:
+            lk_str = "正常" if isinstance(lk, dict) and lk.get("ok") else ("异常" if isinstance(lk, dict) else "未记录")
         if not lark_cfg.get("event_ws_enabled", True):
             ws_str = "未启用"
         elif isinstance(ws, dict) and ws.get("ok"):
             ws_str = "正常"
         elif isinstance(ws, dict):
             detail = str(ws.get("detail") or "").lower()
-            ws_str = "冲突降级轮询" if ("remote event connection" in detail or "降级为轮询" in detail) else "异常"
+            ws_str = (
+                "外部机器人占用(退避)"
+                if (ws.get("external_conflict") or "remote event connection" in detail or "降级" in detail or "退避" in detail)
+                else "异常"
+            )
         else:
             ws_str = "未记录"
-        parts.append(f"飞书轮询 {lk_str} · 长连接 {ws_str}")
+        parts.append(f"飞书补查 {lk_str} · 长连接 {ws_str}")
 
     enabled_imap = [a for a in mail_accounts if a.get("enabled") and a.get("has_password")]
     ag_enabled = bool((cfg.get("agently_mail") or {}).get("enabled", False))
@@ -1407,15 +2823,21 @@ def cmd_status() -> int:
     pid = health.get("daemon_pid")
     alive = _is_pid_alive(pid)
 
-    lark_cfg = cfg.get("lark") or {}
+    lark_cfg = normalize_lark_config(cfg)
+    p2p_cache = state.get("lark_p2p_cache") or {}
+    p2p_cached_cnt = sum(1 for v in p2p_cache.values() if isinstance(v, dict) and str(v.get("chat_id") or "").startswith("oc_"))
     print(f"配置文件：{CONFIG_PATH} ({'已存在' if CONFIG_PATH.is_file() else '未初始化'})")
     print(f"收件箱文件：{INBOX_PATH}（总计 {len(items)} 条，未读 {len(unread)} 条）")
     print(f"守护进程：{'运行中 (pid=' + str(pid) + ')' if alive else '未运行'}")
     print(
-        f"飞书白名单：{len(lark_cfg.get('users') or [])} 个私聊 + {len(lark_cfg.get('chats') or [])} 个群"
-        f"（轮询间隔 {lark_cfg.get('poll_interval_sec', 30)}s）"
+        f"飞书白名单：{len(lark_cfg['users'])} 个私聊（已缓存 P2P {p2p_cached_cnt} 个） + {len(lark_cfg['chats'])} 个群"
+        f"（变化检测 {lark_cfg['change_poll_interval_sec']}s / 逐会话核对 {lark_cfg['reconcile_interval_sec']}s / 重叠 {lark_cfg['overlap_sec']}s）"
     )
-    if lark_cfg.get("enabled", True):
+    q_blocked, q_info = _is_quota_blocked(state)
+    if q_blocked:
+        reset_str = datetime.fromtimestamp(int(q_info.get("retry_after_ts") or 0), tz=TIMEZONE).strftime("%Y-%m-%d %H:%M")
+        print(f"飞书额度熔断：已触发 {LARK_QUOTA_ERROR_CODE}，自动补查已暂停至 {reset_str}（手动同步可尝试解除）")
+    if lark_cfg["enabled"]:
         scope_status = _check_lark_reply_scope()
         if scope_status:
             print(f"飞书回复权限：{scope_status}")

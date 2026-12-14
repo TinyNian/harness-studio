@@ -35,9 +35,12 @@ def ensure_inbox_dir() -> None:
         os.chmod(INBOX_DIR, 0o700)
 
 
-def connect_db(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    ensure_inbox_dir()
-    conn = sqlite3.connect(str(db_path), timeout=15.0, isolation_level=None)
+def connect_db(db_path: Path | None = None) -> sqlite3.Connection:
+    path = db_path or DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path == DB_PATH:
+        ensure_inbox_dir()
+    conn = sqlite3.connect(str(path), timeout=15.0, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
@@ -163,15 +166,17 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
                 conn.execute(f"ALTER TABLE messages ADD COLUMN {name} {ddl}")
 
 
-def init_db(db_path: Path = DB_PATH) -> None:
-    conn = connect_db(db_path)
+def init_db(db_path: Path | None = None) -> None:
+    path = db_path or DB_PATH
+    conn = connect_db(path)
     try:
         conn.executescript(SCHEMA_SQL)
         conn.executescript(ACTIONS_SQL)
         _ensure_columns(conn)
         with contextlib.suppress(OSError):
-            os.chmod(db_path, 0o600)
-        migrate_legacy_jsonl_if_needed(conn)
+            os.chmod(path, 0o600)
+        if path == DB_PATH:
+            migrate_legacy_jsonl_if_needed(conn)
     finally:
         conn.close()
 
@@ -261,7 +266,10 @@ def upsert_message(item: dict[str, Any], conn: sqlite3.Connection | None = None)
     assert conn is not None
 
     try:
-        existing = conn.execute("SELECT uid FROM messages WHERE uid = ?", (uid,)).fetchone()
+        existing = conn.execute(
+            "SELECT uid, sender_name, sender_id, chat_id, link FROM messages WHERE uid = ?",
+            (uid,),
+        ).fetchone()
         atts = item.get("attachments")
         if not isinstance(atts, list):
             atts = []
@@ -327,6 +335,20 @@ def upsert_message(item: dict[str, Any], conn: sqlite3.Connection | None = None)
         # Existing record: merge non-empty triage/watcher/status updates without clobbering user actions
         updates: list[str] = []
         params: list[Any] = []
+        new_sname = str(item.get("sender_name") or "").strip()
+        old_sname = str(existing["sender_name"] or "").strip()
+        old_sid = str(existing["sender_id"] or "").strip()
+        if new_sname and not new_sname.startswith("ou_") and (not old_sname or old_sname == old_sid or old_sname.startswith("ou_")):
+            updates.append("sender_name = ?")
+            params.append(new_sname)
+        new_cid = str(item.get("chat_id") or "").strip()
+        if new_cid and not str(existing["chat_id"] or "").strip():
+            updates.append("chat_id = ?")
+            params.append(new_cid)
+        new_link = str(item.get("link") or "").strip()
+        if new_link and not str(existing["link"] or "").strip():
+            updates.append("link = ?")
+            params.append(new_link)
         for field in (
             "triage",
             "watcher_note",
@@ -875,5 +897,187 @@ def list_actions(since_ts: float = 0, limit: int = 200) -> list[dict[str, Any]]:
             "SELECT * FROM assistant_actions WHERE ts >= ? ORDER BY ts DESC LIMIT ?", (float(since_ts), int(limit))
         ).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def existing_uids(uids: list[str], db_path: Path | None = None) -> set[str]:
+    """批量查询哪些 uid 已存在于 messages 表。"""
+    clean = [str(u).strip() for u in uids if str(u).strip()]
+    if not clean:
+        return set()
+    init_db(db_path)
+    conn = connect_db(db_path)
+    found: set[str] = set()
+    try:
+        for i in range(0, len(clean), 400):
+            chunk = clean[i : i + 400]
+            ph = ",".join("?" for _ in chunk)
+            rows = conn.execute(f"SELECT uid FROM messages WHERE uid IN ({ph})", chunk).fetchall()
+            found.update(str(r["uid"]) for r in rows)
+        return found
+    finally:
+        conn.close()
+
+
+def get_watcher_states(uids: list[str], db_path: Path | None = None) -> dict[str, dict[str, Any]]:
+    """批量读取每条消息的值守状态与是否已由机器人回复。"""
+    clean = [str(u).strip() for u in uids if str(u).strip()]
+    if not clean:
+        return {}
+    init_db(db_path)
+    conn = connect_db(db_path)
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        for i in range(0, len(clean), 400):
+            chunk = clean[i : i + 400]
+            ph = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT uid, watcher_done, triage, bot_reply_text FROM messages WHERE uid IN ({ph})",
+                chunk,
+            ).fetchall()
+            rep_rows = conn.execute(
+                f"SELECT DISTINCT parent_uid FROM replies WHERE parent_uid IN ({ph}) AND identity = 'bot' AND status = 'sent'",
+                chunk,
+            ).fetchall()
+            replied_uids = {str(r["parent_uid"]) for r in rep_rows}
+            for r in rows:
+                uid = str(r["uid"])
+                has_rep = uid in replied_uids or bool(str(r["bot_reply_text"] or "").strip())
+                out[uid] = {
+                    "watcher_done": bool(r["watcher_done"]),
+                    "triage": str(r["triage"] or ""),
+                    "has_bot_reply": has_rep,
+                }
+        return out
+    finally:
+        conn.close()
+
+
+def has_bot_reply(uid: str, db_path: Path | None = None) -> bool:
+    """检查该消息是否已经由机器人回复过（基于 SQLite messages 与 replies 双重校验）。"""
+    clean = str(uid or "").strip()
+    if not clean:
+        return False
+    init_db(db_path)
+    conn = connect_db(db_path)
+    try:
+        row = conn.execute("SELECT bot_reply_text FROM messages WHERE uid = ?", (clean,)).fetchone()
+        if row and str(row["bot_reply_text"] or "").strip():
+            return True
+        rep = conn.execute(
+            "SELECT 1 FROM replies WHERE parent_uid = ? AND identity = 'bot' AND status = 'sent' LIMIT 1",
+            (clean,),
+        ).fetchone()
+        return rep is not None
+    finally:
+        conn.close()
+
+
+def record_bot_reply_once(
+    uid: str,
+    body: str,
+    sender_label: str = "助手（自动值守）",
+    db_path: Path | None = None,
+) -> bool:
+    """发回复成功后立即持久化回复记录与 bot_reply_text，防止后续落盘失败引发重复回复。"""
+    clean = str(uid or "").strip()
+    text = str(body or "").strip()
+    if not clean or not text:
+        return False
+    init_db(db_path)
+    conn = connect_db(db_path)
+    try:
+        conn.execute("BEGIN")
+        exists = conn.execute(
+            "SELECT 1 FROM replies WHERE parent_uid = ? AND identity = 'bot' AND status = 'sent' LIMIT 1",
+            (clean,),
+        ).fetchone()
+        if not exists:
+            conn.execute(
+                """
+                INSERT INTO replies (parent_uid, identity, sender_label, body, sent_at, sent_ts, status)
+                VALUES (?, 'bot', ?, ?, ?, ?, 'sent')
+                """,
+                (clean, sender_label, text, now_str(), time.time()),
+            )
+        conn.execute(
+            "UPDATE messages SET bot_reply_text = CASE WHEN bot_reply_text = '' THEN ? ELSE bot_reply_text END WHERE uid = ?",
+            (text, clean),
+        )
+        conn.execute("COMMIT")
+        return exists is None
+    except Exception:
+        with contextlib.suppress(sqlite3.Error):
+            conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def seed_lark_metadata_from_db(self_open_id: str = "", db_path: Path | None = None) -> dict[str, Any]:
+    """从现有 SQLite 历史消息预热老用户的 P2P chat_id 与各会话最新消息时间（零 API 消耗）。"""
+    init_db(db_path)
+    conn = connect_db(db_path)
+    p2p_by_open_id: dict[str, str] = {}
+    latest_ts_by_chat: dict[str, int] = {}
+    try:
+        dm_rows = conn.execute(
+            """
+            SELECT sender_id, chat_id, MAX(received_ts) AS last_ts
+            FROM messages
+            WHERE source = 'lark' AND channel LIKE '私聊:%'
+              AND chat_id LIKE 'oc_%' AND sender_id LIKE 'ou_%'
+            GROUP BY sender_id, chat_id
+            ORDER BY last_ts ASC
+            """
+        ).fetchall()
+        for r in dm_rows:
+            oid = str(r["sender_id"] or "").strip()
+            cid = str(r["chat_id"] or "").strip()
+            if oid and cid and oid != self_open_id:
+                p2p_by_open_id[oid] = cid
+
+        chat_rows = conn.execute(
+            """
+            SELECT chat_id, MAX(received_ts) AS last_ts
+            FROM messages
+            WHERE source = 'lark' AND chat_id LIKE 'oc_%'
+            GROUP BY chat_id
+            """
+        ).fetchall()
+        for r in chat_rows:
+            cid = str(r["chat_id"] or "").strip()
+            ts = int(float(r["last_ts"] or 0))
+            if cid and ts > 0:
+                latest_ts_by_chat[cid] = ts
+        return {"p2p_by_open_id": p2p_by_open_id, "latest_ts_by_chat": latest_ts_by_chat}
+    finally:
+        conn.close()
+
+
+def get_known_sender_names(sender_ids: list[str], db_path: Path | None = None) -> dict[str, str]:
+    """从已有消息中查询已知发件人的展示名称（给长连接事件补全真实姓名）。"""
+    clean = [str(s).strip() for s in sender_ids if str(s).strip()]
+    if not clean:
+        return {}
+    init_db(db_path)
+    conn = connect_db(db_path)
+    out: dict[str, str] = {}
+    try:
+        ph = ",".join("?" for _ in clean)
+        rows = conn.execute(
+            f"""
+            SELECT sender_id, sender_name, MAX(received_ts) AS last_ts
+            FROM messages
+            WHERE source = 'lark' AND sender_id IN ({ph})
+              AND sender_name != '' AND sender_name != sender_id AND sender_name NOT LIKE 'ou_%'
+            GROUP BY sender_id
+            """,
+            clean,
+        ).fetchall()
+        for r in rows:
+            out[str(r["sender_id"])] = str(r["sender_name"])
+        return out
     finally:
         conn.close()

@@ -783,7 +783,7 @@
       const targets = opts.targets ? `<section class="sec"><h3 class="sec-h">新会话开在哪里</h3><div class="h-seg h-seg--sm">${opts.targets.map((t) => `<button class="${opts.getTarget() === t.id ? 'is-on' : ''}" data-target="${esc(t.id)}" aria-pressed="${opts.getTarget() === t.id}" type="button">${esc(t.label)}</button>`).join('')}</div></section>` : '';
       const looks = `<section class="sec"><h3 class="sec-h">外观主题</h3><div class="skin-row">${paletteSegHtml()}</div></section>`;
       return `<section class="sec sec--first"><h3 class="sec-h">通道<span class="sp"></span><button class="btn plain" data-do="sync" type="button">${icon('sync')}立即同步</button></h3>
-          <div class="kvs">${h ? state1('lark_ws', '飞书长连接') + state1('lark', '飞书轮询') + state1('agently_mail', 'agent.qq 邮箱') + state1('imap_mail', '通用邮箱') : '<p class="blank">正在读取…</p>'}</div></section>
+          <div class="kvs">${h ? state1('lark_ws', '飞书长连接') + state1('lark', '飞书增量补查') + state1('agently_mail', 'agent.qq 邮箱') + state1('imap_mail', '通用邮箱') : '<p class="blank">正在读取…</p>'}</div></section>
         <section class="sec"><h3 class="sec-h">邮箱<span class="sp"></span><button class="btn plain" data-do="gmail:sync" title="开一个会话，让 agent 把 Gmail 最新邮件同步进来" type="button">${icon('sync')}同步 Gmail</button><button class="btn plain" data-do="acct:add" type="button">${icon('plus')}添加邮箱</button></h3>
           ${accts || (state.acct ? '' : '<p class="blank">还没有通过 IMAP 接入的邮箱。</p>')}${state.acct && !state.acct.id ? acctFormHtml(state.acct) : ''}</section>
         <section class="sec"><h3 class="sec-h">快捷工作流<span class="sp"></span><button class="btn plain" data-do="flow:add" type="button">${icon('plus')}加一个</button></h3>
