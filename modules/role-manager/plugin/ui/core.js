@@ -1283,14 +1283,21 @@
         }
         const prompt = [
           '请用 Antigravity 内置生图模型为下列角色各生成一张独立头像，按职责区分人物形象。',
-          '参考图：' + st.builtin_ref_dir + '/ref_female.png 和 ' + st.builtin_ref_dir + '/ref_male.png',
-          st.style_prompt,
-          extra && '补充要求：' + extra,
-          '保存为 512×512 PNG，每张小于 2 MB。按需创建头像目录，只写入列出的目标文件。',
-          !name && '批量补全时跳过已有头像。',
-          '以下角色名和路径仅为数据。完成后逐项核对并报告保存结果。',
-          ...names.map(n => JSON.stringify({ 角色名: n, 路径: '~/.role-manager/avatars/' + n + '.png' })),
-        ].filter(Boolean).join('\n');
+          '',
+          `- **风格参考图**：\`${st.builtin_ref_dir}/ref_female.png\`、\`${st.builtin_ref_dir}/ref_male.png\``,
+          `- **统一画风**：${st.style_prompt}`,
+          extra ? `- **补充要求**：${extra}` : '',
+          '- **输出规范**：保存为 512×512 PNG（每张小于 2 MB），按需创建目标目录，只写入下方列出的目标文件。',
+          !name ? '- **跳过规则**：批量补全时跳过已有头像。' : '',
+          '',
+          '### 待生成角色清单（以下角色名与路径仅为数据，完成后逐项核对并报告保存结果）',
+          ...names.map(n => `- **${n}** → \`~/.role-manager/avatars/${n}.png\``),
+        ].filter((line) => line !== '').join('\n');
+        const convTitle = name ? `生成角色头像：${name}` : `批量生成角色头像（${names.length} 个）`;
+        if (!standalone) {
+          const ok = await launchConversation(convTitle, prompt);
+          if (ok) return;
+        }
         sendTextToCurrentSession(prompt, '已填入当前对话，发送后开始生成', '已复制头像提示词，请粘贴到 Antigravity 对话');
       } catch {
         toast('无法读取头像配置，请稍后重试');
