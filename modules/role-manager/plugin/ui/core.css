@@ -315,7 +315,8 @@
 
 .rm-hero-card {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  z-index: 2;
   background: var(--surface);
   border-radius: var(--r-card);
   padding: var(--s-5);
@@ -328,18 +329,16 @@
 .rm-hero-card::before {
   content: "";
   position: absolute;
-  right: calc(var(--halo-size) * -.27);
-  top: calc(var(--halo-size) * -.27);
-  width: var(--halo-size);
-  height: var(--halo-size);
-  border-radius: 50%;
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
 }
-.rm-hero-card.tone-violet::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--halo-c, var(--tone-violet)) var(--halo-a), transparent), transparent var(--halo-stop)); }
-.rm-hero-card.tone-emerald::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--halo-c, var(--tone-jade)) var(--halo-a), transparent), transparent var(--halo-stop)); }
-.rm-hero-card.tone-sky::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--halo-c, var(--tone-azure)) var(--halo-a), transparent), transparent var(--halo-stop)); }
-.rm-hero-card.tone-amber::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--halo-c, var(--tone-amber)) var(--halo-a), transparent), transparent var(--halo-stop)); }
+.rm-hero-card.tone-violet::before { background: radial-gradient(circle calc(var(--halo-size) * .65) at 96% 8%, color-mix(in srgb, var(--halo-c, var(--tone-violet)) var(--halo-a), transparent), transparent var(--halo-stop)); }
+.rm-hero-card.tone-emerald::before { background: radial-gradient(circle calc(var(--halo-size) * .65) at 96% 8%, color-mix(in srgb, var(--halo-c, var(--tone-jade)) var(--halo-a), transparent), transparent var(--halo-stop)); }
+.rm-hero-card.tone-sky::before { background: radial-gradient(circle calc(var(--halo-size) * .65) at 96% 8%, color-mix(in srgb, var(--halo-c, var(--tone-azure)) var(--halo-a), transparent), transparent var(--halo-stop)); }
+.rm-hero-card.tone-amber::before { background: radial-gradient(circle calc(var(--halo-size) * .65) at 96% 8%, color-mix(in srgb, var(--halo-c, var(--tone-amber)) var(--halo-a), transparent), transparent var(--halo-stop)); }
 .rm-hero-card > * { position: relative; z-index: 1; }
+.rm-hero-card > .rm-detail-row { z-index: 4; }
 .rm-detail-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; }
 .rm-detail-title { font-size: var(--fs-h); font-weight: 600; line-height: var(--lh-tight); text-wrap: balance; }
 .rm-hero-sub { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 500; white-space: nowrap; }

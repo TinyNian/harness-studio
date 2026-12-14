@@ -2623,7 +2623,7 @@
                   <div class="rm-menu-wrap">
                     <button type="button" class="h-ibtn h-ibtn--sm" data-toggle-menu="detail" title="更多操作" aria-label="更多操作"><i class="h-i" data-i="more" data-s="16"></i></button>
                     ${state.openMenu === 'detail' ? `
-                      <div class="rm-menu">
+                      <div class="h-menu h-glass h-glass--pop rm-menu">
                         <button type="button" class="rm-menu-item" data-action="send_role_to_session"><span>带背景填入当前对话</span><span class="rm-menu-sub">直接讨论</span></button>
                         <button type="button" class="rm-menu-item" data-action="toggle_team_publish"><span>提交到团队</span><span class="rm-menu-sub">专家库同步</span></button>
                         <button type="button" class="rm-menu-item" data-action="eval_role"><span>新窗试考（测边界）</span><span class="rm-menu-sub">2 题验收</span></button>
@@ -2832,7 +2832,7 @@
                   ${activeIsExtra ? esc(activeChinese) : `其他 (${extraFiles.length})`} ▾
                 </button>
                 ${state.openMenu === 'extra_files' ? `
-                  <div class="rm-menu" style="max-height:280px;overflow-y:auto;">
+                  <div class="h-menu h-glass h-glass--pop rm-menu" style="max-height:280px;overflow-y:auto;">
                     ${extraFiles.map((f) => {
                       const lbl = fileChineseLabel(f.path);
                       const tip = `${f.path}${fileTooltip(f.path) ? ` · ${fileTooltip(f.path)}` : ''}`;
