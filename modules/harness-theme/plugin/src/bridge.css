@@ -96,8 +96,10 @@ body[data-harness-theme="1"] [data-testid="sidebar-split"] > div:first-child {
   box-shadow: inset -1px 0 0 var(--line) !important;
 }
 
-/* 左侧栏新建对话按钮：墨色/春带彩实底胶囊 + --sh-ink，锁死 hover 态避免被原生样式盖白 */
+/* 左侧栏新建对话按钮：墨色/春带彩实底胶囊 + --sh-ink，锁死 hover 态避免被原生样式盖白；补齐上边距使胶囊与顶栏、下方导航项视觉居中对称 */
 body[data-harness-theme="1"] [data-testid="new-conversation-button"] {
+  margin-top: 6px !important;
+  margin-bottom: 6px !important;
   border-radius: var(--r-pill) !important;
   background: var(--ink-bg) !important;
   color: var(--on-ink) !important;
