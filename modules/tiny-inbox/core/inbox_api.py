@@ -883,6 +883,7 @@ def make_handler(token: str, sync_callback: Callable[[], dict[str, Any]] | None 
                         "pid": os.getpid(),
                         "counts": counts,
                         "channels": state.get("health") or {},
+                        "lark_quota": state.get("lark_quota") or {},
                         "watcher": {
                             "state": watcher_state,
                             "model": ((rules.get("runner") or {}).get("model") or ""),

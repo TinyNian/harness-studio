@@ -67,6 +67,7 @@ core/      消息内核（Python，只用标准库）：存储、接口服务、
 plugin/    Antigravity 插件和共用界面（plugin/ui 同时是独立网页端）
 config/    规则、人格、邮箱账号的示例
 tools/     沙盒后台和模拟宿主页
+tests/     离线单元测试（覆盖飞书长连接、增量补查、核对、熔断与去重）
 docs/      开发说明
 ```
 
@@ -76,7 +77,7 @@ docs/      开发说明
 - 助手值守的模型调用只支持 `agy`，换别的要改 `core/feishu_watcher.py` 里的 `run_decision_runner`。
 - 时区写死 `Asia/Shanghai`。
 - 回复、图片代取、头像三处在 `core/inbox_api.py` 里仍按飞书和邮箱直接分支，没有走来源适配器。
-- 没有自动化测试。
+- 飞书采集与值守核心逻辑已覆盖离线单元测试（`python3 -m unittest discover -s tests`），前端 UI 仍需通过 `tools/sandbox.py` 人工验收。
 
 ## 许可
 

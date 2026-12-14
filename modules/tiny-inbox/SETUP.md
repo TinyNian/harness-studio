@@ -51,6 +51,9 @@ lark-cli auth login --scope "im:message.send_as_user"
 ```
 
 - `config.json` 的 `lark`：`self_open_id` 填主人的 open_id，`self_bot_ids` 填助手机器人的 app_id 和 open_id，`users` 和 `chats` 填要收哪些人的私聊、哪些群。不用飞书就把 `enabled` 设为 `false`。
+  - 默认采集机制：**长连接实时接收 + 3 分钟批量搜索变化 + 每小时逐会话固定窗口核对**。同一个应用只建一条 `im.message.receive_v1` 长连接，本地按 `message_id` 去重后分发给收件箱与值守；私聊与机器人看不到的群用用户身份批查缓存私聊 ID，按白名单批量搜近期变化并只拉有动静的会话，每小时再按各自游标重叠回读、升序翻页核对（写库成功后才推进进度，遇到月度额度耗尽错误 `99991403` 自动停止空重试）。
+  - 已有独立机器人长连接进程的用户：默认 `external_bot_mode: "auto"` 会在检测到外部连接冲突时自动退避并停用本地重复回复，仅做收件箱补查入库；也可显式设为 `"coexist"` 明确由外部机器人负责回复。
+  - 老用户升级：无需清空 `~/.agent-inbox/inbox.db` 或 `state.json`，启动后会自动忽略旧版高频 `poll_interval_sec` 并从历史记录预热私聊 `chat_id` 与会话游标。
 - `~/.agent-inbox/rules.json`：`identity` 填同样的 ID；`channels.auto_reply_chat_ids` 是允许助手开口的群，`task_only_chat_ids` 是只记待办不回复的群。问主人：哪些群可以让助手开口。没列进去的群助手不会回复。
 
 ## 4. 助手的值守人格
