@@ -395,7 +395,7 @@ test('theme-bus 与 ui-kit 浏览器态联动、自定义强调色与纯 DOM 下
   assert.ok(pickerHtml.includes('data-hskin-pick="suite:her"'));
   assert.ok(pickerHtml.includes('data-hskin-pick="family:archive"'));
   assert.ok(pickerHtml.includes('data-hskin-pick="family:mochi"'));
-  assert.ok(pickerHtml.includes('恢复跟随全局'));
+  assert.ok(pickerHtml.includes('恢复全局'));
   assert.equal(pickerHtml.includes('h-dd__list'), false, '模块内皮肤区不应再包含嵌套滚动下拉');
   assert.equal(/<select\b/i.test(pickerHtml), false);
 

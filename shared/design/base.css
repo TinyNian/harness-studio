@@ -369,73 +369,73 @@ textarea.h-input { height: auto; min-height: 72px; padding: 8px 12px; border-rad
 .h-dd__swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); }
 .h-dd__chk { flex: none; display: inline-flex; align-items: center; color: var(--acc); font-size: 12px; font-weight: 700; }
 
-/* 统一模块内极简皮肤选择器（零嵌套下拉、零滚动条、一键直选） */
-.h-sk { display: flex; flex-direction: column; gap: 7px; width: 100%; min-width: 224px; padding: 2px 0; }
-.h-sk__hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
-.h-sk__title { font: 500 11.5px/1.2 var(--sans); color: var(--ink-3); }
-.h-sk__status { font: 400 11px/1.2 var(--sans); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.h-sk__reset {
-  border: 0; background: transparent; color: var(--acc); padding: 2px 6px; margin-right: -4px;
-  border-radius: var(--r-xs); font: 500 11px/1.2 var(--sans); cursor: pointer; flex: none;
-  transition: background var(--t1);
+/* 统一模块内极简皮肤选择器（单行 5 色球，零嵌套下拉、零滚动条、高特异性隔离模块样式） */
+.h-sk { display: flex; flex-direction: column; gap: 7px; width: 100%; min-width: 224px; padding: 2px 0; box-sizing: border-box; }
+.h-sk__hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
+.h-sk__title { font: 500 11.5px/1.2 var(--sans); color: var(--ink-3); white-space: nowrap; flex: none; }
+.h-sk__acts { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.h-sk__status { font: 400 11px/1.2 var(--sans); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-hskin-picker] button.h-sk__reset,
+[data-hskin-picker] button.h-sk__link {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; height: 20px; padding: 0 5px; margin: 0; border: 0;
+  border-radius: 5px; background: transparent; white-space: nowrap; flex: none;
+  font: 500 11px/1 var(--sans); cursor: pointer; transition: background var(--t1), color var(--t1);
 }
-.h-sk__reset:hover { background: var(--acc-soft); }
-.h-sk__reset:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--acc-soft); }
-.h-sk__grid { display: flex; flex-wrap: wrap; gap: 5px; }
-.h-sk__chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px;
-  border: 0; border-radius: 7px; background: var(--fill-1); color: var(--ink-2);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font: 500 11.5px/1 var(--sans); cursor: pointer; white-space: nowrap;
-  transition: background var(--t1), color var(--t1), box-shadow var(--t1);
+[data-hskin-picker] button.h-sk__reset { color: var(--acc); }
+[data-hskin-picker] button.h-sk__reset:hover { background: var(--acc-soft); }
+[data-hskin-picker] button.h-sk__link { color: var(--ink-3); }
+[data-hskin-picker] button.h-sk__link:hover { background: var(--fill-1); color: var(--ink); }
+.h-sk__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; width: 100%; }
+[data-hskin-picker] button.h-sk__chip {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; height: auto; min-height: 0; padding: 5px 2px 4px; margin: 0;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink-3);
+  font: 500 10.5px/1.1 var(--sans); text-align: center; white-space: nowrap;
+  cursor: pointer; transition: background var(--t1), color var(--t1);
 }
-.h-sk__chip:hover { background: var(--fill-2); color: var(--ink); }
-.h-sk__chip:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 2px var(--acc-soft); }
-.h-sk__chip.is-follow {
-  background: var(--raise); color: var(--ink);
-  box-shadow: none; outline: 1px dashed var(--line-2); outline-offset: -1px;
-}
-.h-sk__chip.is-on {
-  background: var(--raise); color: var(--ink); font-weight: 600;
-  box-shadow: inset 0 0 0 1.5px var(--acc), 0 1px 2px rgba(var(--shade), .08);
-}
-.h-sk__dot {
-  width: 9px; height: 9px; border-radius: 50%; flex: none;
+[data-hskin-picker] button.h-sk__chip:hover { background: var(--fill-1); color: var(--ink); }
+[data-hskin-picker] button.h-sk__chip:focus-visible { outline: none; background: var(--fill-1); }
+[data-hskin-picker] button.h-sk__chip.is-follow { color: var(--ink); }
+[data-hskin-picker] button.h-sk__chip.is-on { background: var(--fill-1); color: var(--ink); font-weight: 600; }
+.h-sk__orb {
+  width: 20px; height: 20px; border-radius: 50%; flex: none;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14);
+  transition: transform var(--t1), box-shadow var(--t1);
+}
+[data-hskin-picker] button.h-sk__chip:hover .h-sk__orb { transform: scale(1.06); }
+[data-hskin-picker] button.h-sk__chip.is-follow .h-sk__orb {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14), 0 0 0 2px var(--raise), 0 0 0 3.2px var(--ink-3);
+}
+[data-hskin-picker] button.h-sk__chip.is-on .h-sk__orb {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14), 0 0 0 2px var(--raise), 0 0 0 3.5px var(--acc);
 }
 .h-sk__sub {
-  display: flex; flex-direction: column; gap: 5px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding-top: 6px; border-top: 1px solid var(--line);
 }
-.h-sk__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.h-sk__lbl { font: 500 11px/1 var(--sans); color: var(--ink-3); flex: none; }
-.h-sk__dots { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.h-sk__vbtn {
-  display: inline-flex; align-items: center; gap: 4px; height: 23px; padding: 0 7px;
-  border: 0; border-radius: 6px; background: transparent; color: var(--ink-2);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font: 500 11px/1 var(--sans); cursor: pointer; transition: background var(--t1), color var(--t1), box-shadow var(--t1);
+.h-sk__lbl { font: 500 11px/1 var(--sans); color: var(--ink-3); white-space: nowrap; flex: none; }
+.h-sk__dots { display: inline-flex; align-items: center; gap: 6px; }
+[data-hskin-picker] button.h-sk__vbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; margin: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: pointer; flex: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16);
+  transition: transform var(--t1), box-shadow var(--t1);
 }
-.h-sk__vbtn:hover { background: var(--fill-2); color: var(--ink); }
-.h-sk__vbtn.is-on {
-  background: var(--raise); color: var(--ink); font-weight: 600;
-  box-shadow: inset 0 0 0 1.5px var(--acc);
+[data-hskin-picker] button.h-sk__vbtn:hover { transform: scale(1.1); }
+[data-hskin-picker] button.h-sk__vbtn.is-on {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16), 0 0 0 1.5px var(--raise), 0 0 0 3px var(--ink);
 }
 .h-sk__seg {
-  display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px;
+  display: inline-flex; gap: 1px; padding: 2px; border-radius: 6px; flex: none;
   background: var(--fill-1); box-shadow: inset 0 0 0 1px var(--line);
 }
-.h-sk__seg > button {
-  height: 20px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent;
-  color: var(--ink-3); font: 500 11px/1 var(--sans); cursor: pointer;
-  transition: background var(--t1), color var(--t1);
+[data-hskin-picker] .h-sk__seg > button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; height: 19px; padding: 0 6px; margin: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--ink-3); font: 500 10.5px/1 var(--sans);
+  white-space: nowrap; cursor: pointer; transition: background var(--t1), color var(--t1);
 }
-.h-sk__seg > button:hover { color: var(--ink); }
-.h-sk__seg > button.is-on { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(var(--shade), .08); }
-.h-sk__ft { display: flex; justify-content: flex-end; padding-top: 2px; }
-.h-sk__link {
-  border: 0; background: transparent; color: var(--ink-3); padding: 2px 4px; margin-right: -4px;
-  border-radius: var(--r-xs); font: 500 11px/1.2 var(--sans); cursor: pointer;
-  transition: color var(--t1), background var(--t1);
-}
-.h-sk__link:hover { color: var(--ink); background: var(--fill-1); }
+[data-hskin-picker] .h-sk__seg > button:hover { color: var(--ink); }
+[data-hskin-picker] .h-sk__seg > button.is-on { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(var(--shade), .08); }

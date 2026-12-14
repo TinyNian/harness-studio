@@ -343,7 +343,7 @@
   }
 
   /**
-   * 渲染统一的单模块极简皮肤芯片区（零嵌套下拉、零滚动条、一键直选）。
+   * 渲染统一的单模块极简皮肤选择器（单行 5 色球，零嵌套下拉、零滚动条）。
    */
   function renderModuleSkinPicker(moduleId, _openDropName, opts = {}) {
     const UI = root.HarnessUI;
@@ -353,11 +353,11 @@
     const globalShort = currentState.global.enabled ? formatShortLabel(currentState.global) : '系统';
 
     const styleChips = [
-      { id: 'suite:her', label: '素白', dot: '#f4f4f6' },
+      { id: 'suite:her', label: '素白', dot: 'linear-gradient(180deg,#ffffff,#ededf0)' },
       { id: 'suite:spring', label: '春带彩', dot: 'linear-gradient(135deg,#c9b4ff,#f3d88e,#7ee6c4)' },
-      { id: 'suite:night', label: '暗夜', dot: '#1e2028' },
-      { id: 'family:archive', label: '档案', dot: '#ff6b00' },
-      { id: 'family:mochi', label: '麻薯', dot: 'linear-gradient(135deg,#ff7e6b,#7364ff)' },
+      { id: 'suite:night', label: '暗夜', dot: 'linear-gradient(180deg,#2c303a,#14161b)' },
+      { id: 'family:archive', label: '档案', dot: 'linear-gradient(135deg,#f5f5f2 0 52%,#ff6b00 52% 100%)' },
+      { id: 'family:mochi', label: '麻薯', dot: 'linear-gradient(135deg,#ff9a8b,#8ec5fc)' },
     ];
 
     const activeStyleId = eff.family === 'archive'
@@ -369,44 +369,48 @@
     const chipsHtml = styleChips.map((c) => {
       const hit = c.id === activeStyleId;
       const cls = ['h-sk__chip', hit ? (overridden ? 'is-on' : 'is-follow') : ''].filter(Boolean).join(' ');
-      return `<button type="button" class="${cls}" data-hskin-pick="${c.id}" aria-pressed="${hit ? 'true' : 'false'}"><span class="h-sk__dot" style="background:${c.dot}"></span><span>${c.label}</span></button>`;
+      return `<button type="button" class="${cls}" data-hskin-pick="${c.id}" title="${c.label}" aria-pressed="${hit ? 'true' : 'false'}"><span class="h-sk__orb" style="background:${c.dot}"></span><span>${c.label}</span></button>`;
     }).join('');
 
     let subHtml = '';
     if (eff.family === 'mochi' || eff.family === 'archive') {
-      const parts = [];
-      if (eff.family === 'mochi') {
-        const mochiShort = [
-          { id: 'cloud', label: '云朵', dot: '#318eff' },
-          { id: 'peach', label: '白桃', dot: '#ff7e6b' },
-          { id: 'sesame', label: '芝麻', dot: '#222226' },
-          { id: 'candy', label: '糖果', dot: '#7364ff' },
-        ];
-        parts.push(`<div class="h-sk__dots">${mochiShort.map((v) => `
-          <button type="button" class="h-sk__vbtn${eff.variant === v.id ? ' is-on' : ''}" data-hskin-var="${v.id}" aria-pressed="${eff.variant === v.id ? 'true' : 'false'}"><span class="h-sk__dot" style="background:${v.dot}"></span><span>${v.label}</span></button>
-        `).join('')}</div>`);
-      }
       const modes = [
         { id: 'auto', label: '自动' },
         { id: 'light', label: '浅' },
         { id: 'dark', label: '深' },
       ];
-      parts.push(`<div class="h-sk__row"><span class="h-sk__lbl">明暗</span><div class="h-sk__seg" role="group" aria-label="明暗模式">${modes.map((m) => `
+      const segHtml = `<div class="h-sk__seg" role="group" aria-label="明暗模式">${modes.map((m) => `
         <button type="button" class="${eff.appearance === m.id ? 'is-on' : ''}" data-hskin-app="${m.id}" aria-pressed="${eff.appearance === m.id ? 'true' : 'false'}">${m.label}</button>
-      `).join('')}</div></div>`);
-      subHtml = `<div class="h-sk__sub">${parts.join('')}</div>`;
+      `).join('')}</div>`;
+
+      if (eff.family === 'mochi') {
+        const mochiDots = [
+          { id: 'cloud', label: '云朵', dot: '#318eff' },
+          { id: 'peach', label: '白桃', dot: '#ff7e6b' },
+          { id: 'sesame', label: '芝麻', dot: '#222226' },
+          { id: 'candy', label: '糖果', dot: '#7364ff' },
+        ];
+        const dotsHtml = `<div class="h-sk__dots">${mochiDots.map((v) => `
+          <button type="button" class="h-sk__vbtn${eff.variant === v.id ? ' is-on' : ''}" data-hskin-var="${v.id}" style="background:${v.dot}" title="麻薯 · ${v.label}" aria-label="${v.label}" aria-pressed="${eff.variant === v.id ? 'true' : 'false'}"></button>
+        `).join('')}</div>`;
+        subHtml = `<div class="h-sk__sub">${dotsHtml}${segHtml}</div>`;
+      } else {
+        subHtml = `<div class="h-sk__sub"><span class="h-sk__lbl">明暗</span>${segHtml}</div>`;
+      }
     }
 
-    const headRight = overridden
-      ? '<button type="button" class="h-sk__reset" data-hskin-follow="1">恢复跟随全局</button>'
-      : `<span class="h-sk__status">跟随全局 · ${esc(globalShort)}</span>`;
-
     const hasGlobalSettings = Boolean(!opts.hideGlobalLink && root.__harnessStudio && typeof root.__harnessStudio.open === 'function');
-    const footHtml = hasGlobalSettings
-      ? '<div class="h-sk__ft"><button type="button" class="h-sk__link" data-hskin-global="1">全局外观设置 ↗</button></div>'
-      : '';
+    const rightParts = [];
+    if (overridden) {
+      rightParts.push('<button type="button" class="h-sk__reset" data-hskin-follow="1" title="恢复跟随全局主题">恢复全局</button>');
+    } else {
+      rightParts.push(`<span class="h-sk__status">跟随全局 · ${esc(globalShort)}</span>`);
+    }
+    if (hasGlobalSettings) {
+      rightParts.push('<button type="button" class="h-sk__link" data-hskin-global="1" title="打开全局外观设置">全局 ↗</button>');
+    }
 
-    return `<div class="h-sk" data-hskin-picker="${esc(moduleId)}"><div class="h-sk__hd"><span class="h-sk__title">外观</span>${headRight}</div><div class="h-sk__grid">${chipsHtml}</div>${subHtml}${footHtml}</div>`;
+    return `<div class="h-sk" data-hskin-picker="${esc(moduleId)}"><div class="h-sk__hd"><span class="h-sk__title">外观</span><span class="h-sk__acts">${rightParts.join('')}</span></div><div class="h-sk__grid">${chipsHtml}</div>${subHtml}</div>`;
   }
 
   /**
