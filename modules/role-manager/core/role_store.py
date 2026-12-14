@@ -2155,7 +2155,7 @@ def discover_project_candidates() -> dict[str, Any]:
     """Scan the active workspace and configured project roots for projects suitable for a PM role."""
     cfg = load_config()
     workspace = _expand(cfg.get("workspaceDir") or "")
-    roles = scan_roles()
+    roles = list_roles().get("active") or []
     registered_roots: set[str] = set()
     registered_pm_dirs: set[str] = set()
     for r in roles:
@@ -2367,7 +2367,7 @@ def init_project_manager(project_root: str, name: str = "") -> dict[str, Any]:
         save_config({"projects": projects})
 
     # Resolve the newly scanned role id so UI can select it immediately
-    roles = scan_roles()
+    roles = list_roles().get("active") or []
     matched = next(
         (r for r in roles if r.get("org_tier") == "project" and str(r.get("real_path") or "") == pm_real_str),
         None,
