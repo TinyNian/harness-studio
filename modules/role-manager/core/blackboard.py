@@ -252,7 +252,7 @@ def get_l0_snapshot(
                 return disk, True
 
     # Refresh outside lock or under lock? Refresh in parallel then commit under lock
-    plugin_members = [m for m in members if m.get("plugin_id") and m.get("plugin_id") != "tiemei"]
+    plugin_members = [m for m in members if m.get("plugin_id") and m.get("plugin_id") != "main-assistant"]
     plugins_map: dict[str, dict[str, Any]] = {}
 
     if brief_fetcher and plugin_members:
@@ -306,7 +306,7 @@ def update_plugin_entry(
     path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Incrementally update a single plugin's L0 entry after an on-demand L1 fetch."""
-    if not plugin_id or plugin_id == "tiemei":
+    if not plugin_id or plugin_id == "main-assistant":
         return {}
     fp = blackboard_path(path)
     with _BOARD_LOCK:

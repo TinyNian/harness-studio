@@ -90,7 +90,7 @@
   }
 
   const NATIVE_MODULES = [
-    { key: 'identity', label: '总入口', path: 'identity.md', desc: '唤醒方式、开工顺序、权限分级与常量变量边界' },
+    { key: 'identity', label: '总入口', path: 'identity.md', altPaths: ['agent.md'], desc: '唤醒方式、开工顺序、权限分级与常量变量边界' },
     { key: 'soul', label: '灵魂', path: 'SOUL.md', altPaths: ['space/SOUL.md'], desc: '站位、价值排序、真实好例子与明确不做的事' },
     { key: 'memory', label: '长期记忆', path: 'MEMORY.md', altPaths: ['space/memory/MEMORY.md'], desc: '跨任务复用的结论与偏好（上限 15 KB）' },
     { key: 'wish', label: '意见本', path: 'WISH.md', desc: '记录使用反馈与踩坑，攒够条数确认后改规则' },
@@ -101,7 +101,7 @@
   ];
 
   const PROJECT_MODULES = [
-    { key: 'identity', label: '总入口', path: 'identity.md', desc: '项目经理定位、唤醒词、开工顺序与边界' },
+    { key: 'identity', label: '总入口', path: 'identity.md', altPaths: ['agent.md'], desc: '项目经理定位、唤醒词、开工顺序与边界' },
     { key: 'milestones', label: '里程碑', path: 'MILESTONES.md', altPaths: ['runtime/board-data.json'], desc: '按交付日期倒推的关键节点、前置依赖、责任人与状态' },
     { key: 'timeline', label: '时间线', path: 'TIMELINE.md', desc: '完整留存项目从启动、推进到每次拍板的决策脉络' },
     { key: 'memory', label: '长期记忆', path: 'MEMORY.md', altPaths: ['space/memory/MEMORY.md'], desc: '阶段复盘与防坑经验沉淀（上限 15 KB）' },
@@ -112,21 +112,34 @@
   ];
 
   const SHELL_MODULES = [
-    { key: 'identity', label: '总入口', path: 'identity.md', desc: '外部仓库轻外壳的唤醒方式、开工顺序与边界' },
+    { key: 'identity', label: '总入口', path: 'identity.md', altPaths: ['agent.md'], desc: '外部仓库轻外壳的唤醒方式、开工顺序与边界' },
     { key: 'repo_plug', label: '仓库接驳', path: 'repo-plug.json', desc: '上游 GitHub 仓库地址、本地路径与同步命令' },
     { key: 'coupling', label: '嵌入规则', path: 'harness-coupling.md', desc: '定义外部仓库产出放哪、怎么命名与汇报格式' },
     { key: 'user_profile', label: '个人配置', path: 'user-profile.md', desc: '本机路径与个人偏好（共享时不打包）' },
   ];
 
+  const TIERS = { partner: '搭档', plugin: '插件', expert: '专家', project: '项目' };
+  const STORAGE = { native: '原生自包含', shell: '仓库轻外壳', symlink: '外挂软链', partner: '工作区根目录', plugin: '插件目录', project: '项目目录' };
+
+  function tierOf(r) {
+    return r.org_tier || (r.is_plugin_persona ? 'plugin' : TIERS[r.kind] ? r.kind : 'expert');
+  }
+
+  function pluginStatus(r) {
+    return r.plugin_enabled === true ? '已启用' : r.plugin_enabled === false ? '未启用' : '状态未知';
+  }
+
   const PLUGIN_MODULES = [
-    { key: 'persona', label: '人格入口', path: 'PERSONA.md', desc: '插件人格外显定位、唤醒词、面板同构职能与产品经理边界' },
+    { key: 'persona', label: '出厂设定（只读）', path: 'PERSONA.md', desc: '随插件更新，不能在面板里改写' },
+    { key: 'override', label: '本机个人定制（可编辑）', path: '@override', optionalOnly: true, desc: '只保存在这台电脑上' },
     { key: 'wish', label: '意见本', path: 'WISH.md', optionalOnly: true, desc: '记录本插件人格的协作反馈与迭代问题' },
     { key: 'readme', label: '说明文档', path: 'README.md', optionalOnly: true, desc: '插件简介、架构与安装说明' },
     { key: 'manifest', label: '插件配置', path: 'plugin/plugin.json', optionalOnly: true, desc: '插件名称、版本与挂载配置' },
   ];
 
   const EXTRA_LABELS = {
-    'persona.md': '人格入口',
+    'persona.md': '出厂设定（只读）',
+    '@local/persona.md': '原角色设定（只读）',
     'plugin/plugin.json': '插件配置',
     'readme.md': '说明文档',
     'version.json': '版本记录',
@@ -175,7 +188,7 @@
   }
 
   const DOC_HINTS = {
-    'persona.md': '插件人格入口：定义全局 @@ 唤醒、面板同构职能、跨插件协作边界与产品经理职责',
+    'persona.md': '出厂设定（只读），包含唤醒词、职责和协作边界',
     'plugin/plugin.json': '插件清单：声明插件名称、版本、图标与 Sidecar 配置',
     'identity.md': '角色总入口：定义唤醒方式、开工读取顺序、权限分级与常量变量边界',
     'soul.md': '角色灵魂：定义站位、价值排序、真实好例子、汇报格式与明确不做的事',
@@ -272,6 +285,14 @@
       if (base.endsWith('.md')) return '角色说明文档：记录该角色的补充约定或专项规则';
     }
     return '';
+  }
+
+  function documentPath(role, path) {
+    if (path === '@override') return role.override_file;
+    if (path === '@local/PERSONA.md') return `${role.real_path}/PERSONA.md`;
+    if (path === 'PERSONA.md' && role.persona_file) return role.persona_file;
+    if (path.startsWith('@project/') && role.project_root) return `${role.project_root}/${path.slice(9)}`;
+    return `${role.real_path}/${path}`;
   }
 
   function fileChineseLabel(relPath) {
@@ -535,10 +556,10 @@
       skin: initialSavedSkin || 'auto',
       hostTheme: 'her',
       skinManual: initialSavedSkin !== 'auto',
-      view: 'channel', // channel | detail | wizard | settings | ideas | insights | repo_import
-      filter: 'plugin',  // plugin | native | project | external | archived | all
+      view: 'detail', // channel | detail | wizard | settings | ideas | insights | repo_import
+      filter: 'all',
       query: '',
-      openMenu: '',   // '' | 'global' | 'detail' | 'filter_more'
+      openMenu: '',   // '' | 'global' | 'detail' | 'extra_files' | 'filters' | 'skin'
       configured: true,
       roles: [],
       archivedRoles: [],
@@ -725,7 +746,7 @@
     function confirmDiscardDirty(actionDesc = '继续此操作') {
       if (!state.fileDirty) return true;
       const ok = window.confirm(
-        `当前文档「${state.activeFile || '未命名文档'}」有未保存的修改，${actionDesc}将丢失未保存内容。\n\n确定放弃修改并继续吗？`
+        `当前文档「${fileChineseLabel(state.activeFile) || '未命名文档'}」有未保存的修改，${actionDesc}将丢失未保存内容。\n\n确定放弃修改并继续吗？`
       );
       if (ok) {
         state.fileDirty = false;
@@ -759,7 +780,7 @@
     }
 
     function syncMemoryBar(sizeBytes) {
-      if (!state.activeFile || !state.activeFile.endsWith('MEMORY.md')) return;
+      if (!state.activeFile || !state.activeFile.toUpperCase().endsWith('MEMORY.MD')) return;
       if (typeof sizeBytes !== 'number' || Number.isNaN(sizeBytes)) return;
       const kb = Math.round((sizeBytes / 1024) * 100) / 100;
       const pct = Math.round(Math.min(999, (sizeBytes / (15 * 1024)) * 100) * 10) / 10;
@@ -903,14 +924,13 @@
       state.counts = res.counts || state.counts;
       if (typeof onCountsChange === 'function') onCountsChange(state.counts);
 
-      if (!state.configured && state.view === 'detail') {
+      if (!state.configured && !state.roles.length && state.view === 'detail') {
         await loadConfig();
         state.view = 'settings';
       } else if (state.view === 'detail') {
-        const all = state.roles.concat(state.archivedRoles);
-        if (!keepSelection || !all.some((r) => r.id === state.selectedId)) {
-          const vis = filteredList();
-          state.selectedId = vis[0]?.id || state.roles[0]?.id || state.archivedRoles[0]?.id || '';
+        const visible = filteredList();
+        if (!keepSelection || !visible.some((r) => r.id === state.selectedId)) {
+          state.selectedId = visible[0]?.id || '';
         }
         if (state.selectedId) {
           await loadDetail(state.selectedId, { skipDirtyCheck: true });
@@ -950,6 +970,7 @@
     async function loadDetail(roleId, opts = {}) {
       if (!opts.skipDirtyCheck && !confirmDiscardDirty('切换角色')) return;
       const seq = ++detailReqSeq;
+      ++fileReqSeq;
       state.selectedId = roleId;
       state.fileDirty = false;
       state.editMode = false;
@@ -964,8 +985,8 @@
       }
       state.detail = res;
       state.activeFile = res.default_file || '';
-      state.fileContent = res.default_content || '';
-      state.fileMtimeNs = res.default_mtime_ns ?? null;
+      state.fileContent = res.default_preview ?? res.default_content ?? '';
+      state.fileMtimeNs = res.default_revision ?? res.default_mtime_ns ?? null;
       render();
     }
 
@@ -981,8 +1002,8 @@
         return;
       }
       state.activeFile = relPath;
-      state.fileContent = res.content || '';
-      state.fileMtimeNs = res.mtime_ns ?? null;
+      state.fileContent = res.preview ?? res.content ?? '';
+      state.fileMtimeNs = res.revision ?? res.mtime_ns ?? null;
       state.fileDirty = false;
       state.editMode = Boolean(enterEdit);
       render();
@@ -1000,15 +1021,27 @@
       const detailRes = await rpc('role_detail', { id: state.selectedId });
       if (detailRes?.ok) state.detail = detailRes;
       state.activeFile = res.path;
-      state.fileContent = res.content || '';
-      state.fileMtimeNs = res.mtime_ns ?? null;
+      state.fileContent = res.preview ?? res.content ?? '';
+      state.fileMtimeNs = res.revision ?? res.mtime_ns ?? null;
       state.fileDirty = false;
       state.editMode = true;
       render();
     }
 
+    function canEditFile() {
+      const role = state.detail?.role;
+      const file = state.detail?.files?.find((f) => f.path === state.activeFile);
+      return role && role.id === state.selectedId && file && !role.archived && !file.readonly
+        && tierOf(role) !== 'partner' && !role.readonly_files?.includes(state.activeFile)
+        && (tierOf(role) !== 'plugin' || state.activeFile === '@override' ||
+          (role.kind !== 'plugin' && state.activeFile !== 'PERSONA.md'));
+    }
+
     async function saveCurrentFile(force = false) {
-      if (!state.selectedId || !state.activeFile) return;
+      if (!canEditFile()) return;
+      const editingRole = state.selectedId;
+      const editingPath = state.activeFile;
+      const content = state.fileContent;
       const res = await rpc('role_file_write', {
         id: state.selectedId,
         path: state.activeFile,
@@ -1016,10 +1049,11 @@
         expected_mtime_ns: force ? null : state.fileMtimeNs,
         force: Boolean(force),
       });
+      if (state.selectedId !== editingRole || state.activeFile !== editingPath) return;
       if (!res?.ok) {
         if (res?.conflict) {
           const overwrite = window.confirm(
-            `「${state.activeFile}」已被外部修改（可能由后台 Agent 或其他编辑器写入）。\n\n点「确定」强制覆盖保存当前内容；\n点「取消」可选择重新加载外部最新版本。`
+            `「${fileChineseLabel(state.activeFile)}」已被外部修改（可能由后台 Agent 或其他编辑器写入）。\n\n点「确定」强制覆盖保存当前内容；\n点「取消」可选择重新加载外部最新版本。`
           );
           if (overwrite) {
             await saveCurrentFile(true);
@@ -1037,11 +1071,11 @@
         toast(res?.error || '保存失败');
         return;
       }
-      state.fileMtimeNs = res.mtime_ns ?? state.fileMtimeNs;
-      state.fileDirty = false;
+      state.fileMtimeNs = res.revision ?? res.mtime_ns ?? state.fileMtimeNs;
+      state.fileDirty = content !== state.fileContent;
       syncDirtyBadge();
-      syncMemoryBar(res.size);
-      toast(res.warning ? `已保存（注意：${res.warning}）` : `已保存 ${state.activeFile}`);
+      if (!state.fileDirty) syncMemoryBar(res.size);
+      toast(res.warning ? `已保存（注意：${res.warning}）` : `已保存 ${fileChineseLabel(state.activeFile)}`);
     }
 
     async function submitWish() {
@@ -1633,20 +1667,16 @@
       const src = state.filter === 'archived' ? state.archivedRoles : state.roles;
       const q = state.query.trim().toLowerCase();
       const list = src.filter((r) => {
-        if (state.filter === 'plugin') {
-          if (r.category !== 'plugin' && !r.is_plugin_persona) return false;
-        } else if (state.filter === 'external') {
-          if (r.kind !== 'symlink' && r.kind !== 'shell') return false;
-        } else if (state.filter !== 'all' && state.filter !== 'archived' && r.kind !== state.filter) {
-          return false;
-        }
+        if (!['all', 'archived'].includes(state.filter) && tierOf(r) !== state.filter) return false;
         if (!q) return true;
-        const hay = `${r.name} ${r.display_name} ${r.summary} ${(r.triggers || []).join(' ')}`.toLowerCase();
+        const hay = `${r.name} ${r.display_name} ${r.plugin_display_name || ''} ${r.summary} ${(r.triggers || []).join(' ')}`.toLowerCase();
         return hay.includes(q);
       });
       if (!state.roleOrder.length) return list;
       const idxMap = new Map(state.roleOrder.map((id, i) => [id, i]));
       return list.slice().sort((a, b) => {
+        if (tierOf(a) === 'partner') return -1;
+        if (tierOf(b) === 'partner') return 1;
         const ia = idxMap.has(a.id) ? idxMap.get(a.id) : 1e9;
         const ib = idxMap.has(b.id) ? idxMap.get(b.id) : 1e9;
         return ia - ib;
@@ -1670,11 +1700,11 @@
               <div class="rm-label">选择角色形态</div>
               <div class="rm-kind-grid">
                 <button type="button" class="rm-kind-card ${d.kind === 'native' ? 'active' : ''}" data-wkind="native">
-                  <div class="rm-kind-title">原生自包含角色</div>
+                  <div class="rm-kind-title">在本机创建</div>
                   <div class="rm-kind-desc">把脑子里的判断标准、真实好例子和工作边界封装进本地目录，默认 4 个核心文件，按需加记忆、意见本和外挂配件。</div>
                 </button>
                 <button type="button" class="rm-kind-card ${d.kind === 'shell' ? 'active' : ''}" data-wkind="shell">
-                  <div class="rm-kind-title">外部仓库轻外壳</div>
+                  <div class="rm-kind-title">接入已有仓库</div>
                   <div class="rm-kind-desc">成熟工作流已在 GitHub 仓库里跑通，平铺 4 个文件接进本地工作间，不重复造轮子，也不套多余目录。</div>
                 </button>
               </div>
@@ -2367,15 +2397,20 @@
     function renderDetail() {
       if (!state.detail || !state.detail.role) {
         return `
-          <div class="rm-empty">
-            <div style="font-size:15px;font-weight:600;color:var(--fg);">还没有选中的角色</div>
-            <div>在左侧选一个角色查看详情，或从右上角 ⋯ 菜单创建新角色。</div>
+          <div class="h-empty">
+            <div class="h-empty__line">在左侧选一个角色查看详情。</div>
           </div>
         `;
       }
       const r = state.detail.role;
       const files = state.detail.files || [];
-      const modules = r.kind === 'plugin' ? PLUGIN_MODULES : (r.kind === 'project' ? PROJECT_MODULES : (r.kind === 'shell' ? SHELL_MODULES : NATIVE_MODULES));
+      const tier = tierOf(r);
+      const managed = tier === 'partner' || tier === 'plugin';
+      const editable = canEditFile();
+      const modules = tier === 'partner'
+        ? files.map(({ path }) => ({ path, label: fileChineseLabel(path), desc: '搭档规则与记忆（只读）' }))
+        : tier === 'plugin' ? PLUGIN_MODULES : tier === 'project' ? PROJECT_MODULES
+        : r.kind === 'shell' ? SHELL_MODULES : NATIVE_MODULES;
       const fileMap = new Map(files.map((f) => [f.path.toLowerCase(), f]));
       const stdPaths = new Set();
       modules.forEach((m) => {
@@ -2386,6 +2421,7 @@
       const extraFiles = files.filter((f) => !stdPaths.has(f.path.toLowerCase()));
       const activeIsExtra = extraFiles.some((f) => f.path === state.activeFile);
       const activeChinese = fileChineseLabel(state.activeFile);
+      const filePath = documentPath(r, state.activeFile);
 
       return `
         <div class="rm-pane" data-scroll-key="detail">
@@ -2395,15 +2431,15 @@
                 ${renderAvatar(r, 42)}
                 <div style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;">
                   <span class="rm-detail-title">${esc(r.name)}</span>
-                  <span class="rm-pill ${rolePillTone(r)}">${esc(r.kind_label)}${r.version ? ` · v${esc(r.version)}` : ''}</span>
+                  <span class="rm-pill ${rolePillTone(r)}">${TIERS[tier]}${r.version ? ` · v${esc(r.version)}` : ''}</span>
                   ${r.archived ? '<span class="rm-pill warn">已归档 · 只读</span>' : ''}
                 </div>
               </div>
               ${!r.archived ? `
                 <div class="rm-actions">
-                  <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="wake_role" data-tip="按该角色身份开启新对话并接手任务">开始对话</button>
+                  <button type="button" class="h-btn h-btn--ink h-btn--sm" ${r.plugin_enabled === false ? 'disabled' : ''} data-action="wake_role" data-tip="按该角色身份开启新对话并接手任务">开始对话</button>
                   <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="iterate_role" data-tip="带全部背景开启新对话，描述角色并优化迭代">优化迭代</button>
-                  <button type="button" class="h-btn ${state.showWishInput ? 'h-btn--ink' : 'h-btn--soft'} h-btn--sm" data-action="toggle_wish">记录反馈</button>
+                  ${!managed ? `<button type="button" class="h-btn ${state.showWishInput ? 'h-btn--ink' : 'h-btn--soft'} h-btn--sm" data-action="toggle_wish">记录反馈</button>
                   <div class="rm-menu-wrap">
                     <button type="button" class="h-ibtn h-ibtn--sm" data-toggle-menu="detail" title="更多操作" aria-label="更多操作"><i class="h-i" data-i="more" data-s="16"></i></button>
                     ${state.openMenu === 'detail' ? `
@@ -2417,7 +2453,7 @@
                         <button type="button" class="rm-menu-item danger" data-action="archive_role"><span>归档此角色</span></button>
                       </div>
                     ` : ''}
-                  </div>
+                  </div>` : ''}
                 </div>
               ` : `
                 <div class="rm-actions">
@@ -2428,6 +2464,13 @@
             </div>
             <div class="rm-hero-bio">
               <div class="rm-hero-sum">${esc(r.summary || '暂无职责描述')}</div>
+              <div class="rm-hero-meta-line rm-role-source">
+                <span>存放方式　${esc(STORAGE[r.storage_type || r.kind] || r.kind_label)}</span>
+                <span title="${esc(r.path)}">来源　${esc(r.plugin_display_name || r.root_label)}${r.plugin_id ? ` · ${esc(r.plugin_id)}` : ''}</span>
+                ${tier === 'plugin' ? `<span class="h-badge">${pluginStatus(r)}</span>` : ''}
+                ${tier === 'partner' ? `<span class="h-badge">${r.health === 'ok' ? '正常' : '待检查'} · 只读</span>
+                  <span>长期记忆　${r.components?.memory ? `${r.memory_kb} / 15 KB` : '尚未建立'}</span>` : ''}
+              </div>
               ${((r.triggers || []).length || r.repo_url) ? `
                 <div class="rm-hero-meta-line">
                   ${(r.triggers || []).length ? `<span>唤醒词：<code>${esc(r.triggers.join(' / '))}</code></span>` : ''}
@@ -2576,11 +2619,11 @@
                 modules.forEach((m) => {
                   const found = resolveModuleFile(m, fileMap);
                   if (found) presentModules.push({ mod: m, file: found });
-                  else if (!r.archived && !m.optionalOnly) missingModules.push(m);
+                  else if (!managed && !r.archived && !m.optionalOnly) missingModules.push(m);
                 });
                 const renderPresent = presentModules.map(({ mod: m, file: found }) => {
                   const isActive = state.activeFile.toLowerCase() === found.path.toLowerCase();
-                  const tip = `${found.path} · ${m.desc}`;
+                  const tip = found.path === '@override' ? m.desc : `${found.path} · ${m.desc}`;
                   const showWarnDot = m.key === 'memory' && r.memory_pct > 100;
                   return `
                     <button type="button" class="rm-mtab ${isActive ? 'active' : ''}" data-file="${esc(found.path)}" data-tip="${esc(tip)}">
@@ -2629,8 +2672,9 @@
             <div class="rm-doc-bar">
               <div class="rm-doc-bar-l">
                 <span class="rm-doc-name">${esc(activeChinese || '未选择文档')}</span>
-                <span class="rm-doc-path">${esc(state.activeFile || '')}</span>
-                ${state.activeFile.endsWith('MEMORY.md') ? `
+                <span class="rm-doc-path" title="${esc(filePath)}">${esc(state.activeFile === '@override' ? filePath.split(/[\\/]/).slice(-2).join('/') : state.activeFile)}</span>
+                ${!editable && state.activeFile !== 'PERSONA.md' ? '<span class="h-badge">只读</span>' : ''}
+                ${state.activeFile.toUpperCase().endsWith('MEMORY.MD') ? `
                   <span class="rm-membar">
                     <span data-mem-text="1">${r.memory_kb} / 15 KB</span>
                     <span class="h-bar rm-bar-track"><i data-mem-fill="1" style="--v:${Math.min(100, r.memory_pct)}%;--c:${r.memory_pct > 100 ? 'var(--danger)' : 'var(--success)'}"></i></span>
@@ -2646,7 +2690,7 @@
                     </svg>
                   </button>
                 ` : ''}
-                ${!r.archived && state.activeFile ? (
+                ${editable ? (
                   state.editMode ? `
                     <button type="button" class="h-btn h-btn--ghost h-btn--sm" data-action="toggle_edit">预览</button>
                     <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="save_file" ${state.fileDirty ? '' : 'disabled'}>保存 (⌘S)</button>
@@ -2656,8 +2700,8 @@
                 ) : ''}
               </div>
             </div>
-            ${state.editMode && !r.archived ? `
-              <textarea class="rm-editor" data-editor="1" spellcheck="false">${esc(state.fileContent)}</textarea>
+            ${state.editMode && editable ? `
+              <textarea class="rm-editor" data-editor="1" aria-label="${esc(activeChinese)}" placeholder="${state.activeFile === '@override' ? '写下希望这个插件遵守的个人规则。保存后只在本机使用。' : ''}" spellcheck="false">${esc(state.fileContent)}</textarea>
             ` : `
               <div class="rm-md">${renderMarkdown(state.fileContent, state.activeFile)}</div>
             `}
@@ -2667,7 +2711,7 @@
     }
 
     function renderRoleListHtml(list) {
-      if (!list.length) return '<div class="rm-empty" style="padding:20px;">没有匹配的角色</div>';
+      if (!list.length) return '<div class="h-empty"><div class="h-empty__line">没有匹配的角色</div></div>';
       return list.map((r) => {
         const hasWarn = !r.archived && Array.isArray(r.warnings) && r.warnings.length > 0;
         return `
@@ -2676,16 +2720,20 @@
             <span class="rm-card-info">
               <span class="rm-card-name-row">
                 <span class="rm-card-name">${esc(r.name)}</span>
+                ${tierOf(r) === 'partner' ? `<span class="h-badge">${TIERS.partner}</span>` : ''}
                 ${hasWarn ? `<span class="rm-card-warn-dot" data-tip="${esc(r.warnings.join('；'))}" aria-label="健康警告"></span>` : ''}
               </span>
+              ${tierOf(r) === 'plugin' ? `<span class="rm-role-status">${esc(r.plugin_display_name !== r.name ? r.plugin_display_name : '')} ${pluginStatus(r)}${r.has_panel ? ' · 自带面板' : ''}</span>` : ''}
               <span class="rm-card-sum">${esc(r.summary || '暂无描述')}</span>
             </span>
-            <button type="button" class="rm-card-launch" data-action="card_iterate_role" data-role-id="${esc(r.id)}" data-tip="带全部背景开启新对话（描述与优化迭代）&#10;按住 Alt 点击可填入当前对话" aria-label="带全部背景开启新对话">
+            ${r.has_panel && r.plugin_enabled && r.plugin_id !== 'role-manager' && !standalone ? `
+              <button type="button" class="h-btn h-btn--soft h-btn--sm rm-panel-link" data-action="open_panel" data-plugin="${esc(r.plugin_id)}" aria-label="打开${esc(r.plugin_display_name)}面板">打开面板</button>
+            ` : `<button type="button" class="rm-card-launch" data-action="card_iterate_role" data-role-id="${esc(r.id)}" data-tip="带全部背景开启新对话（描述与优化迭代）&#10;按住 Alt 点击可填入当前对话" aria-label="带全部背景开启新对话">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                 <path d="M12 7v6"/><path d="M9 10h6"/>
               </svg>
-            </button>
+            </button>`}
           </div>
         `;
       }).join('');
@@ -2726,7 +2774,7 @@
           </div>
           <div class="h-panel__mid rm-hd-mid">
             <div class="h-seg" role="tablist">
-              <button type="button" class="${state.view === 'channel' ? 'is-on' : ''}" data-action="view_channel" title="插件与主助手全员群聊窗口">群聊</button>
+              <button type="button" class="${state.view === 'channel' ? 'is-on' : ''}" data-action="view_channel" title="插件与搭档群聊">群聊</button>
               <button type="button" class="${state.view === 'detail' ? 'is-on' : ''}" data-action="view_detail">角色档案</button>
               <button type="button" class="${state.view === 'insights' ? 'is-on' : ''}" data-action="toggle_insights">角色洞察</button>
             </div>
@@ -2772,38 +2820,29 @@
 
         <div class="rm-body">
           ${state.view === 'channel' ? renderChannelMembersSidebar() : state.view === 'detail' ? (() => {
-            const primaryFilters = [
-              ['plugin', '插件', state.counts.plugin || 0],
-              ['native', '原生', state.counts.native],
-              ['project', '项目', state.counts.project || 0],
-            ];
-            const overflowFilters = [
-              ['external', '外部', state.counts.external ?? ((state.counts.symlink || 0) + (state.counts.shell || 0))],
-              ['archived', '归档', state.counts.archived],
-              ['all', '全部', state.counts.active],
-            ];
-            const activeOverflow = overflowFilters.find(([k]) => k === state.filter);
+            const moreFilters = { all: '全部', archived: '归档' };
+            const scope = moreFilters[state.filter];
+            const moreLabel = scope ? `更多分类，当前查看：${scope}` : '更多分类：全部、归档';
+            const expanded = state.openMenu === 'filters';
             return `
           <div class="rm-left">
             <div class="rm-search-wrap">
-              <input class="rm-input" data-search="1" placeholder="搜角色名或职责…" value="${esc(state.query)}" />
-              <div class="rm-filters">
-                ${primaryFilters.map(([k, lbl, cnt]) => `
-                  <button type="button" class="rm-chip ${state.filter === k ? 'active' : ''}" data-filter="${k}" title="${lbl} (${cnt})">${lbl}</button>
+              <label class="h-search"><i class="h-i" data-i="search" data-s="16"></i><input class="h-input" data-search="1" aria-label="搜角色名或职责" placeholder="${scope ? `搜索${scope}角色…` : '搜角色名或职责…'}" value="${esc(state.query)}" /></label>
+              <div class="h-chips rm-filters" role="group" aria-label="角色分类">
+                ${Object.entries(TIERS).map(([k, label]) => `
+                  <button type="button" class="h-chip ${state.filter === k ? 'is-on' : ''}" data-filter="${k}" aria-pressed="${state.filter === k}" title="${label} (${state.counts[k] || 0})">${label}</button>
                 `).join('')}
-                <div class="rm-filter-more-wrap">
-                  <button type="button" class="rm-chip rm-chip-more ${activeOverflow ? 'active' : ''}" data-toggle-menu="filter_more" title="更多分类（外部 / 归档 / 全部）" aria-label="更多分类">${activeOverflow ? `${activeOverflow[1]} ▾` : '···'}</button>
-                  ${state.openMenu === 'filter_more' ? `
-                    <div class="rm-filter-menu" role="menu">
-                      ${overflowFilters.map(([k, lbl, cnt]) => `
-                        <button type="button" class="rm-menu-item ${state.filter === k ? 'is-selected' : ''}" data-filter="${k}">
-                          <span>${lbl}</span>
-                          <span class="rm-menu-sub">${cnt}</span>
-                        </button>
-                      `).join('')}
-                    </div>
-                  ` : ''}
-                </div>
+                <button type="button" class="h-chip ${scope ? 'is-on' : ''}" data-toggle-menu="filters" aria-expanded="${expanded}" aria-label="${moreLabel}" title="${moreLabel}">⋯</button>
+                ${expanded ? `
+                  <div class="h-menu h-glass h-glass--pop rm-menu rm-filter-menu" role="group" aria-label="更多分类">
+                    ${Object.entries(moreFilters).map(([k, label]) => `
+                      <button type="button" class="h-menu__item" data-filter="${k}" aria-pressed="${state.filter === k}">
+                        ${label}${state.filter === k ? '<i class="h-i" data-i="ok" data-s="14"></i>' : ''}
+                        <span class="h-menu__note">${state.counts[k === 'all' ? 'active' : k] || 0}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
               </div>
             </div>
             <div class="rm-list" data-scroll-key="list">
@@ -2912,6 +2951,12 @@
         e.stopPropagation();
         return;
       }
+      // 收起菜单时保留点击目标，避免重绘打断搜索框输入或卡片操作。
+      if (state.openMenu === 'filters' && !e.target.closest('[data-toggle-menu="filters"]')) {
+        state.openMenu = '';
+        shell.querySelector('.rm-filter-menu')?.remove();
+        shell.querySelector('[data-toggle-menu="filters"]')?.setAttribute('aria-expanded', 'false');
+      }
       if ((state.openMenu === 'skin' || state.view === 'settings') && window.HarnessThemeBus && typeof window.HarnessThemeBus.handleSkinPickerClick === 'function') {
         const skinRes = window.HarnessThemeBus.handleSkinPickerClick(e, MODULE_ID, state.skinDrop);
         if (skinRes.handled) {
@@ -2931,6 +2976,9 @@
         state.openMenu = state.openMenu === m ? '' : m;
         if (!state.openMenu) state.skinDrop = '';
         render();
+        if (m === 'filters') {
+          shell.querySelector(state.openMenu ? '.rm-filter-menu button' : '[data-toggle-menu="filters"]')?.focus();
+        }
         return;
       }
 
@@ -3053,12 +3101,21 @@
         return;
       }
       if (target.hasAttribute('data-filter')) {
+        if (!confirmDiscardDirty('切换分类')) return;
         state.filter = target.getAttribute('data-filter');
-        render();
+        const first = filteredList()[0];
+        if (first) await loadDetail(first.id);
+        else {
+          ++detailReqSeq;
+          state.selectedId = '';
+          state.detail = null;
+          render();
+        }
         return;
       }
       if (target.hasAttribute('data-file')) {
-        await openFile(target.getAttribute('data-file'));
+        const path = target.getAttribute('data-file');
+        await openFile(path, path === '@override');
         return;
       }
       if (target.hasAttribute('data-init-module')) {
@@ -3088,7 +3145,7 @@
               return;
             }
             if (d.kind === 'shell' && !String(d.repo_url || '').trim()) {
-              toast('外部仓库轻外壳请填写上游 GitHub 仓库地址');
+              toast('请填写上游 GitHub 仓库地址');
               const inp = shell.querySelector('[data-wfield="repo_url"]');
               if (inp) inp.focus();
               return;
@@ -3129,7 +3186,7 @@
           state.channelConfirmClear = false;
           if (!state.selectedId) {
             const vis = filteredList();
-            const firstId = vis[0]?.id || state.roles[0]?.id || state.archivedRoles[0]?.id || '';
+            const firstId = vis[0]?.id || '';
             if (firstId) {
               await loadDetail(firstId, { skipDirtyCheck: true });
               return;
@@ -3307,16 +3364,21 @@
         } else {
           toast(res?.error || '保存配置失败');
         }
-      } else if (action === 'toggle_edit') {
+      } else if (action === 'open_panel') {
+        const pid = target.getAttribute('data-plugin');
+        const nav = document.querySelector(`[data-testid="sidebar-nav-item-${CSS.escape(pid)}"]`);
+        if (!nav) return toast('面板尚未加载，请检查插件状态');
+        if (!confirmDiscardDirty('打开插件面板')) return;
+        api.close(true);
+        if (nav.dataset.active !== 'true') nav.click();
+      } else if (action === 'toggle_edit' && canEditFile()) {
         state.editMode = !state.editMode;
         render();
       } else if (action === 'send_doc_to_session' && state.detail?.role && state.activeFile) {
         const r = state.detail.role;
         const docLabel = fileChineseLabel(state.activeFile);
-        const fullPath = state.activeFile.startsWith('@project/') && r.project_root
-          ? `${r.project_root}/${state.activeFile.slice('@project/'.length)}`
-          : (r.real_path ? `${r.real_path}/${state.activeFile}` : state.activeFile);
-        const prompt = `请先阅读角色「${r.name}」的「${docLabel}」文档（\`${state.activeFile}\`，路径：\`${fullPath}\`）。\n接下来我想针对这份文档和你讨论以下方面：\n- `;
+        const fullPath = documentPath(r, state.activeFile);
+        const prompt = `请先阅读角色「${r.name}」的「${docLabel}」文档（\`${fullPath}\`）。\n接下来我想针对这份文档和你讨论以下方面：\n- `;
         sendTextToCurrentSession(prompt);
       } else if (action === 'card_iterate_role') {
         e.stopPropagation();
@@ -3484,7 +3546,11 @@
         const r = state.detail.role;
         const trig = r.triggers?.[0] || `@@${r.name}`;
         rpc('role_event_record', { role_id: r.id, type: 'wake_role' });
-        const prompt = r.kind === 'project'
+        const prompt = r.override_file
+          ? `${trig}\n请读取出厂设定（只读）\`${r.persona_file}\`，再读取本机个人定制（可编辑）\`${r.override_file}\`（如有）。遵守安全和授权边界，简要问候后等我交代任务。`
+          : tierOf(r) === 'partner'
+          ? `请按工作区 \`${r.real_path}\` 的搭档规则开始协作，规则和记忆只读。`
+          : r.kind === 'project'
           ? `${trig}\n请加载「${r.name}」的完整项目上下文：\n- 角色入口：\`${r.real_path}/identity.md\`\n${r.project_root ? `- 项目根目录：\`${r.project_root}\`\n` : ''}请按开工顺序读完里程碑、时间线与记忆后，用两三句话简报当前阶段、阻塞项和今天最值得先推进的事。`
           : `${trig}\n请先按你的开工顺序加载配置并简要问候，等我交代具体任务。`;
         await launchConversation(`与 ${r.name} 对话`, prompt);
@@ -3784,10 +3850,11 @@
     }
     shell.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if (e.target.closest('.rm-card-launch')) return;
+      if (e.target.closest('button')) return;
       const card = e.target.closest('.rm-card[data-role]');
       if (!card) return;
       const roleId = card.getAttribute('data-role');
+      if (state.roles.some((r) => r.id === roleId && tierOf(r) === 'partner')) return;
       const startX = e.clientX;
       const startY = e.clientY;
       const timer = setTimeout(() => {
@@ -3969,8 +4036,10 @@
           return true;
         }
         if (state.openMenu) {
+          const menu = state.openMenu;
           state.openMenu = '';
           render();
+          shell.querySelector(`[data-toggle-menu="${menu}"]`)?.focus();
           return true;
         }
         // Layer 2: Inline panel / confirm bar

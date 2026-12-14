@@ -13,11 +13,18 @@ import mimetypes
 import os
 import re
 import shutil
+import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT.parents[1] / "shared"))
+from workflow_discovery import declared_triggers, scan_plugin_personas, studio_config
+
+PARTNER_FILES = ("AGENTS.md", "SOUL.md", "USER.md", "MEMORY.md")
+OVERRIDE = "@override"
 TEMPLATES_DIR = REPO_ROOT / "templates"
 MEMORY_LIMIT_BYTES = 15 * 1024  # 15 KB hard guideline from Role Designer v2
 
@@ -39,6 +46,7 @@ TEMPLATE_MAP = {
 KEY_FILES_ORDER = [
     "PERSONA.md",
     "identity.md",
+    "agent.md",
     "MILESTONES.md",
     "runtime/board-data.json",
     "TIMELINE.md",
@@ -101,7 +109,7 @@ def api_info_path() -> Path:
     return data_dir() / "api.json"
 
 
-VALID_SKINS = ("her", "sky", "night")
+VALID_SKINS = ("her", "sky", "spring", "night")
 
 
 def default_config() -> dict[str, Any]:
@@ -126,7 +134,7 @@ def default_config() -> dict[str, Any]:
     }
 
 
-def load_config() -> dict[str, Any]:
+def _local_config() -> dict[str, Any]:
     p = config_path()
     base = default_config()
     if p.exists():
@@ -147,9 +155,22 @@ def load_config() -> dict[str, Any]:
     return base
 
 
+def load_config() -> dict[str, Any]:
+    cfg = _local_config()
+    cfg.update(studio_config())
+    workspace = _expand(cfg["workspaceDir"])
+    if not _expand(cfg.get("agents_dir")) and workspace:
+        agents = workspace / "06_Agents"
+        cfg["agents_dir"] = str(agents)
+        registry = agents / "_机制" / "_agent.md"
+        if not cfg.get("registry_file") and registry.is_file():
+            cfg["registry_file"] = str(registry)
+    return cfg
+
+
 def save_config(cfg: dict[str, Any]) -> Path:
     p = config_path()
-    cur = load_config()
+    cur = _local_config()
     for k in ("agents_dir", "registry_file", "archive_dir", "extra_roots", "projects", "project_roots"):
         if k in cfg:
             cur[k] = cfg[k]
@@ -174,7 +195,7 @@ def init_config(
     registry_file: str = "",
     archive_dir: str = "",
 ) -> Path:
-    cfg = load_config()
+    cfg = _local_config()
     if agents_dir:
         cfg["agents_dir"] = agents_dir
     if registry_file:
@@ -236,8 +257,8 @@ def _parse_registry(registry_path: Path | None) -> dict[str, dict[str, Any]]:
 
 def _extract_explicit_summary(role_dir: Path) -> str:
     """Prefer explicit one-line summary field (e.g. '- **一句话简介**：...') in persona/identity files."""
-    pat = re.compile(r"^(?:[-*>]\s*)?(?:\*\*)?一句话简介(?:\*\*)?\s*[：:]\s*(.+)$")
-    for fname in ("PERSONA.md", "identity.md", "README.md", "SOUL.md"):
+    pat = re.compile(r"^(?:[-*>]\s*)?(?:\*\*)?(?:一句话简介|角色定位)(?:\*\*)?\s*[：:]\s*(.+)$")
+    for fname in ("PERSONA.md", "identity.md", "agent.md", "README.md", "SOUL.md"):
         fp = role_dir / fname
         if not fp.exists():
             continue
@@ -255,7 +276,7 @@ def _extract_explicit_summary(role_dir: Path) -> str:
 
 def _extract_first_summary(role_dir: Path) -> str:
     """Fallback one-line summary from identity.md or README.md."""
-    for fname in ("PERSONA.md", "identity.md", "README.md", "SOUL.md"):
+    for fname in ("PERSONA.md", "identity.md", "agent.md", "README.md", "SOUL.md"):
         fp = role_dir / fname
         if not fp.exists():
             continue
@@ -319,24 +340,34 @@ def _inspect_role_dir(
     is_symlink = entry_path.is_symlink()
     real_dir = entry_path.resolve()
 
-    has_identity = (real_dir / "identity.md").exists() or (real_dir / "PERSONA.md").exists()
-    soul_path = (real_dir / "SOUL.md") if (real_dir / "SOUL.md").exists() else (real_dir / "space" / "SOUL.md")
-    has_soul = soul_path.exists()
-    memory_path = (real_dir / "MEMORY.md") if (real_dir / "MEMORY.md").exists() else (real_dir / "space" / "memory" / "MEMORY.md")
-    has_memory = memory_path.exists()
-    memory_rel = str(memory_path.relative_to(real_dir)).replace("\\", "/") if has_memory else ""
-    has_wish = (real_dir / "WISH.md").exists()
-    has_milestones = (real_dir / "MILESTONES.md").exists() or (real_dir / "runtime" / "board-data.json").exists()
-    has_timeline = (real_dir / "TIMELINE.md").exists()
-    has_repo_plug = (real_dir / "repo-plug.json").exists()
-    has_coupling = (real_dir / "harness-coupling.md").exists()
-    has_slots = (real_dir / "slots").is_dir()
-    has_runtime = (real_dir / "runtime").is_dir()
-    has_eval = (real_dir / "eval").is_dir()
-    has_user_profile = (real_dir / "user-profile.md").exists()
-    has_capabilities = (real_dir / "capabilities.md").exists()
+    partner = kind_override == "partner"
+    starter = not partner and (real_dir / "agent.md").is_file() and not (real_dir / "identity.md").is_file()
+    has_identity = (real_dir / "AGENTS.md").is_file() if partner else (
+        starter or (real_dir / "identity.md").is_file() or (real_dir / "PERSONA.md").is_file()
+    )
+    has_soul = (real_dir / "SOUL.md").is_file() or (not partner and (real_dir / "space/SOUL.md").is_file())
+    memory_path = real_dir / "MEMORY.md"
+    if starter and (real_dir / "memory.md").is_file():
+        memory_path = real_dir / "memory.md"
+    if not partner and not memory_path.is_file():
+        memory_path = real_dir / "space/memory/MEMORY.md"
+    has_memory = memory_path.is_file()
+    memory_rel = memory_path.relative_to(real_dir).as_posix() if has_memory else ""
+    has_wish = not partner and (real_dir / "WISH.md").is_file()
+    has_milestones = not partner and ((real_dir / "MILESTONES.md").exists() or (real_dir / "runtime/board-data.json").exists())
+    has_timeline = not partner and (real_dir / "TIMELINE.md").exists()
+    has_repo_plug = not partner and (real_dir / "repo-plug.json").exists()
+    has_coupling = not partner and (real_dir / "harness-coupling.md").exists()
+    has_slots = not partner and (real_dir / "slots").is_dir()
+    has_runtime = not partner and (real_dir / "runtime").is_dir()
+    has_eval = not partner and (real_dir / "eval").is_dir()
+    has_user_profile = not partner and (real_dir / "user-profile.md").exists()
+    has_capabilities = not partner and (real_dir / "capabilities.md").exists()
 
-    if kind_override == "plugin":
+    if partner:
+        kind = category = "partner"
+        kind_label = "搭档"
+    elif kind_override == "plugin":
         kind = "plugin"
         kind_label = "插件人格"
         category = "plugin"
@@ -361,7 +392,7 @@ def _inspect_role_dir(
     maintainer = ""
     updated_at = ""
     vpath = real_dir / "version.json"
-    if vpath.exists():
+    if not partner and vpath.exists():
         try:
             vdata = json.loads(vpath.read_text(encoding="utf-8"))
             version = str(vdata.get("version") or "")
@@ -384,7 +415,7 @@ def _inspect_role_dir(
 
     memory_bytes = memory_path.stat().st_size if has_memory else 0
     memory_pct = round(min(999, (memory_bytes / MEMORY_LIMIT_BYTES) * 100), 1) if has_memory else 0.0
-    wish_stats = _count_wish_items(real_dir / "WISH.md")
+    wish_stats = _count_wish_items(real_dir / "WISH.md") if has_wish else {"open": 0, "pending_verify": 0, "total": 0}
 
     if kind == "plugin":
         pj = real_dir / "plugin" / "plugin.json"
@@ -395,17 +426,13 @@ def _inspect_role_dir(
                 maintainer = str(pdata.get("author") or maintainer)
             except Exception:
                 pass
-        if not override_triggers and (real_dir / "PERSONA.md").exists():
-            try:
-                ptxt = (real_dir / "PERSONA.md").read_text(encoding="utf-8", errors="ignore")[:1200]
-                found_t = re.findall(r"`(@@[^`\n]{1,30})`", ptxt)
-                if found_t:
-                    override_triggers = list(dict.fromkeys(found_t))[:4]
-            except Exception:
-                pass
 
-    reg = reg_map.get(name, {}) if kind not in ("project", "plugin") else {}
-    triggers = list(override_triggers) if override_triggers else list(reg.get("triggers") or [])
+    reg = reg_map.get(name, {}) if kind not in ("project", "plugin", "partner") else {}
+    triggers = list(override_triggers or reg.get("triggers") or [])
+    if kind not in ("project", "partner", "plugin"):
+        for filename in ("PERSONA.md", "identity.md", "agent.md"):
+            triggers.extend(declared_triggers(real_dir / filename))
+        triggers = list(dict.fromkeys(triggers))
     if not triggers:
         triggers = [f"@@{name}"]
 
@@ -413,7 +440,12 @@ def _inspect_role_dir(
     display_name = reg.get("display_name") or name
 
     warnings: list[str] = []
-    if kind == "plugin":
+    if kind == "partner":
+        if not has_identity:
+            warnings.append("缺少 AGENTS.md")
+        if not has_soul:
+            warnings.append("缺少 SOUL.md")
+    elif kind == "plugin":
         if not (real_dir / "PERSONA.md").exists():
             warnings.append("缺少 PERSONA.md")
     elif kind == "shell":
@@ -424,13 +456,13 @@ def _inspect_role_dir(
     else:
         if not has_identity:
             warnings.append("缺少 identity.md")
-        if not has_soul:
+        if not has_soul and not starter:
             warnings.append("缺少 SOUL.md")
     if has_memory and memory_bytes > MEMORY_LIMIT_BYTES:
         warnings.append(f"MEMORY.md 超出 15KB 上限（{round(memory_bytes / 1024, 1)} KB）")
     if wish_stats["pending_verify"] >= 5:
         warnings.append(f"WISH.md 待验证已达 {wish_stats['pending_verify']} 条，建议先验收")
-    if not archived and kind not in ("project", "plugin") and reg_map and not reg.get("registered"):
+    if not archived and kind not in ("project", "plugin", "partner") and reg_map and not reg.get("registered"):
         warnings.append("未登记到 _agent.md")
 
     if not warnings:
@@ -441,8 +473,9 @@ def _inspect_role_dir(
         health = "info"
 
     try:
+        sources = (real_dir / f for f in PARTNER_FILES) if partner else real_dir.iterdir()
         mtime = max(
-            (p.stat().st_mtime for p in real_dir.iterdir() if not p.name.startswith(".")),
+            (p.stat().st_mtime for p in sources if not p.name.startswith(".") and p.exists()),
             default=real_dir.stat().st_mtime,
         )
     except Exception:
@@ -468,6 +501,10 @@ def _inspect_role_dir(
         "name": name,
         "display_name": display_name,
         "kind": kind,
+        "storage_type": kind,
+        "org_tier": kind if kind in ("partner", "plugin", "project") else "expert",
+        "readonly_files": list(PARTNER_FILES) if kind == "partner" else [],
+        "override_file": "",
         "kind_label": kind_label,
         "category": category,
         "is_symlink": is_symlink,
@@ -479,7 +516,7 @@ def _inspect_role_dir(
         "memory_path": memory_rel,
         "summary": summary,
         "triggers": triggers,
-        "registered": bool(reg.get("registered")) if kind not in ("project", "plugin") else True,
+        "registered": bool(reg.get("registered")) if kind not in ("project", "plugin", "partner") else True,
         "version": version,
         "maintainer": maintainer,
         "updated_at": updated_at,
@@ -507,24 +544,35 @@ def list_roles() -> dict[str, Any]:
     active: list[dict[str, Any]] = []
     archived: list[dict[str, Any]] = []
 
+    workspace = _expand(cfg["workspaceDir"])
+    if workspace and any((workspace / f).is_file() for f in PARTNER_FILES):
+        name = cfg["assistantName"] or "搭档"
+        if any(c in name for c in ("/", "\\", "\0")):
+            name = "搭档"
+        active.append(_inspect_role_dir(
+            workspace, {}, root_label="工作区根目录", kind_override="partner",
+            override_name=name, override_summary="负责日常协作、工作区规则和长期记忆。",
+        ))
+
     roots: list[tuple[str, Path]] = []
-    if agents_dir and agents_dir.exists():
+    if agents_dir and agents_dir.is_dir():
         roots.append(("工作区角色", agents_dir))
     for item in cfg.get("extra_roots") or []:
         if isinstance(item, dict) and item.get("path"):
             p = _expand(item["path"])
-            if p and p.exists():
+            if p and p.is_dir():
                 roots.append((str(item.get("name") or p.name), p))
 
-    seen: set[str] = set()
-    seen_real_paths: set[str] = set()
+    workspace_root = workspace.resolve() if workspace else None
+    seen = {r["id"] for r in active}
+    seen_real_paths = {r["real_path"] for r in active}
     for label, rpath in roots:
         for child in sorted(rpath.iterdir(), key=lambda x: x.name):
             if child.name.startswith(".") or child.name.startswith("_"):
                 continue
             if not child.is_dir():
                 continue
-            if child.name in seen:
+            if child.name in seen or child.resolve() == workspace_root:
                 continue
             seen.add(child.name)
             try:
@@ -538,7 +586,7 @@ def list_roles() -> dict[str, Any]:
         if not isinstance(item, dict) or not item.get("path"):
             continue
         p = _expand(str(item.get("path") or ""))
-        if not p or not p.exists() or not p.is_dir():
+        if not p or not p.is_dir() or p.resolve() == workspace_root:
             continue
         pname = str(item.get("name") or "").strip() or p.name
         if pname in seen:
@@ -601,66 +649,35 @@ def list_roles() -> dict[str, Any]:
                 )
             )
 
-    # Auto-discover self-developed plugin personas under ~/.gemini/config/plugins/
-    plugins_root = Path.home() / ".gemini" / "config" / "plugins"
-    if plugins_root.is_dir():
-        for pchild in sorted(plugins_root.iterdir(), key=lambda x: x.name):
-            if pchild.name.startswith(".") or not pchild.is_dir():
-                continue
-            try:
-                resolved = pchild.resolve()
-            except OSError:
-                continue
-            repo_root = resolved.parent if resolved.name == "plugin" else resolved
-            pid = pchild.name
-            pj = pchild / "plugin.json"
-            display_name = pid
-            if pj.is_file():
-                try:
-                    pmeta = json.loads(pj.read_text(encoding="utf-8"))
-                    display_name = str(pmeta.get("displayName") or pid).strip()
-                except Exception:
-                    pass
-            if pid == "praise-me":
-                display_name = "超级小熊"
-            # system-control shares persona with Harness产品经理
-            if pid == "system-control":
-                for existing in active:
-                    if existing.get("id") == "Harness产品经理":
-                        existing["is_plugin_persona"] = True
-                        existing["plugin_id"] = "system-control"
-                        existing["plugin_display_name"] = "系统中控"
-                        existing["plugin_repo_path"] = str(repo_root)
-                        existing["persona_file"] = str(Path(existing["real_path"]) / "identity.md")
-                        if "@@系统中控" not in (existing.get("triggers") or []):
-                            existing["triggers"] = ["@@系统中控", *(existing.get("triggers") or [])]
-                        break
-                continue
-            persona_fp = repo_root / "PERSONA.md"
-            if not persona_fp.is_file():
-                continue
-            role_name = display_name
-            if role_name in seen:
-                role_name = f"{display_name}（插件）"
-            seen.add(role_name)
-            try:
-                seen_real_paths.add(str(repo_root.resolve()))
-            except Exception:
-                pass
-            entry = _inspect_role_dir(
-                repo_root,
-                reg_map,
-                root_label="插件人格",
-                archived=False,
-                kind_override="plugin",
-                override_name=role_name,
-            )
-            entry["is_plugin_persona"] = True
-            entry["plugin_id"] = pid
-            entry["plugin_display_name"] = display_name
-            entry["plugin_repo_path"] = str(repo_root)
-            entry["persona_file"] = str(persona_fp)
+    for plugin in scan_plugin_personas(cfg):
+        folder = plugin["path"]
+        pid = plugin["id"]
+        persona = folder / "PERSONA.md"
+        triggers = list(dict.fromkeys(plugin["triggers"] + declared_triggers(persona)))
+        display = plugin["name"] or (triggers[0][2:] if triggers else pid)
+        aliases = {t.casefold() for t in triggers or [f"@@{display}"]}
+        plugin_root = str(folder.resolve())
+        # Keep the user's ID, history, storage type and editable documents on a match.
+        entry = next((r for r in active if r["org_tier"] == "expert" and (
+            r["real_path"] == plugin_root or
+            any(t.casefold() in aliases for t in r["triggers"])
+        )), None)
+        if entry is None:
+            name = display if display not in seen else f"{display}（{pid}）"
+            entry = _inspect_role_dir(folder, {}, root_label="插件", kind_override="plugin",
+                                      override_name=name, override_triggers=triggers)
             active.append(entry)
+            seen.add(name)
+        override = (Path.home() / ".agent-inbox" / "persona.md" if pid == "tiny-inbox"
+                    else data_dir() / "overrides" / f"{pid}.md")
+        entry.update(
+            org_tier="plugin", is_plugin_persona=True, plugin_id=pid,
+            plugin_display_name=display, plugin_repo_path=str(folder),
+            plugin_enabled=plugin["enabled"], has_panel=plugin["sidebar"],
+            readonly_root=entry["real_path"] == plugin_root,
+            persona_file=str(persona), readonly_files=["PERSONA.md"],
+            override_file=str(override), triggers=list(dict.fromkeys(triggers + entry["triggers"])),
+        )
 
     if archive_dir and archive_dir.exists():
         for child in sorted(archive_dir.iterdir(), key=lambda x: x.name):
@@ -673,7 +690,9 @@ def list_roles() -> dict[str, Any]:
     counts = {
         "active": len(active),
         "archived": len(archived),
-        "plugin": sum(1 for r in active if r.get("category") == "plugin" or r.get("is_plugin_persona")),
+        "partner": sum(r["org_tier"] == "partner" for r in active),
+        "plugin": sum(r["org_tier"] == "plugin" for r in active),
+        "expert": sum(r["org_tier"] == "expert" for r in active),
         "native": sum(1 for r in active if r["kind"] == "native"),
         "project": sum(1 for r in active if r["kind"] == "project"),
         "external": sum(1 for r in active if r["kind"] in ("symlink", "shell")),
@@ -684,7 +703,7 @@ def list_roles() -> dict[str, Any]:
 
     return {
         "ok": True,
-        "configured": bool(agents_dir and agents_dir.exists()),
+        "configured": bool(active or (agents_dir and agents_dir.is_dir())),
         "skin": str(cfg.get("skin") or ""),
         "agents_dir": str(agents_dir) if agents_dir else "",
         "registry_file": str(registry_file) if registry_file else "",
@@ -708,17 +727,18 @@ def _collect_role_files(role_dir: Path, project_root: Path | None = None, role_k
     allowed_exts = {".md", ".json", ".txt", ".yaml", ".yml"}
     seen: set[str] = set()
 
-    if role_kind == "plugin":
+    if role_kind in ("plugin", "partner"):
         candidates: list[Path] = []
-        for top in ("PERSONA.md", "WISH.md", "README.md", "SETUP.md", "CHANGELOG.md"):
+        names = PARTNER_FILES if role_kind == "partner" else ("PERSONA.md", "WISH.md", "README.md", "SETUP.md", "CHANGELOG.md")
+        for top in names:
             fp = role_dir / top
             if fp.is_file():
                 candidates.append(fp)
         pj = role_dir / "plugin" / "plugin.json"
-        if pj.is_file():
+        if role_kind == "plugin" and pj.is_file():
             candidates.append(pj)
         skills_dir = role_dir / "plugin" / "skills"
-        if skills_dir.is_dir():
+        if role_kind == "plugin" and skills_dir.is_dir():
             for sk in sorted(skills_dir.glob("*/SKILL.md")):
                 if sk.is_file():
                     candidates.append(sk)
@@ -818,12 +838,36 @@ def _collect_role_files(role_dir: Path, project_root: Path | None = None, role_k
         except ValueError:
             return (999, item["path"])
 
-    files.sort(key=sort_key)
+    if role_kind != "partner":
+        files.sort(key=sort_key)
     return files
+
+
+def _override_target(role: dict[str, Any]) -> Path | None:
+    if not role.get("override_file"):
+        return None
+    target = Path(role["override_file"])
+    # Neither the file nor the personal data directories may redirect into a checkout.
+    if target.is_symlink() or target.parent.is_symlink() or target.parent.parent.is_symlink():
+        return None
+    if target.exists() and (not target.is_file() or target.stat().st_nlink > 1):
+        return None
+    return target
 
 
 def _resolve_role_file(role: dict[str, Any], real_dir: Path, rel_path: str) -> Path | None:
     rel = str(rel_path or "").strip()
+    if role["org_tier"] == "partner":
+        if rel not in PARTNER_FILES or (real_dir / rel).is_symlink():
+            return None
+        return real_dir / rel
+    if role["org_tier"] == "plugin":
+        if rel in (OVERRIDE, role["override_file"]):
+            return _override_target(role)
+        if rel == "PERSONA.md":
+            return Path(role["persona_file"])
+        if rel == "@local/PERSONA.md" and not role.get("readonly_root"):
+            return _safe_resolve_child(real_dir, "PERSONA.md")
     if rel.startswith("@project/"):
         pr_str = str(role.get("project_root") or "").strip()
         if not pr_str:
@@ -832,12 +876,39 @@ def _resolve_role_file(role: dict[str, Any], real_dir: Path, rel_path: str) -> P
     return _safe_resolve_child(real_dir, rel)
 
 
+def plugin_preview(text: str) -> str:
+    """Adapt older bundled documentation for display without rewriting the source."""
+    # Legacy Markdown may put spaces between Chinese characters in headings.
+    text = re.sub(r"宿[ \t]*主(?:[ \t]*(?:模型|Agent))?", "Agent 基座", text)
+    text = text.replace("跟随Agent 基座", "跟随应用").replace("Agent 基座窗口", "应用窗口")
+    text = text.replace("全部 / 原生 / 项目 / 外部 / 归档", "搭档 / 插件 / 专家 / 项目 / 全部 / 归档")
+    return re.sub(r"06_Agents/[^/`\n]+产品经理/", "06_Agents/<关联角色>/", text)
+
+
 def get_role_detail(role_id: str) -> dict[str, Any]:
     role, real_dir = _find_role_entry(role_id)
     if not role or not real_dir:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
     proj_root = Path(role["project_root"]) if role.get("project_root") else None
     files = _collect_role_files(real_dir, project_root=proj_root, role_kind=str(role.get("kind") or ""))
+    if role["org_tier"] == "plugin":
+        if not role.get("readonly_root"):
+            for f in files:
+                if f["path"] == "PERSONA.md":
+                    f["path"] = "@local/PERSONA.md"
+        files = [f for f in files if f["path"] not in ("PERSONA.md", OVERRIDE)]
+        for rel in (OVERRIDE, "PERSONA.md"):
+            fp = _resolve_role_file(role, real_dir, rel)
+            st = fp.stat() if fp and fp.is_file() else None
+            files.insert(0, {
+                "path": rel, "name": Path(role["override_file"]).name if rel == OVERRIDE else rel,
+                "size": st.st_size if st else 0, "kb": round(st.st_size / 1024, 2) if st else 0,
+                "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M") if st else "",
+            })
+    for f in files:
+        f["readonly"] = (role["archived"] or role["kind"] == "partner" or
+                         (role.get("readonly_root") and f["path"] != OVERRIDE) or
+                         f["path"] in role["readonly_files"] or f["path"] == "@local/PERSONA.md")
     default_file = files[0]["path"] if files else ""
     default_content = ""
     default_mtime_ns: int | None = None
@@ -853,20 +924,22 @@ def get_role_detail(role_id: str) -> dict[str, Any]:
         "ok": True,
         "role": role,
         "files": files,
+        "default_preview": plugin_preview(default_content) if role.get("persona_file") else None,
         "default_file": default_file,
         "default_content": default_content,
         "default_mtime_ns": default_mtime_ns,
+        "default_revision": str(default_mtime_ns) if default_mtime_ns is not None else None,
     }
 
 
 def _safe_resolve_child(base_dir: Path, rel_path: str) -> Path | None:
     rel = str(rel_path or "").strip().lstrip("/")
-    if not rel or ".." in Path(rel).parts:
+    if not rel or "\0" in rel or ".." in Path(rel).parts:
         return None
-    target = (base_dir / rel).resolve()
     try:
+        target = (base_dir / rel).resolve()
         target.relative_to(base_dir.resolve())
-    except ValueError:
+    except (ValueError, RuntimeError, OSError):
         return None
     return target
 
@@ -876,8 +949,11 @@ def read_role_file(role_id: str, rel_path: str) -> dict[str, Any]:
     if not role or not real_dir:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
     target = _resolve_role_file(role, real_dir, rel_path)
-    if not target or not target.exists() or not target.is_file():
-        return {"ok": False, "error": f"文件不存在：{rel_path}"}
+    if target and role.get("override_file") == str(target) and not target.exists():
+        return {"ok": True, "role_id": role_id, "path": rel_path, "content": "",
+                "size": 0, "kb": 0, "mtime_ns": 0, "revision": "0"}
+    if not target or not target.is_file():
+        return {"ok": False, "error": f"文件不存在或路径不可用：{rel_path}"}
     content = target.read_text(encoding="utf-8", errors="replace")
     st = target.stat()
     return {
@@ -885,9 +961,12 @@ def read_role_file(role_id: str, rel_path: str) -> dict[str, Any]:
         "role_id": role_id,
         "path": rel_path,
         "content": content,
+        "preview": plugin_preview(content) if (str(target) == role.get("persona_file") or
+                                                (role.get("readonly_root") and str(target) != role["override_file"])) else None,
         "size": st.st_size,
         "kb": round(st.st_size / 1024, 2),
         "mtime_ns": st.st_mtime_ns,
+        "revision": str(st.st_mtime_ns),
     }
 
 
@@ -895,7 +974,7 @@ def write_role_file(
     role_id: str,
     rel_path: str,
     content: str,
-    expected_mtime_ns: int | None = None,
+    expected_mtime_ns: int | str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
     role, real_dir = _find_role_entry(role_id)
@@ -906,25 +985,47 @@ def write_role_file(
     target = _resolve_role_file(role, real_dir, rel_path)
     if not target:
         return {"ok": False, "error": f"非法文件路径：{rel_path}"}
-    if not force and expected_mtime_ns is not None and target.exists():
-        try:
-            cur_mtime_ns = target.stat().st_mtime_ns
+    is_override = str(target) == role.get("override_file") and rel_path in (OVERRIDE, str(target))
+    if role["org_tier"] == "partner":
+        return {"ok": False, "readonly": True, "error": "搭档的工作区文件只读"}
+    factory = target.name.casefold() == "persona.md" and (
+        (role["org_tier"] == "plugin" and not is_override) or target.parent.parent.name.casefold() == "modules"
+    )
+    if factory or (role.get("readonly_root") and not is_override):
+        return {"ok": False, "readonly": True, "error": "出厂设定只读，请编辑本机个人定制"}
+    try:
+        if target.exists() and target.stat().st_nlink > 1:
+            return {"ok": False, "readonly": True, "error": "文件有多个硬链接，不能直接改写"}
+        if not is_override and target.name.upper() in {f.upper() for f in PARTNER_FILES}:
+            workspace = _expand(studio_config()["workspaceDir"])
+            if workspace and target.parent == workspace.resolve():
+                return {"ok": False, "readonly": True, "error": "搭档的工作区文件只读"}
+        if not force and expected_mtime_ns is not None:
+            cur_mtime_ns = target.stat().st_mtime_ns if target.exists() else 0
             exp_val = int(expected_mtime_ns)
             if cur_mtime_ns != exp_val:
                 return {
-                    "ok": False,
-                    "conflict": True,
-                    "error": "该文件已被外部修改（可能由后台 Agent 或其他编辑器写入），请确认是否覆盖或重新加载最新版本",
-                    "current_mtime_ns": cur_mtime_ns,
-                    "expected_mtime_ns": exp_val,
+                    "ok": False, "conflict": True,
+                    "error": "该文件已被外部修改，请确认是否覆盖或重新加载最新版本",
+                    "current_mtime_ns": cur_mtime_ns, "expected_mtime_ns": exp_val,
                 }
-        except (ValueError, TypeError, OSError):
-            pass
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(str(content), encoding="utf-8")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if is_override:
+            tmp = tempfile.NamedTemporaryFile(dir=target.parent, delete=False, mode="w", encoding="utf-8")
+            staged = Path(tmp.name)
+            try:
+                with tmp:
+                    tmp.write(content)
+                staged.replace(target)
+            finally:
+                staged.unlink(missing_ok=True)
+        else:
+            target.write_text(str(content), encoding="utf-8")
+    except (OSError, ValueError, TypeError) as exc:
+        return {"ok": False, "error": f"保存失败（{type(exc).__name__}），请检查路径和文件版本"}
     st = target.stat()
     warning = ""
-    if rel_path.endswith("MEMORY.md") and st.st_size > MEMORY_LIMIT_BYTES:
+    if rel_path.upper().endswith("MEMORY.MD") and st.st_size > MEMORY_LIMIT_BYTES:
         warning = f"MEMORY.md 当前 {round(st.st_size / 1024, 1)} KB，已超过 15 KB 建议上限"
     return {
         "ok": True,
@@ -933,6 +1034,7 @@ def write_role_file(
         "size": st.st_size,
         "kb": round(st.st_size / 1024, 2),
         "mtime_ns": st.st_mtime_ns,
+        "revision": str(st.st_mtime_ns),
         "warning": warning,
     }
 
@@ -959,6 +1061,8 @@ def init_role_module(role_id: str, module_key: str) -> dict[str, Any]:
     role, real_dir = _find_role_entry(role_id)
     if not role or not real_dir:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
+    if role["org_tier"] in ("partner", "plugin"):
+        return {"ok": False, "error": "搭档和插件不支持此操作"}
     if role.get("archived"):
         return {"ok": False, "error": "已归档角色只读，不能新建文档"}
     spec = MODULE_DEFAULTS.get(str(module_key or "").strip())
@@ -1024,6 +1128,7 @@ def init_role_module(role_id: str, module_key: str) -> dict[str, Any]:
         "path": rel_path,
         "content": target.read_text(encoding="utf-8", errors="replace"),
         "mtime_ns": st.st_mtime_ns,
+        "revision": str(st.st_mtime_ns),
     }
 
 
@@ -1031,6 +1136,8 @@ def append_wish(role_id: str, content: str, severity: str = "normal") -> dict[st
     role, real_dir = _find_role_entry(role_id)
     if not role or not real_dir:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
+    if role["org_tier"] in ("partner", "plugin"):
+        return {"ok": False, "error": "搭档和插件不支持此操作"}
     if role.get("archived"):
         return {"ok": False, "error": "已归档角色不能追加意见"}
     text = str(content or "").strip()
@@ -1038,6 +1145,8 @@ def append_wish(role_id: str, content: str, severity: str = "normal") -> dict[st
         return {"ok": False, "error": "意见内容不能为空"}
 
     wish_path = real_dir / "WISH.md"
+    if wish_path.is_symlink() or (wish_path.exists() and wish_path.stat().st_nlink > 1):
+        return {"ok": False, "error": "意见本是链接，不能直接写入"}
     if not wish_path.exists():
         tpl = _read_template("wish").replace("<角色名>", role["name"])
         wish_path.write_text(tpl, encoding="utf-8")
@@ -1467,6 +1576,8 @@ def archive_role(role_id: str, remove_from_registry: bool = True) -> dict[str, A
     role, _real_dir = _find_role_entry(role_id)
     if not role:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
+    if role["org_tier"] in ("partner", "plugin"):
+        return {"ok": False, "error": "搭档和插件不支持此操作"}
     if role.get("archived"):
         return {"ok": False, "error": "该角色已经在归档目录中"}
     if role.get("kind") == "project":
@@ -1474,8 +1585,7 @@ def archive_role(role_id: str, remove_from_registry: bool = True) -> dict[str, A
         new_projects = [p for p in projects if str(p.get("name") or "").strip() != role["name"]]
         if len(new_projects) == len(projects):
             return {"ok": False, "error": "自动扫描到的项目请直接归档原项目目录"}
-        cfg["projects"] = new_projects
-        save_config(cfg)
+        save_config({"projects": new_projects})
         return {"ok": True, "id": role_id, "archived_path": "已从项目清单移出（原项目文件保留未删）", "removed_from_registry": False}
     src = Path(role["path"])
     archive_dir.mkdir(parents=True, exist_ok=True)
@@ -1542,6 +1652,8 @@ def rename_role(role_id: str, new_name: str) -> dict[str, Any]:
     role, _real_dir = _find_role_entry(role_id)
     if not role:
         return {"ok": False, "error": f"未找到角色：{role_id}"}
+    if role["org_tier"] in ("partner", "plugin"):
+        return {"ok": False, "error": "搭档和插件不支持此操作"}
     if role.get("archived"):
         return {"ok": False, "error": "已归档角色不支持重命名"}
 
@@ -1566,8 +1678,7 @@ def rename_role(role_id: str, new_name: str) -> dict[str, Any]:
                 break
         if not updated:
             return {"ok": False, "error": "未在 projects 配置中找到该项目经理"}
-        cfg["projects"] = projects
-        save_config(cfg)
+        save_config({"projects": projects})
         dst = src
     else:
         dst = src.parent / clean_new
@@ -1790,6 +1901,7 @@ def record_rename_alias(old_name: str, new_name: str) -> None:
 
 
 _CONTEXT_FILE_PRIORITY = (
+    "PERSONA.md", "@local/PERSONA.md", OVERRIDE, "AGENTS.md", "USER.md", "agent.md",
     "identity.md",
     "SOUL.md",
     "space/SOUL.md",
@@ -1812,6 +1924,10 @@ _CONTEXT_FILE_PRIORITY = (
 )
 
 _CONTEXT_FILE_LABELS = {
+    "PERSONA.md": "出厂设定（只读）",
+    OVERRIDE: "本机个人定制（可编辑）",
+    "@local/PERSONA.md": "原角色设定（只读）",
+    "agent.md": "角色入口（agent.md）",
     "identity.md": "总入口（identity.md）",
     "SOUL.md": "灵魂与判断标准（SOUL.md）",
     "space/SOUL.md": "灵魂与判断标准（space/SOUL.md）",
@@ -1879,6 +1995,8 @@ def build_role_context_prompt(role_id: str) -> dict[str, Any]:
                 raw = target.read_text(encoding="utf-8", errors="replace").strip()
             except OSError:
                 raw = ""
+            if rel == "PERSONA.md" and role.get("persona_file"):
+                raw = plugin_preview(raw)
             if raw:
                 remain = total_cap - used_chars
                 limit = min(per_file_cap, max(600, remain))
@@ -1923,6 +2041,10 @@ def build_role_context_prompt(role_id: str) -> dict[str, Any]:
         f"我从「角色管理」卡片带入了角色「{role['name']}」的全部背景开启本次新对话，想先了解并清晰描述这个角色，然后一起对它进行优化和迭代（请以角色架构师/协作搭档的身份和我讨论，不要直接扮演它去接业务任务）。",
         "## 角色基本档案\n" + "\n".join(meta_lines),
     ]
+    if role["org_tier"] == "plugin":
+        sections.append(f"出厂设定只读。定制规则只写入 `{role['override_file']}`，不能修改插件源码目录内的设定。")
+    elif role["org_tier"] == "partner":
+        sections.append("工作区根目录的规则和记忆只读，只讨论建议。")
     if embedded_blocks:
         sections.append("## 核心背景文件全文\n" + "\n\n".join(embedded_blocks))
     if extra_listing:
