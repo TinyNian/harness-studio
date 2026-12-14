@@ -186,16 +186,24 @@
   border-radius: 0;
 }
 
-[data-theme-family="archive"] .h-seg {
+[data-theme-family="archive"] .h-seg,
+[data-theme-family="archive"] .h-sk__seg {
   padding: 0;
   gap: 0;
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--line-2);
+  border-radius: 0;
 }
-[data-theme-family="archive"] .h-seg > .is-on {
+[data-theme-family="archive"] .h-seg > .is-on,
+[data-theme-family="archive"] .h-sk__seg > button.is-on {
   background: var(--ink-bg);
   color: var(--on-ink);
   box-shadow: none;
+  border-radius: 0;
+}
+[data-theme-family="archive"] .h-sk__swatch,
+[data-theme-family="archive"] .h-sk__bar {
+  border-radius: 0;
 }
 [data-theme-family="archive"] .h-ibtn {
   background: transparent;

@@ -389,9 +389,10 @@ test('theme-bus 与 ui-kit 浏览器态联动、自定义强调色与纯 DOM 下
   assert.equal(dshEl.attrs['data-theme-mode'], 'dark');
   assert.ok(dshEl.vars['--m-acc']);
 
-  // 验证模块内皮肤芯片区：零原生 <select>、零嵌套下拉、包含 5 风格直选与恢复跟随全局
+  // 验证模块内微缩色窗布局：零原生 <select>、零嵌套下拉、5 色窗 + 恢复全局
   const pickerHtml = bus.renderModuleSkinPicker('tiny-inbox');
   assert.ok(pickerHtml.includes('data-hskin-picker="tiny-inbox"'));
+  assert.ok(pickerHtml.includes('h-sk__swatch'));
   assert.ok(pickerHtml.includes('data-hskin-pick="suite:her"'));
   assert.ok(pickerHtml.includes('data-hskin-pick="family:archive"'));
   assert.ok(pickerHtml.includes('data-hskin-pick="family:mochi"'));
@@ -406,8 +407,19 @@ test('theme-bus 与 ui-kit 浏览器态联动、自定义强调色与纯 DOM 下
   assert.equal(inboxEl.attrs['data-theme-variant'], 'her');
   assert.equal(bus.isModuleOverridden('tiny-inbox'), false);
   const followHtml = bus.renderModuleSkinPicker('tiny-inbox');
-  assert.ok(followHtml.includes('跟随全局 · 素白'));
+  assert.ok(followHtml.includes('跟随全局'));
   assert.equal(followHtml.includes('h-sk__sub'), false, '素白主题不展开多余二级行');
+
+  // 验证热升级：模拟旧版 1.0 总线被新版热替换时不丢失状态与订阅
+  let fired = 0;
+  bus.subscribe(() => { fired += 1; });
+  bus.__version = '1.0';
+  bus.renderModuleSkinPicker = () => 'LEGACY_OLD_HTML';
+  vm.runInContext(fs.readFileSync(path.join(repoRoot, 'shared/runtime/theme-bus.js'), 'utf8'), ctx, { filename: 'theme-bus-hot.js' });
+  assert.equal(bus.__version, '1.2');
+  assert.ok(bus.renderModuleSkinPicker('tiny-inbox').includes('h-sk__swatch'));
+  bus.setGlobal({ family: 'archive', appearance: 'light' }, { persist: false });
+  assert.ok(fired > 0);
 });
 
 test('Python 静态资源解析防御路径穿越并支持 /shared/* 与 /design/* 兼容映射', () => {
