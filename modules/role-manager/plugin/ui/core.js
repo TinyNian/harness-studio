@@ -1272,6 +1272,8 @@
     async function loadChannel(silent = false) {
       if (!silent) { state.channelLoading = true; render(); }
       const prevLen = (state.channelMessages || []).length;
+      const prevLastId = prevLen > 0 ? String(state.channelMessages[prevLen - 1]?.id || '') : '';
+      const prevTypingSig = JSON.stringify(state.channelTyping || {});
       const cachedAvatars = new Map((state.channelMembers || []).filter((m) => m.avatar_data).map((m) => [m.id, m.avatar_data]));
       const hasAvatars = cachedAvatars.size > 0 && Boolean(state.channelUserAvatar);
       const res = await rpc('core_request', {
@@ -1290,8 +1292,12 @@
         state.channelTyping = res.typing || { active: false, actors: [], phase: '' };
       }
       syncChannelPoller();
-      const hasNew = (state.channelMessages || []).length !== prevLen;
-      if (!silent || hasNew || state.channelTyping?.active) {
+      const nextLen = (state.channelMessages || []).length;
+      const nextLastId = nextLen > 0 ? String(state.channelMessages[nextLen - 1]?.id || '') : '';
+      const hasNew = nextLen !== prevLen || nextLastId !== prevLastId;
+      const typingChanged = JSON.stringify(state.channelTyping || {}) !== prevTypingSig;
+      const menuOpen = Boolean(state.openMenu || state.skinDrop);
+      if (!silent || ((hasNew || typingChanged) && !menuOpen)) {
         render();
         if (!silent || hasNew) {
           const feed = shell.querySelector('[data-ch-feed]');
