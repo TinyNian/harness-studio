@@ -230,6 +230,13 @@ async function handleRpc(action, payload = {}) {
       return callCore('POST', '/api/avatars/sync', null, { force: Boolean(payload.force) });
     case 'avatars_status':
       return callCore('GET', '/api/avatars/status');
+    case 'projects_discover':
+      return callCore('GET', '/api/projects/discover');
+    case 'projects_init_pm':
+      return callCore('POST', '/api/projects/init-pm', null, {
+        project_root: payload.project_root || '',
+        name: payload.name || '',
+      });
     case 'role_rename':
       return callCore(
         'POST',

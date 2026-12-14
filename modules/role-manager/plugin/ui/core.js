@@ -583,6 +583,7 @@
       detail: null,
       activeFile: '',
       fileContent: '',
+      projGuide: { loading: false, scanned: false, workspaceDir: '', candidates: [], creatingPath: '', error: '' },
       fileMtimeNs: null,
       fileDirty: false,
       editMode: false,
@@ -2440,8 +2441,84 @@
       `;
     }
 
+    function renderProjectEmptyGuide() {
+      const pg = state.projGuide;
+      const cands = Array.isArray(pg.candidates) ? pg.candidates : [];
+      const openCands = cands.filter((c) => !c.registered);
+      return `
+        <div class="rm-proj-guide">
+          <div class="rm-proj-guide-hd">
+            <span class="rm-proj-guide-badge">项目角色 · 新手引导</span>
+            <h3 class="rm-proj-guide-title">给每个重要项目，配一位专属项目经理</h3>
+            <p class="rm-proj-guide-sub">项目角色会常驻在你的项目目录下（<code>_项目经理/</code>），替你持续记录里程碑、决策时间线与踩坑记忆；下次开工直接 <code>@@项目名项目经理</code> 就能带齐全部背景。</p>
+          </div>
+
+          <div class="rm-proj-steps">
+            <div class="rm-proj-step">
+              <div class="rm-proj-step-k">1. 什么时候配</div>
+              <div class="rm-proj-step-v">跨多天推进、文件较多、需要持续跟排期与复盘的项目。</div>
+            </div>
+            <div class="rm-proj-step">
+              <div class="rm-proj-step-k">2. 它帮你管什么</div>
+              <div class="rm-proj-step-v">自动建好总入口、里程碑、时间线、记忆与意见本 5 件套。</div>
+            </div>
+            <div class="rm-proj-step">
+              <div class="rm-proj-step-k">3. 怎么唤醒它</div>
+              <div class="rm-proj-step-v">在任意对话输入 <code>@@项目名项目经理</code>，先简报进度再开工。</div>
+            </div>
+          </div>
+
+          <div class="rm-proj-actions">
+            <button type="button" class="h-btn h-btn--ink" data-action="discover_projects" ${pg.loading ? 'disabled' : ''}>
+              ${pg.loading ? '正在检查工作区…' : (pg.scanned ? '重新扫描工作区项目' : '一键检查并推荐项目')}
+            </button>
+            <button type="button" class="h-btn h-btn--soft" data-action="chat_create_project_pm">用对话定制项目角色</button>
+          </div>
+
+          ${pg.error ? `<div class="rm-hint" style="color:var(--danger-text)">${esc(pg.error)}</div>` : ''}
+
+          ${pg.scanned ? `
+            <div class="rm-proj-cand-wrap">
+              <div class="rm-proj-cand-hd">
+                <span>${openCands.length ? `为你找到 ${openCands.length} 个适合配置项目经理的目录` : '当前工作区暂未扫描到待配置的项目目录'}</span>
+                ${pg.workspaceDir ? `<span title="${esc(pg.workspaceDir)}">工作区已扫描</span>` : ''}
+              </div>
+              ${openCands.length ? `
+                <div class="rm-proj-cand-list">
+                  ${openCands.map((c) => {
+                    const busy = pg.creatingPath === c.path;
+                    return `
+                      <div class="rm-proj-cand">
+                        <div class="rm-proj-cand-info">
+                          <div class="rm-proj-cand-name">${esc(c.name)}</div>
+                          <div class="rm-proj-cand-meta">${esc(c.relative_path)} · ${esc(c.reason)}</div>
+                        </div>
+                        <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="init_project_pm" data-project-path="${esc(c.path)}" data-project-name="${esc(c.suggested_role_name)}" ${pg.creatingPath ? 'disabled' : ''}>
+                          ${busy ? '配置中…' : (c.has_pm ? '一键纳管' : '配标准项目经理')}
+                        </button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `
+                <div class="rm-hint">
+                  你可以在工作区里先建一个项目文件夹（例如 <code>01_项目/你的项目名</code>），或者点右上角「设置与路径」确认工作区目录是否正确。
+                </div>
+                <div>
+                  <button type="button" class="h-btn h-btn--ghost h-btn--sm" data-action="open_settings">检查工作区路径</button>
+                </div>
+              `}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
     function renderDetail() {
       if (!state.detail || !state.detail.role) {
+        if (state.filter === 'project' && !state.query.trim()) {
+          return renderProjectEmptyGuide();
+        }
         return `
           <div class="h-empty">
             <div class="h-empty__line">在左侧选一个角色查看详情。</div>
@@ -2757,7 +2834,12 @@
     }
 
     function renderRoleListHtml(list) {
-      if (!list.length) return '<div class="h-empty"><div class="h-empty__line">没有匹配的角色</div></div>';
+      if (!list.length) {
+        if (state.filter === 'project' && !state.query.trim()) {
+          return '<div class="h-empty"><div class="h-empty__line">还没有项目角色</div><div class="rm-list-empty-sub">在右侧可一键扫描工作区，为常用项目配标准项目经理。</div></div>';
+        }
+        return '<div class="h-empty"><div class="h-empty__line">没有匹配的角色</div></div>';
+      }
       return list.map((r) => {
         const hasWarn = !r.archived && Array.isArray(r.warnings) && r.warnings.length > 0;
         return `
@@ -3394,6 +3476,50 @@
       } else if (action === 'reset_wizard') {
         state.draft = defaultDraft();
         render();
+      } else if (action === 'discover_projects' && !state.projGuide.loading) {
+        state.projGuide.loading = true;
+        state.projGuide.error = '';
+        render();
+        const res = await rpc('projects_discover', {});
+        state.projGuide.loading = false;
+        state.projGuide.scanned = true;
+        if (res?.ok) {
+          state.projGuide.workspaceDir = res.workspace_dir || '';
+          state.projGuide.candidates = Array.isArray(res.candidates) ? res.candidates : [];
+        } else {
+          state.projGuide.error = res?.error || '扫描工作区失败';
+        }
+        render();
+      } else if (action === 'init_project_pm' && !state.projGuide.creatingPath) {
+        const projPath = target.getAttribute('data-project-path') || '';
+        const roleName = target.getAttribute('data-project-name') || '';
+        if (!projPath) return;
+        state.projGuide.creatingPath = projPath;
+        state.projGuide.error = '';
+        render();
+        const res = await rpc('projects_init_pm', { project_root: projPath, name: roleName });
+        state.projGuide.creatingPath = '';
+        if (res?.ok) {
+          toast(res.already_existed ? `已纳管「${res.role_name}」` : `已创建并纳管「${res.role_name}」`);
+          await loadRoles(false);
+          if (res.role_id) await loadDetail(res.role_id);
+          else render();
+        } else {
+          state.projGuide.error = res?.error || '配置项目经理失败';
+          toast(state.projGuide.error);
+          render();
+        }
+      } else if (action === 'chat_create_project_pm') {
+        const prompt = '我想为当前工作区里的一个项目配置一位专属「项目经理」角色（在项目目录下生成 _项目经理/ 的 identity.md、MILESTONES.md、TIMELINE.md、MEMORY.md、WISH.md）。请先帮我看看工作区里有哪些进行中的项目，推荐最值得配的 1–2 个，等我拍板后再建文件。';
+        if (typeof onSendToSession === 'function') {
+          onSendToSession(prompt);
+          toast('已将项目角色创建提示填入对话');
+        } else {
+          state.view = 'channel';
+          state.channelInput = prompt;
+          render();
+          toast('已将项目角色创建提示填入群聊输入框');
+        }
       } else if (action === 'open_settings') {
         if (!confirmDiscardDirty('切换到设置与外观')) return;
         await loadConfig();

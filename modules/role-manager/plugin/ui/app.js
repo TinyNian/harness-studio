@@ -94,6 +94,13 @@
         return api('POST', '/api/avatars/sync', { force: Boolean(payload.force) });
       case 'avatars_status':
         return api('GET', '/api/avatars/status');
+      case 'projects_discover':
+        return api('GET', '/api/projects/discover');
+      case 'projects_init_pm':
+        return api('POST', '/api/projects/init-pm', {
+          project_root: payload.project_root || '',
+          name: payload.name || '',
+        });
       case 'templates_list':
         return api('GET', '/api/templates');
       case 'core_request': {

@@ -236,6 +236,10 @@ class RoleHandler(BaseHTTPRequestHandler):
             self._send_json(200, avatar_gen.get_job_status())
             return
 
+        if path == "/api/projects/discover":
+            self._send_json(200, role_store.discover_project_candidates())
+            return
+
         if path == "/api/ideas":
             self._send_json(200, role_store.list_ideas())
             return
@@ -313,6 +317,16 @@ class RoleHandler(BaseHTTPRequestHandler):
 
         if path == "/api/repo/create":
             res = repo_analyzer.create_role_from_repo(body)
+            if res.get("ok"):
+                _notify_counts()
+            self._send_json(200 if res.get("ok") else 400, res)
+            return
+
+        if path == "/api/projects/init-pm":
+            res = role_store.init_project_manager(
+                str(body.get("project_root") or ""),
+                str(body.get("name") or ""),
+            )
             if res.get("ok"):
                 _notify_counts()
             self._send_json(200 if res.get("ok") else 400, res)

@@ -1558,3 +1558,137 @@
 }
 .rm-ch-send:hover:not(:disabled) { filter: brightness(1.1); }
 .rm-ch-send:disabled { opacity: .42; cursor: not-allowed; }
+
+/* Project role empty onboarding guide */
+.rm-proj-guide {
+  max-width: 620px;
+  margin: var(--s-4) auto;
+  padding: var(--s-6);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+.rm-proj-guide-hd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.rm-proj-guide-badge {
+  align-self: flex-start;
+  padding: 2px var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--info-soft);
+  color: var(--info-text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.rm-proj-guide-title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.rm-proj-guide-sub {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
+}
+.rm-proj-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.rm-proj-step {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-block);
+  background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.rm-proj-step-k {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink);
+}
+.rm-proj-step-v {
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
+}
+.rm-proj-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+.rm-proj-cand-wrap {
+  padding-top: var(--s-4);
+  box-shadow: inset 0 1px 0 var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rm-proj-cand-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.rm-proj-cand-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.rm-proj-cand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-block);
+  background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.rm-proj-cand-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rm-proj-cand-name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rm-proj-cand-meta {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rm-list-empty-sub {
+  margin-top: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
+}
+@container rm-right (max-width: 520px) {
+  .rm-proj-steps { grid-template-columns: 1fr; }
+}

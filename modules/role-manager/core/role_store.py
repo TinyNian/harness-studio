@@ -2083,3 +2083,303 @@ def build_role_context_prompt(role_id: str) -> dict[str, Any]:
         "included_files": included_files,
     }
 
+
+_PROJECT_CONTAINER_NAMES = (
+    "01_进行中",
+    "01_项目",
+    "01_Projects",
+    "01_projects",
+    "projects",
+    "Projects",
+    "项目",
+    "进行中",
+)
+_PROJECT_SKIP_NAMES = {
+    "00_Inbox",
+    "00_inbox",
+    "06_Agents",
+    "02_归档",
+    "03_归档",
+    "99_归档",
+    "archive",
+    "Archive",
+    "node_modules",
+    ".git",
+    ".agents",
+    ".vscode",
+    ".idea",
+    "__pycache__",
+}
+
+
+def _scan_dir_brief(path: Path) -> tuple[int, float, bool]:
+    """Return (visible_file_count, latest_mtime, has_overview_doc)."""
+    file_count = 0
+    latest_mtime = 0.0
+    has_overview = False
+    try:
+        latest_mtime = path.stat().st_mtime
+    except Exception:
+        pass
+    try:
+        for entry in path.iterdir():
+            if entry.name.startswith("."):
+                continue
+            try:
+                st = entry.stat()
+                if st.st_mtime > latest_mtime:
+                    latest_mtime = st.st_mtime
+            except Exception:
+                pass
+            if entry.is_file():
+                file_count += 1
+                low = entry.name.lower()
+                if low in ("_总览.md", "readme.md", "当前状态.md", "00_全局信息地图.md"):
+                    has_overview = True
+            elif entry.is_dir() and entry.name != "_项目经理":
+                # Count shallow children inside one level of subdirectories
+                try:
+                    for sub in entry.iterdir():
+                        if not sub.name.startswith(".") and sub.is_file():
+                            file_count += 1
+                            if file_count >= 40:
+                                break
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return file_count, latest_mtime, has_overview
+
+
+def discover_project_candidates() -> dict[str, Any]:
+    """Scan the active workspace and configured project roots for projects suitable for a PM role."""
+    cfg = load_config()
+    workspace = _expand(cfg.get("workspaceDir") or "")
+    roles = scan_roles()
+    registered_roots: set[str] = set()
+    registered_pm_dirs: set[str] = set()
+    for r in roles:
+        if r.get("org_tier") == "project":
+            pr = str(r.get("project_root") or "").strip()
+            rp = str(r.get("real_path") or "").strip()
+            if pr:
+                try:
+                    registered_roots.add(str(Path(pr).resolve()))
+                except Exception:
+                    registered_roots.add(pr)
+            if rp:
+                try:
+                    registered_pm_dirs.add(str(Path(rp).resolve()))
+                except Exception:
+                    registered_pm_dirs.add(rp)
+
+    candidates: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+
+    def _add_candidate(d: Path, group_label: str, priority: int) -> None:
+        if not d.is_dir() or d.name.startswith(".") or d.name.startswith("_"):
+            return
+        if d.name in _PROJECT_SKIP_NAMES:
+            return
+        try:
+            real_str = str(d.resolve())
+        except Exception:
+            real_str = str(d)
+        if real_str in seen_paths:
+            return
+        seen_paths.add(real_str)
+
+        pm_dir = d / "_项目经理"
+        has_pm = pm_dir.is_dir()
+        try:
+            pm_real = str(pm_dir.resolve()) if has_pm else ""
+        except Exception:
+            pm_real = str(pm_dir) if has_pm else ""
+        is_registered = (real_str in registered_roots) or (bool(pm_real) and pm_real in registered_pm_dirs)
+        file_count, latest_mtime, has_overview = _scan_dir_brief(d)
+
+        reasons: list[str] = []
+        if has_pm and not is_registered:
+            reasons.append("已有 _项目经理 目录，可直接纳管")
+        elif has_overview:
+            reasons.append("已有总览文档，适合配项目经理")
+        elif file_count >= 3:
+            reasons.append(f"包含 {file_count} 份资料，适合持续跟进")
+        else:
+            reasons.append(f"位于 {group_label}")
+
+        rel_path = d.name
+        if workspace:
+            try:
+                rel_path = str(d.resolve().relative_to(workspace.resolve()))
+            except Exception:
+                rel_path = str(d)
+
+        candidates.append({
+            "name": d.name,
+            "suggested_role_name": f"{d.name}项目经理",
+            "path": real_str,
+            "relative_path": rel_path,
+            "group": group_label,
+            "has_pm": has_pm,
+            "registered": is_registered,
+            "file_count": file_count,
+            "latest_mtime": latest_mtime,
+            "has_overview": has_overview,
+            "reason": "；".join(reasons),
+            "_priority": priority,
+        })
+
+    # 1. Explicit project_roots
+    for raw in cfg.get("project_roots") or []:
+        proot = _expand(str(raw or ""))
+        if proot and proot.is_dir():
+            for child in sorted(proot.iterdir(), key=lambda x: x.name):
+                _add_candidate(child, proot.name, 0)
+
+    # 2. Well-known project container directories under workspace
+    expanded_containers: set[str] = set()
+    if workspace and workspace.is_dir():
+        for cname in _PROJECT_CONTAINER_NAMES:
+            cdir = workspace / cname
+            if cdir.is_dir():
+                expanded_containers.add(cname)
+                for child in sorted(cdir.iterdir(), key=lambda x: x.name):
+                    _add_candidate(child, cname, 1)
+
+        # 3. Other top-level directories in workspace that look like projects
+        for child in sorted(workspace.iterdir(), key=lambda x: x.name):
+            if child.name in expanded_containers or child.name in _PROJECT_SKIP_NAMES:
+                continue
+            if child.is_dir() and not child.name.startswith(".") and not child.name.startswith("_"):
+                fc, _, has_ov = _scan_dir_brief(child)
+                if fc > 0 or has_ov or (child / "_项目经理").is_dir():
+                    _add_candidate(child, "工作区根目录", 2)
+
+    candidates.sort(
+        key=lambda x: (
+            1 if x["registered"] else 0,
+            0 if x["has_pm"] else 1,
+            x["_priority"],
+            -x["file_count"],
+            -x["latest_mtime"],
+            x["name"],
+        )
+    )
+    for c in candidates:
+        c.pop("_priority", None)
+
+    return {
+        "ok": True,
+        "workspace_dir": str(workspace) if workspace else "",
+        "candidates": candidates[:12],
+    }
+
+
+def init_project_manager(project_root: str, name: str = "") -> dict[str, Any]:
+    """Create standard `_项目经理/` scaffold (without overwriting existing files) and register it."""
+    raw_root = str(project_root or "").strip()
+    if not raw_root:
+        return {"ok": False, "error": "请先选择要配置项目经理的项目目录"}
+    proj_dir = _expand(raw_root)
+    if not proj_dir or not proj_dir.is_dir():
+        return {"ok": False, "error": f"项目目录不存在：{raw_root}"}
+    try:
+        proj_real = proj_dir.resolve()
+    except Exception:
+        proj_real = proj_dir
+    if proj_real == Path("/") or proj_real == Path.home().resolve():
+        return {"ok": False, "error": "不能直接把系统根目录或用户主目录作为项目目录"}
+
+    proj_name = proj_real.name
+    role_name = str(name or "").strip() or f"{proj_name}项目经理"
+    trigger = f"@@{role_name}"
+    pm_dir = proj_real / "_项目经理"
+    pm_dir.mkdir(parents=True, exist_ok=True)
+
+    today = time.strftime("%Y-%m-%d")
+    templates = {
+        "identity.md": (
+            f"# {role_name}\n\n"
+            f"- **角色定位**：负责「{proj_name}」项目的目标对齐、节奏推进、阻塞排雷与阶段复盘。\n"
+            f"- **唤醒词**：`{trigger}`\n"
+            f"- **关联项目目录**：`{proj_real}`\n\n"
+            "## 开工顺序\n"
+            "1. 先读本目录下的 `MILESTONES.md`（当前里程碑）、`TIMELINE.md`（决策时间线）与 `MEMORY.md`（长期记忆）。\n"
+            "2. 如项目根目录存在 `_总览.md` 或 `README.md`，一并核对最新状态。\n"
+            "3. 开场用 2–3 句话简报：当前阶段、核心阻塞项、今天最值得先推进的一件事。\n\n"
+            "## 边界与习惯\n"
+            "- 涉及对外发布、删除文件或改写关键方案前，先给简短方案等确认。\n"
+            "- 每次关键拍板或踩坑后，主动提醒把结论沉淀进 `TIMELINE.md` 或 `MEMORY.md`。\n"
+        ),
+        "MILESTONES.md": (
+            f"# {proj_name} · 里程碑\n\n"
+            f"- [ ] **M1 启动与目标对齐**（{today} 初始化）\n"
+            "- [ ] **M2 核心产物推进**\n"
+            "- [ ] **M3 验货与复盘收口**\n"
+        ),
+        "TIMELINE.md": (
+            f"# {proj_name} · 决策与推进时间线\n\n"
+            f"- **{today}**：通过角色管理一键初始化标准项目经理（`{role_name}`）。\n"
+        ),
+        "MEMORY.md": (
+            f"# {proj_name} · 长期记忆与踩坑\n\n"
+            "> 记录本项目反复有用的共识、关键决策背景与踩过的坑（建议保持在 15 KB 内，定期精简）。\n"
+        ),
+        "WISH.md": (
+            f"# {role_name} · 意见本\n\n"
+            "> 随时记录对本项目经理的协作反馈与改进建议，确认吸收后再标记关闭。\n"
+        ),
+    }
+
+    created_files: list[str] = []
+    for fname, content in templates.items():
+        fpath = pm_dir / fname
+        if not fpath.exists():
+            fpath.write_text(content, encoding="utf-8")
+            created_files.append(fname)
+
+    # Register into local config projects list (dedup by resolved path)
+    cfg = _local_config()
+    projects = list(cfg.get("projects") or [])
+    pm_real_str = str(pm_dir.resolve())
+    proj_real_str = str(proj_real)
+    exists = False
+    for item in projects:
+        if not isinstance(item, dict):
+            continue
+        p_raw = _expand(str(item.get("path") or ""))
+        if p_raw:
+            try:
+                if str(p_raw.resolve()) == pm_real_str:
+                    exists = True
+                    break
+            except Exception:
+                pass
+    if not exists:
+        projects.append({
+            "name": role_name,
+            "path": pm_real_str,
+            "project_root": proj_real_str,
+            "triggers": [trigger],
+            "summary": f"「{proj_name}」专属项目经理，负责里程碑、时间线与持续推进",
+        })
+        save_config({"projects": projects})
+
+    # Resolve the newly scanned role id so UI can select it immediately
+    roles = scan_roles()
+    matched = next(
+        (r for r in roles if r.get("org_tier") == "project" and str(r.get("real_path") or "") == pm_real_str),
+        None,
+    )
+    return {
+        "ok": True,
+        "role": matched,
+        "role_id": matched["id"] if matched else "",
+        "role_name": role_name,
+        "pm_dir": pm_real_str,
+        "created_files": created_files,
+        "already_existed": len(created_files) == 0,
+    }
+
+
