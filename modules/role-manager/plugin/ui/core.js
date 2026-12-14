@@ -2910,7 +2910,7 @@
             </div>
           </div>
           <div class="h-panel__acts rm-hd-r">
-            <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="open_personality_workshop" title="打开人格工坊"><i class="h-i" data-i="spark" data-s="14"></i>人格工坊</button>
+            ${window.__personalityWorkshop?.open ? '<button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="open_personality_workshop" title="打开人格工坊"><i class="h-i" data-i="spark" data-s="14"></i>人格工坊</button>' : ''}
             <div class="rm-menu-wrap">
               <button type="button" class="h-ibtn" data-toggle-menu="skin" title="外观主题" aria-label="外观主题" aria-expanded="${state.openMenu === 'skin' ? 'true' : 'false'}"><i class="h-i" data-i="palette" data-s="18"></i></button>
               ${state.openMenu === 'skin' ? `
@@ -3295,15 +3295,15 @@
           state.openMenu = null;
           window.__personalityWorkshop.open();
         } else {
-          toast('「人格工坊」正在加载，请稍候');
+          toast('当前环境未安装「人格工坊」扩展');
         }
       } else if (action === 'open_praise_me') {
         if (window.__praiseMe?.toggle) window.__praiseMe.toggle('role-manager', target.getBoundingClientRect(), shell.getBoundingClientRect());
-        else toast('「超级小熊」正在加载，请稍候');
+        else toast('未启用「超级小熊」，可在 Harness Studio 全局设置中开启');
       } else if (action === 'open_mind_pack') {
         if (window.__praiseMe?.close) window.__praiseMe.close();
         if (window.__mindPack?.toggle) window.__mindPack.toggle(target.getBoundingClientRect(), shell.getBoundingClientRect());
-        else toast('独立思维行囊正在加载，请稍候');
+        else toast('未启用「思维行囊」，可在 Harness Studio 全局设置中开启');
       } else if (action === 'refresh') {
         if (!confirmDiscardDirty('刷新角色列表')) return;
         await loadRoles(true);
