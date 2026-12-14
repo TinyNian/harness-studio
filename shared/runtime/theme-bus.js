@@ -250,7 +250,6 @@
   }
 
   function detectHostDark() {
-    if (typeof hostDarkOverride === 'boolean') return hostDarkOverride;
     const doc = root.document;
     if (doc) {
       const html = doc.documentElement;
@@ -272,6 +271,7 @@
       if (isDarkEl(body) || isDarkEl(html)) return true;
       if (isLightEl(body) || isLightEl(html)) return false;
     }
+    if (typeof hostDarkOverride === 'boolean') return hostDarkOverride;
     return Boolean(root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches);
   }
 
