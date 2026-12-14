@@ -253,7 +253,7 @@
       loopMinCount: 0,
       xraySessions: null,
       xrayLoading: false,
-      xrayScope: 'pinned',
+      xrayScope: 'recent',
       xrayCustomPrompt: '',
       // 菜单、弹窗与提示
       openMenuKey: '',
@@ -624,16 +624,16 @@
     /* ─────────── 二级页 1：上下文透视与观察池 ─────────── */
     function renderXrayView(loop) {
       const list = state.xraySessions;
-      const pinned = (list && list.pinned) || [];
+      const recommended = (list && (list.recommended || list.pinned)) || [];
       const recent = (list && list.recent) || [];
-      const items = state.xrayScope === 'pinned' ? pinned : recent;
+      const items = state.xrayScope === 'recommended' ? recommended : recent;
       const sugCnt = (loop && loop.counts && loop.counts.suggestions) || 0;
 
       const subhead = `
         <div class="h-subhead">
           <button class="h-ibtn" data-open-view="home" aria-label="返回" title="返回"><i class="h-i" data-i="arrow-l" data-s="18"></i></button>
           <h2 class="h-subhead__title">${state.xraySub === 'samples' ? '上下文透视' : '测试观察池'}</h2>
-          <span class="h-subhead__desc">${state.xraySub === 'samples' ? `典型 ${pinned.length} · 近期 ${recent.length}` : `共 ${sugCnt} 条方向`}</span>
+          <span class="h-subhead__desc">${state.xraySub === 'samples' ? `近期 ${recent.length} · 系统推荐 ${recommended.length}` : `共 ${sugCnt} 条方向`}</span>
           <div class="h-subhead__acts">
             ${state.xraySub === 'samples'
               ? `<button class="h-btn h-btn--soft h-btn--sm" data-act="xray-refresh" title="重新扫描本机对话日志"><i class="h-i" data-i="sync" data-s="14"></i>刷新列表</button>`
@@ -653,8 +653,8 @@
               <button data-sub="xray:loop">测试观察池 <em>${sugCnt}</em></button>
             </div>
             <div class="h-chips">
-              <button class="h-chip ${state.xrayScope === 'pinned' ? 'is-on' : ''}" data-act="xray-scope" data-scope="pinned">典型样板 <em>${pinned.length}</em></button>
               <button class="h-chip ${state.xrayScope === 'recent' ? 'is-on' : ''}" data-act="xray-scope" data-scope="recent">近期会话 <em>${recent.length}</em></button>
+              <button class="h-chip ${state.xrayScope === 'recommended' ? 'is-on' : ''}" data-act="xray-scope" data-scope="recommended">系统推荐 <em>${recommended.length}</em></button>
             </div>
           </div>
 
@@ -689,7 +689,7 @@
                   ])}
                 </div>
               </article>
-            `).join('') : `<div class="h-empty"><p class="h-empty__line">${state.xrayLoading ? '正在扫描会话…' : '暂无可选会话'}</p></div>`}
+            `).join('') : `<div class="h-empty"><p class="h-empty__line">${state.xrayLoading ? '正在扫描会话…' : '暂无可透视会话——在 Antigravity 聊过至少 1 轮后会自动出现在这里，也可直接在上方发起隔离测试对话。'}</p></div>`}
           </div>
         `;
       }

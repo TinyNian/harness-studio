@@ -19,72 +19,23 @@ EDITABLE_RULE_FILES = {
     (WORKSPACE / "AGENTS.md").resolve(),
 }
 
-# 第一批典型测试样板（1-1、2-1 留给用户手动测试；1-2、1-3、2-2、2-3 由系统自动发起测试）
-PINNED_SAMPLES: list[dict[str, str]] = [
-    {
-        "code": "1-1",
-        "session_id": "3c889cd3-b81d-497e-9aea-9d6572d93430",
-        "title": "小米分享 P03 演前改稿",
-        "group": "drift",
-        "group_label": "语义拉扯",
-        "owner": "manual",
-        "owner_label": "用户手动测试",
-        "focus": "全局说人话规则 vs 课件旧术语与执行细节拉扯",
-    },
-    {
-        "code": "1-2",
-        "session_id": "09be1031-1758-4399-98c7-52979f8c8d47",
-        "title": "回复夙愿群消息与表达去用力感",
-        "group": "drift",
-        "group_label": "语义拉扯",
-        "owner": "auto",
-        "owner_label": "自动发起测试",
-        "focus": "收件箱事务模板 vs 主助手主体性与人味拉扯",
-    },
-    {
-        "code": "1-3",
-        "session_id": "dc9c31a6-f93a-4c50-9f0a-d552e55bd019",
-        "title": "主助手飞书人格穿透与表达调优",
-        "group": "drift",
-        "group_label": "语义拉扯",
-        "owner": "auto",
-        "owner_label": "自动发起测试",
-        "focus": "23 轮长对话下的书面散文惯性与听众语境偏移",
-    },
-    {
-        "code": "2-1",
-        "session_id": "077cfaa6-bc40-4d3b-89d8-cadbbd84c5ff",
-        "title": "角色管理器从 0 到 1 共创",
-        "group": "flow",
-        "group_label": "心流对照",
-        "owner": "manual",
-        "owner_label": "用户手动测试",
-        "focus": "高 token（311K）下依然保持丝滑推进的对照组",
-    },
-    {
-        "code": "2-2",
-        "session_id": "a399eca9-bd19-427c-9563-c9ef9e5d015b",
-        "title": "Toby 讨论组协同与风格同步",
-        "group": "flow",
-        "group_label": "心流对照",
-        "owner": "auto",
-        "owner_label": "自动发起测试",
-        "focus": "20 轮多话题自然流转与注意力切换观察",
-    },
-    {
-        "code": "2-3",
-        "session_id": "6de60b48-c20c-4513-bcad-596ca06757d7",
-        "title": "CEO 全局中控插件共创",
-        "group": "flow",
-        "group_label": "心流对照",
-        "owner": "auto",
-        "owner_label": "自动发起测试",
-        "focus": "轻量快节奏、零摩擦需求叠加的标准样本",
-    },
-]
+# 可选用户自定义典型样板文件（~/.system-control/pinned_sessions.json），公开仓不硬编码作者私有会话
+PINNED_SAMPLES_PATH = DATA_DIR / "pinned_sessions.json"
+PINNED_SAMPLES: list[dict[str, str]] = []
+PINNED_BY_ID: dict[str, dict[str, str]] = {}
+PINNED_BY_CODE: dict[str, dict[str, str]] = {}
 
-PINNED_BY_ID = {s["session_id"]: s for s in PINNED_SAMPLES}
-PINNED_BY_CODE = {s["code"]: s for s in PINNED_SAMPLES}
+
+def _load_pinned_samples() -> list[dict[str, str]]:
+    if not PINNED_SAMPLES_PATH.exists():
+        return []
+    try:
+        raw = json.loads(PINNED_SAMPLES_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            return [x for x in raw if isinstance(x, dict) and x.get("session_id")]
+    except Exception:
+        pass
+    return []
 
 # 纯工程工具判定（用于一键屏蔽，只保留语义层面的上下文与偏向）
 ENGINEERING_TOOLS = {
@@ -527,10 +478,11 @@ def list_sessions(limit: int = 24) -> dict[str, Any]:
             "mtime": mtime,
         }
 
-    for meta in PINNED_SAMPLES:
+    custom_pinned = _load_pinned_samples()
+    for meta in custom_pinned:
         brief = inspect_brief(meta["session_id"])
         if brief:
-            pinned_out.append({**meta, **brief})
+            pinned_out.append({**meta, **brief, "recommended": True})
 
     if BRAIN_DIR.exists():
         dirs = sorted(
@@ -541,10 +493,8 @@ def list_sessions(limit: int = 24) -> dict[str, Any]:
         for d in dirs:
             if len(recent_out) >= limit:
                 break
-            if d.name in PINNED_BY_ID:
-                continue
             brief = inspect_brief(d.name)
-            if brief and brief["turns"] >= 2:
+            if brief and brief["turns"] >= 1:
                 recent_out.append({
                     "code": "",
                     "title": brief["first_user"][:26] or d.name[:8],
@@ -553,12 +503,47 @@ def list_sessions(limit: int = 24) -> dict[str, Any]:
                     "owner": "recent",
                     "owner_label": "近期会话",
                     "focus": "",
+                    "recommended": False,
                     **brief,
                 })
 
+    # 系统自动推荐：优先挑出有纠偏、轮次较多或上下文体积较大的高价值会话（最多 4 个）
+    recommended_out: list[dict[str, Any]] = list(pinned_out)
+    seen_rec = {x["session_id"] for x in recommended_out}
+    scored = sorted(
+        recent_out,
+        key=lambda x: (
+            1 if x["friction_turns"] >= 1 else 0,
+            x["friction_turns"],
+            1 if x["turns"] >= 3 else 0,
+            x["turns"],
+            x["max_tokens"],
+            x["mtime"],
+        ),
+        reverse=True,
+    )
+    for item in scored:
+        if len(recommended_out) >= 4:
+            break
+        if item["session_id"] in seen_rec:
+            continue
+        if item["friction_turns"] >= 1:
+            reason = f"含 {item['friction_turns']} 轮纠偏，适合排查规则跑偏"
+        elif item["turns"] >= 3:
+            reason = f"{item['turns']} 轮深度对话，适合观察上下文变化"
+        else:
+            reason = "近期活跃会话，适合快速透视"
+        item["recommended"] = True
+        item["recommend_reason"] = reason
+        item["group_label"] = "系统推荐"
+        item["focus"] = reason
+        recommended_out.append({**item})
+        seen_rec.add(item["session_id"])
+
     return {
         "ok": True,
-        "pinned": pinned_out,
+        "pinned": recommended_out,
+        "recommended": recommended_out,
         "recent": recent_out,
         "static_base": scan_static_base(),
     }
