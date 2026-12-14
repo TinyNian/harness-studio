@@ -1406,6 +1406,14 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
         if has_any_slot:
             startup_lines.append(f"{len(startup_lines) + 1}. 读 `slots/_清单.md`，按当前任务需要加载对应外挂配件。")
 
+        default_constants = (
+            "- `SOUL.md` 里的角色站位与核心价值排序\n"
+            "- `identity.md` 里的权限分级与安全边界"
+        )
+        default_variables = (
+            "- `SOUL.md` 里的真实示例补充\n"
+            "- 具体检查项与高频操作流程"
+        )
         identity_md = f"""# {name}（总入口）
 
 > 唤醒词：{' / '.join(triggers)} | 定位：{lifecycle_label} | 维护人：{maintainer}
@@ -1427,10 +1435,10 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
 ## 四、常量与变量边界
 
 ### 不能动的常量（永远不允许角色自行修改）
-{constants or '- `SOUL.md` 里的角色站位与核心价值排序\n- `identity.md` 里的权限分级与安全边界'}
+{constants or default_constants}
 
 ### 可以攒够反馈后优化的变量（须经主人确认后修改）
-{variables or '- `SOUL.md` 里的真实示例补充\n- 具体检查项与高频操作流程'}
+{variables or default_variables}
 
 ## 五、首次使用引导
 
@@ -1440,6 +1448,15 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
         created_files.append("identity.md")
 
         # 2. SOUL.md
+        default_values = (
+            "1. 事实准确优先于文采好看。\n"
+            "2. 宁可直说没核实或做不到，也不编造凑数。\n"
+            "3. 先给结论与依据，再给可执行选项。"
+        )
+        default_dislikes = (
+            "- 不甩生硬黑话或四字咨询套话。\n"
+            "- 不未经确认擅自越权外发或改动系统规则。"
+        )
         soul_md = f"""# {name} · 灵魂与判断标准
 
 ## 一、我的站位
@@ -1448,7 +1465,7 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
 
 ## 二、核心价值排序（遇到两难怎么取舍）
 
-{values or '1. 事实准确优先于文采好看。\n2. 宁可直说没核实或做不到，也不编造凑数。\n3. 先给结论与依据，再给可执行选项。'}
+{values or default_values}
 
 ## 三、真实好例子（照这个语气和标准写）
 
@@ -1460,7 +1477,7 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
 
 ## 五、明确不做的事
 
-{dislikes or '- 不甩生硬黑话或四字咨询套话。\n- 不未经确认擅自越权外发或改动系统规则。'}
+{dislikes or default_dislikes}
 """
         (role_dir / "SOUL.md").write_text(soul_md, encoding="utf-8")
         created_files.append("SOUL.md")

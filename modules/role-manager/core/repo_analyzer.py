@@ -557,13 +557,17 @@ def create_role_from_repo(payload: dict[str, Any]) -> dict[str, Any]:
 
     # Optional Harness add-ons
     if add_soul:
+        default_taste = (
+            "1. 所有输出默认使用自然、直白的简体中文，去掉套话与空泛修饰。\n"
+            "2. 结论先行，附关键产物路径与下一步待确认项。"
+        )
         soul_md = f"""# {role_name} · 本地品味覆盖层
 
 > 本文件用于声明你个人对上游开源项目 `{full_name}` 的风格与取舍覆盖。本地偏好优先级高于上游默认风格，但不破坏上游核心功能校验。
 
 ## 本地覆盖原则
 
-{taste_override or '1. 所有输出默认使用自然、直白的简体中文，去掉套话与空泛修饰。\n2. 结论先行，附关键产物路径与下一步待确认项。'}
+{taste_override or default_taste}
 """
         (role_dir / "SOUL.md").write_text(soul_md, encoding="utf-8")
         created_files.append("SOUL.md")
