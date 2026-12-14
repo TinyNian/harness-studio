@@ -12,6 +12,7 @@
   const NAV_HIDE_STYLE_ID = 'harness-theme-nav-hide-css';
   const SPEC_STYLE_ID = 'harness-theme-spec-css';
   const BRIDGE_STYLE_ID = 'harness-theme-bridge-css';
+  const BRAND_ID = 'harness-theme-brand';
   const SETTINGS_STYLE_ID = 'harness-theme-settings-css';
   const DOCK_ID = 'harness-theme-dock';
   const NAV_POP_ID = 'harness-theme-nav-pop';
@@ -142,6 +143,8 @@
   function teardownSuiteHost() {
     removeStyle(SPEC_STYLE_ID);
     removeStyle(BRIDGE_STYLE_ID);
+    const brand = document.getElementById(BRAND_ID);
+    if (brand && brand.parentNode) brand.parentNode.removeChild(brand);
     const dock = document.getElementById(DOCK_ID);
     if (dock && dock.parentNode) dock.parentNode.removeChild(dock);
     const html = document.documentElement;
@@ -154,6 +157,92 @@
       body.removeAttribute('data-harness-theme');
       body.removeAttribute('data-palette');
     }
+  }
+
+  function svgNode(tag, attrs, children) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+    }
+    if (Array.isArray(children)) {
+      for (const c of children) el.appendChild(c);
+    }
+    return el;
+  }
+
+  function mountSuiteBrandHeader() {
+    const navWrap = document.querySelector('[data-testid="sidebar-navigation-items"]');
+    if (!navWrap || !navWrap.parentElement) return;
+    const host = navWrap.parentElement;
+    const existing = document.getElementById(BRAND_ID);
+    if (existing) {
+      if (existing.parentElement !== host || existing.nextElementSibling !== navWrap) {
+        host.insertBefore(existing, navWrap);
+      }
+      return;
+    }
+    const brand = document.createElement('div');
+    brand.id = BRAND_ID;
+    brand.setAttribute('data-ag-no-i18n', '');
+    const left = document.createElement('div');
+    left.className = 'ht-brand-left';
+    const agyIcon = svgNode('svg', {
+      class: 'ht-brand-logo',
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      'aria-hidden': 'true',
+    }, [
+      svgNode('path', {
+        d: 'M4.8 18.6C6.9 11.4 9.5 5.4 12 5.4c2.5 0 5.1 6 7.2 13.2',
+        stroke: 'currentColor',
+        'stroke-width': '2.3',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+      svgNode('path', {
+        d: 'M7.7 15.2c1.5-1.1 2.9-1.6 4.3-1.6s2.8.5 4.3 1.6',
+        stroke: 'currentColor',
+        'stroke-width': '2.1',
+        'stroke-linecap': 'round',
+      }),
+    ]);
+    const name = document.createElement('span');
+    name.className = 'ht-brand-name';
+    name.textContent = 'Antigravity';
+    left.appendChild(agyIcon);
+    left.appendChild(name);
+
+    const actions = document.createElement('div');
+    actions.className = 'ht-brand-actions';
+    const custBtn = document.createElement('button');
+    custBtn.id = 'harness-theme-brand-nav-btn';
+    custBtn.type = 'button';
+    custBtn.className = 'ht-brand-icon-btn';
+    custBtn.title = '自定义侧栏显示项';
+    custBtn.setAttribute('aria-label', '自定义侧栏显示项');
+    custBtn.setAttribute('aria-expanded', 'false');
+    custBtn.appendChild(svgNode('svg', {
+      viewBox: '0 0 16 16',
+      fill: 'none',
+      'aria-hidden': 'true',
+    }, [
+      svgNode('path', { d: 'M2.5 4.2h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
+      svgNode('path', { d: 'M2.5 8h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
+      svgNode('path', { d: 'M2.5 11.8h11', stroke: 'currentColor', 'stroke-width': '1.35', 'stroke-linecap': 'round' }),
+      svgNode('circle', { cx: '5.5', cy: '4.2', r: '1.35', fill: 'currentColor' }),
+      svgNode('circle', { cx: '10.5', cy: '8', r: '1.35', fill: 'currentColor' }),
+      svgNode('circle', { cx: '6.8', cy: '11.8', r: '1.35', fill: 'currentColor' }),
+    ]));
+    custBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openNavPopover(custBtn);
+    });
+    actions.appendChild(custBtn);
+    brand.appendChild(left);
+    brand.appendChild(actions);
+    host.insertBefore(brand, navWrap);
   }
 
   function teardownExternalEngine() {
@@ -377,6 +466,7 @@
         body.setAttribute('data-harness-theme', '1');
         body.setAttribute('data-palette', eff.legacyPalette);
       }
+      mountSuiteBrandHeader();
       mountSuiteSidebarDock(eff);
     } else if (eff.family === 'archive') {
       teardownSuiteHost();
@@ -575,8 +665,9 @@
       if (stopped) return;
       applyHiddenNav();
       const eff = Bus.getEffective('host');
-      if (eff.active && eff.family === 'suite' && !document.getElementById(DOCK_ID)) {
-        mountSuiteSidebarDock(eff);
+      if (eff.active && eff.family === 'suite') {
+        if (!document.getElementById(BRAND_ID)) mountSuiteBrandHeader();
+        if (!document.getElementById(DOCK_ID)) mountSuiteSidebarDock(eff);
       }
       if (!window.__harnessStudio && !document.getElementById(SETTINGS_SEC_ID)) {
         mountFallbackSettingsSection();
