@@ -30,7 +30,7 @@
 |---|---|---|
 | **顶栏状态与筛选栏**（全部 / 原生 / 项目 / 外部 / 归档） | 输出开场简报、核查后台 API 状态并检索角色清单 | `role-manager brief` / `role-manager status` / `role-manager list` |
 | **角色详情与在线文档**（总入口 / 灵魂 / 长期记忆 / 意见本等） | 读取完整档案并编辑模块文档，或往 `WISH.md` 记反馈 | `role-manager inspect <角色名>` / `role-manager wish <角色名> "<内容>"` / `core/role_store.py` |
-| **详情页更多操作**（重命名 / 新窗试考 / 归档 / 恢复） | 打包新窗试考题、联动排查重命名引用，或归档与恢复 | `core/role_store.py`（`rename_role` / `archive_role` / `unarchive_role`） |
+| **详情页更多操作**（重命名 / 发起测试 / 归档 / 恢复） | 打包角色边界测试题、联动排查重命名引用，或归档与恢复 | `core/role_store.py`（`rename_role` / `archive_role` / `unarchive_role`） |
 | **角色洞察**（近 7 / 30 / 90 天与全部） | 统计 Antigravity、Claude 与 Codex 等端调用频次和报错并复盘 | `role-manager insights [--days 30] [--refresh]` / `core/role_insights.py` |
 | **创建角色**（4 步向导 / 对话创建 / 开源项目导入） | 引导 4 步访谈新建原生角色，或只读解析 GitHub 仓库封装轻外壳 | `role_store.create_role()` / `core/repo_analyzer.py` / `templates/` |
 | **头像管理**（单张重画 / 批量补全缺失头像） | 核对缺失头像清单，单张重画或批量补全 512×512 PNG 头像 | `role-manager avatar status\|gen\|sync\|batch` / `core/avatar_gen.py` |

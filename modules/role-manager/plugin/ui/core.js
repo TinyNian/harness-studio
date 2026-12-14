@@ -2626,7 +2626,7 @@
                       <div class="h-menu h-glass h-glass--pop rm-menu">
                         <button type="button" class="rm-menu-item" data-action="send_role_to_session"><span>带背景填入当前对话</span><span class="rm-menu-sub">直接讨论</span></button>
                         <button type="button" class="rm-menu-item" data-action="toggle_team_publish"><span>提交到团队</span><span class="rm-menu-sub">专家库同步</span></button>
-                        <button type="button" class="rm-menu-item" data-action="eval_role"><span>新窗试考（测边界）</span><span class="rm-menu-sub">2 题验收</span></button>
+                        <button type="button" class="rm-menu-item" data-action="eval_role"><span>发起测试</span><span class="rm-menu-sub">2 题验收</span></button>
                         <button type="button" class="rm-menu-item" data-action="toggle_avatar_gen"><span>重生成头像</span><span class="rm-menu-sub">日系动漫</span></button>
                         <button type="button" class="rm-menu-item" data-action="avatar_ag"><span>用 Antigravity 生成</span><span class="rm-menu-sub">角色头像</span></button>
                         <button type="button" class="rm-menu-item" data-action="open_rename"><span>重命名角色</span><span class="rm-menu-sub">自动全链联动</span></button>
@@ -3527,7 +3527,7 @@
         const prompt = `我想把开源项目 ${r.url}（${r.kind_label}）接入本地工作间成为一个轻外壳角色（暂定名：${state.repoImport.role_name}）。请先读取仓库结构和本工作间规则，帮我拆解其中的 Skill 与本地 Harness 衔接规则，并先报装配单给我确认后再建文件。`;
         await launchConversation(`开源角色化：${state.repoImport.role_name || r.name}`, prompt);
       } else if (action === 'repo_launch_eval' && state.repoImport.createdResult) {
-        await launchConversation(`新窗试考：${state.repoImport.createdResult.id}`, state.repoImport.createdResult.test_prompt);
+        await launchConversation(`发起测试：${state.repoImport.createdResult.id}`, state.repoImport.createdResult.test_prompt);
       } else if (action === 'repo_view_created' && state.repoImport.createdResult) {
         const id = state.repoImport.createdResult.id;
         state.repoImport.createdResult = null;
@@ -3851,7 +3851,7 @@
         await submitCreateRole();
       } else if (action === 'launch_eval_new' && state.draft.createdResult) {
         const r = state.draft.createdResult;
-        await launchConversation(`新窗试考：${r.id}`, r.test_prompt);
+        await launchConversation(`发起测试：${r.id}`, r.test_prompt);
       } else if (action === 'view_created_role' && state.draft.createdResult) {
         const id = state.draft.createdResult.id;
         state.draft = defaultDraft();

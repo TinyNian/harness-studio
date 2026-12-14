@@ -791,7 +791,7 @@ def compute_insights(days: int = 30, force_refresh: bool = False) -> dict[str, A
             slot["calls_window"] += 1
             slot["by_source"]["role_manager"] += 1
             matched_by_source["role_manager"] += 1
-            label_map = {"wake_role": "面板开始对话", "eval_role": "面板新窗试考", "review_role": "面板发起复盘"}
+            label_map = {"wake_role": "面板开始对话", "eval_role": "面板发起测试", "review_role": "面板发起复盘"}
             slot["sessions"].append(
                 {
                     "source": "role_manager",
