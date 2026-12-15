@@ -3,16 +3,23 @@ from __future__ import annotations
 
 import datetime
 import json
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
 from paths import AGENTS_DIR, BACKUP_DIR, HOME, WORKSPACE
 
+_SHARED_DIR = Path(__file__).resolve().parents[3] / "shared"
+if str(_SHARED_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_DIR))
+import workflow_discovery
+
 ALLOWED_PREVIEW_ROOTS = [
     WORKSPACE,
     HOME / ".gemini" / "config",
     HOME / ".agents",
+    HOME / ".claude",
     HOME / ".codex",
 ]
 MAX_EDIT_BYTES = 256 * 1024
@@ -81,38 +88,21 @@ def scan_modules() -> dict[str, Any]:
                 "can_preview": ident.exists(),
             })
 
-    # 4. 技能层
-    skill_roots = [
-        ("全局 ~/.agents", HOME / ".agents" / "skills"),
-        ("Gemini 全局", HOME / ".gemini" / "config" / "skills"),
-        ("工作间 .agents", WORKSPACE / ".agents" / "skills"),
-        ("工作间 .claude", WORKSPACE / ".claude" / "skills"),
-    ]
+    # 4. 技能层（与 skills_mgr、role-manager 共用 shared/workflow_discovery.py）
+    sk_inv = workflow_discovery.scan_installed_skills(workspace=WORKSPACE, include_plugins=True)
     skills: list[dict[str, Any]] = []
-    by_name_targets: dict[str, set[str]] = {}
-    for label, root in skill_roots:
-        if not root.exists():
-            continue
-        for d in sorted(root.iterdir()):
-            if d.name.startswith("."):
-                continue
-            if d.is_symlink() and not d.exists():
-                continue
-            sm = d / "SKILL.md"
-            if sm.exists():
-                try:
-                    real_target = str(d.resolve())
-                except Exception:
-                    real_target = str(d)
-                by_name_targets.setdefault(d.name, set()).add(real_target)
-                skills.append({
-                    "name": d.name,
-                    "source": label,
-                    "path": str(sm),
-                    "updated_at": _fmt_mtime(sm),
-                })
-    for s in skills:
-        s["duplicate"] = len(by_name_targets.get(s["name"], set())) > 1
+    for sk in sk_inv.get("skills") or []:
+        is_dup = sk.get("deploy_status") == "duplicated"
+        for e in sk.get("entries") or []:
+            skills.append({
+                "name": sk["name"],
+                "source": e["source"],
+                "path": e["path"],
+                "updated_at": e["updated_at"],
+                "duplicate": is_dup,
+            })
+    unique_skill_count = len(sk_inv.get("skills") or [])
+    duplicate_skill_count = sum(1 for sk in (sk_inv.get("skills") or []) if sk.get("deploy_status") == "duplicated")
 
     # 5. 钩子层
     hook_items = [
@@ -156,9 +146,9 @@ def scan_modules() -> dict[str, Any]:
         "summary": {
             "entries": len(entry_items),
             "roles": len(roles),
-            "skills": len(by_name_targets),
+            "skills": unique_skill_count,
             "skill_entries": len(skills),
-            "skill_duplicates": sum(1 for v in by_name_targets.values() if len(v) > 1),
+            "skill_duplicates": duplicate_skill_count,
             "plugins": len(plugin_items),
         },
         "layers": [

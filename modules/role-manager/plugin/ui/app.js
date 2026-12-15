@@ -74,6 +74,16 @@
         const r = payload.refresh ? '1' : '0';
         return api('GET', `/api/insights?days=${encodeURIComponent(String(d))}&refresh=${r}`);
       }
+      case 'discovery_scan': {
+        const d = payload.days !== undefined ? payload.days : 60;
+        const r = payload.refresh ? '1' : '0';
+        return api('GET', `/api/discovery/scan?days=${encodeURIComponent(String(d))}&refresh=${r}`);
+      }
+      case 'discovery_synthesize':
+        return api('POST', '/api/discovery/synthesize', {
+          days: payload.days !== undefined ? payload.days : 60,
+          refresh: Boolean(payload.refresh),
+        });
       case 'role_event_record':
         return api('POST', '/api/events', {
           role_id: payload.role_id || '',
@@ -107,7 +117,8 @@
         const m = String(payload.method || 'GET').toUpperCase();
         const p = String(payload.path || '/api/health');
         const q = payload.query ? '?' + new URLSearchParams(payload.query).toString() : '';
-        return api(m, `${p}${q}`, payload.body !== undefined ? payload.body : null);
+        const reqBody = (m === 'GET' || m === 'HEAD') ? undefined : payload.body;
+        return api(m, `${p}${q}`, reqBody);
       }
       case 'start_conversation':
         return { ok: false, error: '一键打开新对话请在 Antigravity 左侧栏「角色管理」中使用' };

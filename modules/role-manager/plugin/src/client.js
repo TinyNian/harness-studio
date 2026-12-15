@@ -41,7 +41,9 @@
         return;
       }
       const id = `rm_${reqSeq++}_${Date.now().toString(36)}`;
-      const timeoutMs = (action === 'role_avatar_gen' || action === 'avatar_generate_draft') ? 150000 : 35000;
+      const timeoutMs = (action === 'role_avatar_gen' || action === 'avatar_generate_draft')
+        ? 150000
+        : (action === 'discovery_synthesize' ? 120000 : 35000);
       const timer = setTimeout(() => {
         pendingRpc.delete(id);
         resolve({ ok: false, error: '请求超时' });

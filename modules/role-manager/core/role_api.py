@@ -266,6 +266,18 @@ class RoleHandler(BaseHTTPRequestHandler):
             self._send_json(200, role_insights.compute_insights(days=days, force_refresh=refresh))
             return
 
+        if path == "/api/discovery/scan":
+            raw_days = (qs.get("days") or ["60"])[0]
+            try:
+                days = int(raw_days)
+            except ValueError:
+                days = 60
+            if days not in (0, 30, 60, 90):
+                days = 60
+            refresh = (qs.get("refresh") or ["0"])[0] in ("1", "true", "yes")
+            self._send_json(200, role_insights.scan_workflow_discovery(days=days, force_refresh=refresh))
+            return
+
         if path.startswith("/api/roles/"):
             rest = path[len("/api/roles/"):]
             parts = [unquote(p) for p in rest.split("/") if p]
@@ -390,6 +402,21 @@ class RoleHandler(BaseHTTPRequestHandler):
             res = channel_store.clear_messages()
             EVENTS.broadcast({"type": "channel", "cleared": True})
             self._send_json(200, res)
+            return
+
+        if path == "/api/discovery/synthesize":
+            try:
+                days = int(body.get("days") if body.get("days") is not None else 60)
+            except (TypeError, ValueError):
+                days = 60
+            if days not in (0, 30, 60, 90):
+                days = 60
+            res = role_insights.synthesize_workflow_recommendations(
+                days=days,
+                force_refresh=bool(body.get("refresh")),
+                raw_output=str(body.get("raw_output") or ""),
+            )
+            self._send_json(200 if res.get("ok") else 400, res)
             return
 
         if path == "/api/events":

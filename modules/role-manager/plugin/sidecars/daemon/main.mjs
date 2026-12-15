@@ -278,6 +278,16 @@ async function handleRpc(action, payload = {}) {
         days: payload.days !== undefined ? payload.days : 30,
         refresh: payload.refresh ? '1' : '0',
       }, null, 60000);
+    case 'discovery_scan':
+      return callCore('GET', '/api/discovery/scan', {
+        days: payload.days !== undefined ? payload.days : 60,
+        refresh: payload.refresh ? '1' : '0',
+      }, null, 60000);
+    case 'discovery_synthesize':
+      return callCore('POST', '/api/discovery/synthesize', null, {
+        days: payload.days !== undefined ? payload.days : 60,
+        refresh: Boolean(payload.refresh),
+      }, 110000);
     case 'role_event_record':
       return callCore('POST', '/api/events', null, {
         role_id: payload.role_id || '',

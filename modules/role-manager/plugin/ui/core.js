@@ -529,6 +529,8 @@
       constants: '',
       variables: '',
       feishu_bg_job: '',
+      skills: [],
+      sample_session_ids: [],
       register_to_index: true,
       avatar_data: '',
       avatar_prompt: '',
@@ -618,11 +620,21 @@
       ideaInput: '',
       ideaTag: '交互',
       insights: null,
+      insightsTab: 'performance', // performance | discovery
       insightsDays: 30,
       insightsSort: 'calls',     // calls | tokens | errors | recent
       insightsFilter: 'all',     // all | attention | idle
       insightsLoading: false,
       insightsExpanded: {},      // role_id -> boolean
+      discovery: null,
+      discoveryDays: 60,
+      discoveryLoading: false,
+      discoverySynthesizing: false,
+      discoveryError: '',
+      discoveryFallbackPrompt: '',
+      discoveryRecommendations: null,
+      discoveryCardSkills: {},   // card_id -> string[]
+      discoveryExpanded: {},     // cluster_id -> boolean
       repoImport: {
         url: '',
         analyzing: false,
@@ -895,6 +907,90 @@
         toast(res?.error || '加载角色洞察失败');
       }
       render();
+    }
+
+    function syncDiscoveryCardSkills(recs) {
+      const roles = Array.isArray(recs?.recommended_roles) ? recs.recommended_roles : [];
+      roles.forEach((card) => {
+        if (!state.discoveryCardSkills[card.id]) {
+          state.discoveryCardSkills[card.id] = (card.recommended_skills || []).map((s) => s.name);
+        }
+      });
+    }
+
+    async function loadDiscovery(forceRefresh = false, silent = false) {
+      if (!silent) {
+        state.discoveryLoading = true;
+        state.discoveryError = '';
+        render();
+      }
+      const res = await rpc('discovery_scan', {
+        days: state.discoveryDays,
+        refresh: Boolean(forceRefresh),
+      });
+      if (!silent) state.discoveryLoading = false;
+      if (res?.ok) {
+        state.discovery = res;
+        if (res.saved_recommendations && !state.discoveryRecommendations) {
+          state.discoveryRecommendations = res.saved_recommendations;
+          syncDiscoveryCardSkills(res.saved_recommendations);
+        }
+      } else if (!silent) {
+        state.discoveryError = res?.error || '扫描本机工作流失败';
+        toast(state.discoveryError);
+      }
+      render();
+    }
+
+    async function runDiscoverySynthesize() {
+      if (state.discoverySynthesizing) return;
+      state.discoverySynthesizing = true;
+      state.discoveryError = '';
+      state.discoveryFallbackPrompt = '';
+      render();
+      const res = await rpc('discovery_synthesize', {
+        days: state.discoveryDays,
+        refresh: false,
+      });
+      state.discoverySynthesizing = false;
+      if (res?.ok) {
+        state.discoveryRecommendations = res;
+        state.discoveryCardSkills = {};
+        syncDiscoveryCardSkills(res);
+        toast(`已生成 ${(res.recommended_roles || []).length} 张候选角色推荐卡`);
+      } else {
+        state.discoveryError = res?.error || '调用 Agent 基座生成推荐卡失败';
+        state.discoveryFallbackPrompt = String(res?.fallback_prompt || '');
+        toast(state.discoveryError);
+      }
+      render();
+    }
+
+    function applyProposalToWizard(proposal) {
+      const d = defaultDraft();
+      d.step = 1;
+      d.kind = 'native';
+      d.name = String(proposal.name || '').trim();
+      d.triggers = Array.isArray(proposal.triggers) && proposal.triggers.length
+        ? proposal.triggers.join(' ')
+        : (d.name ? `@@${d.name}` : '');
+      d.summary = String(proposal.summary || '').trim();
+      const doLines = Array.isArray(proposal.do_scope) && proposal.do_scope.length
+        ? proposal.do_scope.map((x) => `- ${x}`).join('\n')
+        : String(proposal.scenarios || '').trim();
+      d.scenarios = doLines || (d.summary ? `当需要处理「${d.summary}」相关工作时唤醒我。` : '');
+      const dontLines = Array.isArray(proposal.dont_scope) && proposal.dont_scope.length
+        ? proposal.dont_scope.map((x) => `- ${x}`).join('\n')
+        : '';
+      if (dontLines) d.dislikes = dontLines;
+      const skills = Array.isArray(proposal.skills) ? proposal.skills.filter(Boolean) : [];
+      d.skills = skills;
+      d.sample_session_ids = Array.isArray(proposal.sample_session_ids) ? proposal.sample_session_ids.slice(0, 5) : [];
+      if (skills.length) d.addons.slots_skills = true;
+      state.draft = d;
+      state.view = 'wizard';
+      render();
+      toast(`已将「${d.name || '候选角色'}」预填进创建向导，可确认或微调后生成`);
     }
 
     function getRoleInsight(roleId) {
@@ -1255,6 +1351,8 @@
         constants: d.constants,
         variables: d.variables,
         feishu_bg_job: d.feishu_bg_job,
+        skills: d.skills || [],
+        sample_session_ids: d.sample_session_ids || [],
         register_to_index: d.register_to_index,
         addons: d.addons,
       });
@@ -1983,6 +2081,7 @@
             <div class="rm-preview-box">
               <div><strong>即将生成到：</strong><code>${esc(state.config.agents_dir || '（请先配置角色目录）')}/${esc(d.name || '<角色名>')}</code></div>
               <div style="margin-top:6px;"><strong>本次生成文件（${enabledFiles.length} 个）：</strong>${enabledFiles.map((f) => `<code>${esc(f)}</code>`).join(' · ')}</div>
+              ${(d.skills || []).length ? `<div style="margin-top:6px;"><strong>预填推荐技能（写入 slots/skills.md）：</strong>${d.skills.map((sk) => `<code>${esc(sk)}</code>`).join(' · ')}</div>` : ''}
               <div style="margin-top:4px;color:var(--fg3);"><strong>本次明确不建：</strong>${skipped.length ? esc(skipped.join('、')) : '无'}</div>
             </div>
 
@@ -2126,6 +2225,246 @@
       `;
     }
 
+    function renderDiscoveryPane() {
+      const d = state.discovery;
+      const sum = d?.summary || {
+        installed_skills: 0,
+        active_skills: 0,
+        scanned_sessions: 0,
+        skill_sessions: 0,
+        total_skill_calls: 0,
+        unassigned_sessions: 0,
+        workflow_clusters: 0,
+        assign_groups: 0,
+        shared_skills: 0,
+        by_source: { antigravity: 0, claude: 0, codex: 0 },
+      };
+      const winOpts = [
+        [30, '近 30 天'],
+        [60, '近 60 天'],
+        [90, '近 90 天'],
+        [0, '全部'],
+      ];
+      const clusters = Array.isArray(d?.workflow_clusters) ? d.workflow_clusters : [];
+      const assigns = Array.isArray(d?.assign_to_existing) ? d.assign_to_existing : [];
+      const shared = Array.isArray(d?.keep_as_shared) ? d.keep_as_shared : [];
+      const recs = state.discoveryRecommendations;
+      const recCards = Array.isArray(recs?.recommended_roles) ? recs.recommended_roles : [];
+      const evKb = d?.evidence_bytes ? (d.evidence_bytes / 1024).toFixed(1) : '0.0';
+      const bySrc = sum.by_source || { antigravity: 0, claude: 0, codex: 0 };
+
+      return `
+        ${state.discoveryLoading && !d ? `
+          <div class="rm-empty" style="padding:36px;">正在本地扫描三端会话日志与多源技能目录…</div>
+        ` : `
+          <div class="rm-kpi-grid">
+            <div class="rm-kpi-card tone-sky">
+              <div class="rm-kpi-head">
+                <span class="rm-kpi-label">跨端会话样本</span>
+                <span class="rm-kpi-icon">${KPI_ICONS.calls}</span>
+              </div>
+              <span class="rm-kpi-val">${sum.scanned_sessions}</span>
+              <span class="rm-kpi-sub">AGY ${bySrc.antigravity || 0} · CC ${bySrc.claude || 0} · CX ${bySrc.codex || 0}</span>
+            </div>
+            <div class="rm-kpi-card tone-emerald">
+              <div class="rm-kpi-head">
+                <span class="rm-kpi-label">多源已装技能</span>
+                <span class="rm-kpi-icon">${KPI_ICONS.active}</span>
+              </div>
+              <span class="rm-kpi-val">${sum.active_skills} / ${sum.installed_skills}</span>
+              <span class="rm-kpi-sub">真实调用 ${sum.total_skill_calls} 次（${sum.skill_sessions} 场）</span>
+            </div>
+            <div class="rm-kpi-card tone-violet">
+              <div class="rm-kpi-head">
+                <span class="rm-kpi-label">发现工作流簇</span>
+                <span class="rm-kpi-icon">${KPI_ICONS.tokens}</span>
+              </div>
+              <span class="rm-kpi-val">${sum.workflow_clusters}</span>
+              <span class="rm-kpi-sub">${d?.scan_ms !== undefined ? `纯本地扫描 ${d.scan_ms} ms · 零 Token` : '纯本地确定性分析'}</span>
+            </div>
+            <div class="rm-kpi-card tone-amber">
+              <div class="rm-kpi-head">
+                <span class="rm-kpi-label">归口与公共技能</span>
+                <span class="rm-kpi-icon">${KPI_ICONS.alert}</span>
+              </div>
+              <span class="rm-kpi-val">${sum.assign_groups} / ${sum.shared_skills}</span>
+              <span class="rm-kpi-sub">${sum.assign_groups} 组归已有角色 · ${sum.shared_skills} 个保持共享</span>
+            </div>
+          </div>
+
+          <div class="rm-ins-toolbar">
+            <div class="rm-seg">
+              ${winOpts.map(([daysVal, lbl]) => `
+                <button type="button" class="rm-seg-btn ${state.discoveryDays === daysVal ? 'active' : ''}" data-disc-days="${daysVal}">${lbl}</button>
+              `).join('')}
+            </div>
+            <div class="rm-actions">
+              <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="discovery_refresh" ${state.discoveryLoading ? 'disabled' : ''}>${state.discoveryLoading ? '扫描中…' : '重扫本地统计'}</button>
+            </div>
+          </div>
+
+          <div class="rm-disc-synth-bar">
+            <div class="rm-disc-synth-info">
+              <div class="rm-disc-synth-title">按需调用 Agent 基座生成候选角色推荐卡</div>
+              <div class="rm-hint" style="margin-top:2px;">
+                上方本地统计已秒出且零 Token；点击右侧按钮才会把脱敏聚类摘要（约 ${evKb} KB，不含原始对话正文）交给 Agent 基座做边界判断与角色起草。
+              </div>
+            </div>
+            <div class="rm-actions" style="flex-shrink:0;">
+              <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="discovery_synthesize" ${state.discoverySynthesizing || !d ? 'disabled' : ''}>
+                ${state.discoverySynthesizing ? 'Agent 基座分析中…' : (recCards.length ? '重新生成推荐卡' : '调用 Agent 基座生成推荐卡')}
+              </button>
+            </div>
+          </div>
+
+          ${state.discoveryError ? `
+            <div class="rm-alert warn" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <span>${esc(state.discoveryError)}</span>
+              ${state.discoveryFallbackPrompt ? `
+                <div class="rm-actions">
+                  <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="discovery_chat_fallback">开新对话生成</button>
+                  <button type="button" class="h-btn h-btn--ghost h-btn--sm" data-action="discovery_copy_prompt">复制脱敏提示词</button>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          ${recCards.length ? `
+            <div class="rm-disc-section">
+              <div class="rm-disc-section-hd">
+                <div>
+                  <span class="rm-disc-section-title">Agent 基座候选角色推荐卡</span>
+                  <span class="rm-pill blue" style="margin-left:6px;">${recCards.length} 张提案</span>
+                </div>
+                <span class="rm-hint">${recs.generated_at ? `生成于 ${esc(recs.generated_at)}` : ''}</span>
+              </div>
+              ${recs.overall_note ? `<div class="rm-disc-note">${esc(recs.overall_note)}</div>` : ''}
+              <div class="rm-disc-card-grid">
+                ${recCards.map((card) => {
+                  const chosen = new Set(state.discoveryCardSkills[card.id] || (card.recommended_skills || []).map((s) => s.name));
+                  return `
+                    <div class="rm-disc-card is-rec">
+                      <div class="rm-disc-card-hd">
+                        <div style="min-width:0;flex:1;">
+                          <div class="rm-disc-card-title">${esc(card.name)}</div>
+                          <div class="rm-disc-card-meta">
+                            <span class="rm-pill blue">${esc(card.kind || '技能聚类角色化')}</span>
+                            <span class="rm-pill">${esc(card.activation || '按需唤醒')}</span>
+                            ${card.sessions_count ? `<span class="rm-pill">覆盖 ${card.sessions_count} 场</span>` : ''}
+                            ${card.triggers?.length ? `<code>${esc(card.triggers[0])}</code>` : ''}
+                          </div>
+                        </div>
+                        <span class="rm-disc-score" title="角色化适配分">${card.score || 75}分</span>
+                      </div>
+                      <div class="rm-disc-summary">${esc(card.summary)}</div>
+                      ${card.reason ? `<div class="rm-disc-evidence">${esc(card.reason)}</div>` : ''}
+                      ${(card.do_scope?.length || card.dont_scope?.length) ? `
+                        <div class="rm-disc-bounds">
+                          ${card.do_scope?.length ? `<div><strong>负责：</strong>${esc(card.do_scope.join('；'))}</div>` : ''}
+                          ${card.dont_scope?.length ? `<div><strong>不碰：</strong>${esc(card.dont_scope.join('；'))}</div>` : ''}
+                        </div>
+                      ` : ''}
+                      ${(card.recommended_skills || []).length ? `
+                        <div class="rm-disc-skills-wrap">
+                          <div class="rm-disc-skills-lbl">绑定技能（点击可增减，将写入 slots/skills.md）：</div>
+                          <div class="rm-disc-chips">
+                            ${card.recommended_skills.map((sk) => {
+                              const on = chosen.has(sk.name);
+                              return `<button type="button" class="rm-disc-chip ${on ? 'is-on' : ''}" data-disc-toggle-skill="${esc(card.id)}" data-skill-name="${esc(sk.name)}" title="${esc(sk.description || sk.name)}">${on ? '✓ ' : '+ '}${esc(sk.name)}${sk.session_count ? `<small>${sk.session_count}场</small>` : ''}</button>`;
+                            }).join('')}
+                          </div>
+                        </div>
+                      ` : ''}
+                      <div class="rm-disc-card-foot">
+                        <button type="button" class="h-btn h-btn--ink h-btn--sm" data-disc-create-rec="${esc(card.id)}">按此提案创建角色</button>
+                        <button type="button" class="h-btn h-btn--soft h-btn--sm" data-disc-chat-rec="${esc(card.id)}">用对话深度定制</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="rm-disc-section">
+            <div class="rm-disc-section-hd">
+              <div>
+                <span class="rm-disc-section-title">本地确定性工作流聚类</span>
+                <span class="rm-pill" style="margin-left:6px;">${clusters.length} 组</span>
+              </div>
+              <span class="rm-hint">不调模型即可直接预填建角</span>
+            </div>
+            ${clusters.length ? `
+              <div class="rm-disc-list">
+                ${clusters.map((cl) => {
+                  const exp = Boolean(state.discoveryExpanded[cl.id]);
+                  const kindLabel = cl.kind === 'process_flow' ? '无技能高频流程' : (cl.kind === 'static_bundle' ? '已装同族技能群' : '跨端共现工作流');
+                  return `
+                    <div class="rm-disc-row">
+                      <div class="rm-disc-row-top">
+                        <div style="min-width:0;flex:1;">
+                          <div class="rm-disc-card-title">${esc(cl.title)}</div>
+                          <div class="rm-disc-card-meta">
+                            <span class="rm-pill blue">${esc(kindLabel)}</span>
+                            <span class="rm-pill">适配 ${cl.score} 分</span>
+                            ${cl.sessions_count ? `<span class="rm-pill">${cl.sessions_count} 场 / ${Math.max(1, cl.active_weeks || 0)} 周</span>` : ''}
+                            ${cl.total_calls ? `<span class="rm-pill">${cl.total_calls} 次调用</span>` : ''}
+                            ${cl.projects?.length ? `<span class="rm-hint">目录：${esc(cl.projects.slice(0, 2).join('、'))}</span>` : ''}
+                          </div>
+                        </div>
+                        <div class="rm-actions" style="flex-shrink:0;">
+                          ${(cl.sample_titles || []).length ? `<button type="button" class="h-btn h-btn--ghost h-btn--sm" data-disc-expand="${esc(cl.id)}">${exp ? '收起样本' : `样本 (${cl.sample_titles.length})`}</button>` : ''}
+                          <button type="button" class="h-btn h-btn--soft h-btn--sm" data-disc-create-local="${esc(cl.id)}">按此预填建角</button>
+                        </div>
+                      </div>
+                      <div class="rm-disc-evidence">${esc(cl.evidence)}</div>
+                      ${(cl.skills || []).length ? `
+                        <div class="rm-disc-chips">
+                          ${cl.skills.slice(0, 10).map((sk) => `
+                            <span class="rm-disc-chip is-readonly ${sk.is_core ? 'is-on' : ''}" title="${esc(sk.description || sk.name)}">${esc(sk.name)}${sk.session_count ? `<small>${sk.session_count}场</small>` : ''}</span>
+                          `).join('')}
+                          ${cl.skills.length > 10 ? `<span class="rm-hint">+${cl.skills.length - 10} 个同族技能</span>` : ''}
+                        </div>
+                      ` : ''}
+                      ${exp && (cl.sample_titles || []).length ? `
+                        <div class="rm-disc-samples">
+                          ${cl.sample_titles.map((t) => `<div class="rm-disc-sample-item">• ${esc(t)}</div>`).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `
+              <div class="rm-empty" style="padding:24px;">
+                ${d?.cold_start ? '当前历史会话少于 10 场，属于冷启动阶段；可先手动创建或从开源项目导入首个角色。' : '当前时间窗口内暂未发现新的未覆盖工作流簇。'}
+              </div>
+            `}
+          </div>
+
+          <div class="rm-disc-two-col">
+            <div class="rm-disc-subbox">
+              <div class="rm-disc-section-title" style="margin-bottom:6px;">已归口到现有角色（不重复建角）</div>
+              ${assigns.length ? assigns.map((g) => `
+                <div class="rm-disc-mini-row">
+                  <div class="rm-disc-mini-hd"><strong>${esc(g.role)}</strong><span class="rm-pill">${g.count} 个技能</span></div>
+                  <div class="rm-hint">${esc(g.skills.map((x) => x.name).join('、'))}</div>
+                </div>
+              `).join('') : '<div class="rm-hint">暂无需要归口到已有角色的零散技能。</div>'}
+            </div>
+            <div class="rm-disc-subbox">
+              <div class="rm-disc-section-title" style="margin-bottom:6px;">保留在全局共享层（跨场景公共工具）</div>
+              ${shared.length ? `
+                <div class="rm-disc-chips">
+                  ${shared.slice(0, 14).map((s) => `<span class="rm-disc-chip is-readonly" title="${esc(s.reason || '')}">${esc(s.name)}${s.session_count ? `<small>${s.session_count}场</small>` : ''}</span>`).join('')}
+                </div>
+              ` : '<div class="rm-hint">暂未识别到高跨度公共技能。</div>'}
+            </div>
+          </div>
+        `}
+      `;
+    }
+
     function renderInsights() {
       const data = state.insights;
       const winOpts = [
@@ -2164,24 +2503,37 @@
       const matched = data?.sources?.matched || { antigravity: 0, claude: 0, codex: 0, role_manager: 0 };
       const scanned = data?.sources?.scanned || { antigravity: 0, claude: 0, codex: 0 };
       const bulkFiltered = Number(data?.sources?.filtered_bulk_sessions || 0);
+      const isDisc = state.insightsTab === 'discovery';
+      const discCount = Number(state.discovery?.summary?.workflow_clusters || 0);
 
       return `
         <div class="rm-pane rm-pane-full" data-scroll-key="insights">
           <div class="rm-panel-card rm-ins-shell">
             <div class="rm-detail-row">
               <div>
-                <div class="rm-detail-title">角色洞察</div>
-                <div class="rm-hint" style="margin-top:3px;">
-                  汇总 Antigravity（${scanned.antigravity}）、Claude（${scanned.claude}）、Codex（${scanned.codex}）与面板唤醒记录${bulkFiltered ? `，已过滤 ${bulkFiltered} 场批量管理会话` : ''}。
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div class="rm-detail-title">角色洞察</div>
+                  <div class="rm-seg">
+                    <button type="button" class="rm-seg-btn ${!isDisc ? 'active' : ''}" data-ins-tab="performance">角色表现</button>
+                    <button type="button" class="rm-seg-btn ${isDisc ? 'active' : ''}" data-ins-tab="discovery">工作流发现${discCount ? ` (${discCount})` : ''}</button>
+                  </div>
+                </div>
+                <div class="rm-hint" style="margin-top:4px;">
+                  ${isDisc
+                    ? '基于本机跨三端会话日志与多源技能资产，先秒出本地工作流统计，再按需手动调用 Agent 基座生成候选角色推荐卡。'
+                    : `汇总 Antigravity（${scanned.antigravity}）、Claude（${scanned.claude}）、Codex（${scanned.codex}）与面板唤醒记录${bulkFiltered ? `，已过滤 ${bulkFiltered} 场批量管理会话` : ''}。`
+                  }
                 </div>
               </div>
-              <div class="rm-actions">
-                <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="insights_refresh" ${state.insightsLoading ? 'disabled' : ''}>${state.insightsLoading ? '扫描中…' : '重扫'}</button>
-                <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="insights_review_global" ${!data ? 'disabled' : ''}>发起全局复盘</button>
-              </div>
+              ${!isDisc ? `
+                <div class="rm-actions">
+                  <button type="button" class="h-btn h-btn--soft h-btn--sm" data-action="insights_refresh" ${state.insightsLoading ? 'disabled' : ''}>${state.insightsLoading ? '扫描中…' : '重扫'}</button>
+                  <button type="button" class="h-btn h-btn--ink h-btn--sm" data-action="insights_review_global" ${!data ? 'disabled' : ''}>发起全局复盘</button>
+                </div>
+              ` : ''}
             </div>
 
-            ${state.insightsLoading && !data ? `
+            ${isDisc ? renderDiscoveryPane() : (state.insightsLoading && !data ? `
               <div class="rm-empty" style="padding:36px;">正在扫描三端会话日志与性能指标…</div>
             ` : `
               <div class="rm-kpi-grid">
@@ -2292,7 +2644,7 @@
                   `;
                 }).join('') : '<div class="rm-empty" style="padding:24px;">当前筛选条件下没有角色</div>'}
               </div>
-            `}
+            `)}
           </div>
         </div>
       `;
@@ -2591,10 +2943,43 @@
       `;
     }
 
+    function renderExpertEmptyGuide() {
+      return `
+        <div class="rm-proj-guide">
+          <div class="rm-proj-guide-hd">
+            <span class="rm-proj-guide-badge">领域专家 · 工作流发现</span>
+            <h3 class="rm-proj-guide-title">从历史会话与已装技能里，发现最值得建立的专家角色</h3>
+            <p class="rm-proj-guide-sub">不用对着空白表单发呆。系统先纯本地扫描你的跨三端日志和技能目录（零 Token 秒出统计），再由你决定是否调用 Agent 基座生成候选角色推荐卡。</p>
+          </div>
+          <div class="rm-proj-steps">
+            <div class="rm-proj-step">
+              <div class="rm-proj-step-k">1. 本地秒出统计</div>
+              <div class="rm-proj-step-v">只读扫描 Antigravity / Claude / Codex 与多源技能，不传原始对话正文。</div>
+            </div>
+            <div class="rm-proj-step">
+              <div class="rm-proj-step-k">2. 按需生成推荐卡</div>
+              <div class="rm-proj-step-v">手动点击才调用 Agent 基座起草 3–6 张提案，自动过滤已有插件可承接项。</div>
+            </div>
+            <div class="rm-proj-step">
+              <div class="rm-proj-step-k">3. 一键预填建档</div>
+              <div class="rm-proj-step-v">勾选调整技能清单后直达创建向导，自动写入 <code>slots/skills.md</code>。</div>
+            </div>
+          </div>
+          <div class="rm-proj-actions">
+            <button type="button" class="h-btn h-btn--ink" data-action="open_discovery">发现我的工作流</button>
+            <button type="button" class="h-btn h-btn--soft" data-action="open_wizard">手动新建角色</button>
+          </div>
+        </div>
+      `;
+    }
+
     function renderDetail() {
       if (!state.detail || !state.detail.role) {
         if (state.filter === 'project' && !state.query.trim()) {
           return renderProjectEmptyGuide();
+        }
+        if (state.filter === 'expert' && !state.query.trim()) {
+          return renderExpertEmptyGuide();
         }
         return `
           <div class="h-empty">
@@ -3229,6 +3614,92 @@
         }
         return;
       }
+      if (target.hasAttribute('data-ins-tab')) {
+        const nextTab = target.getAttribute('data-ins-tab') || 'performance';
+        state.insightsTab = nextTab;
+        render();
+        if (nextTab === 'discovery' && !state.discovery && !state.discoveryLoading) {
+          await loadDiscovery(false, false);
+        } else if (nextTab === 'performance' && !state.insights && !state.insightsLoading) {
+          await loadInsights(false, false);
+        }
+        return;
+      }
+      if (target.hasAttribute('data-disc-days')) {
+        state.discoveryDays = Number(target.getAttribute('data-disc-days'));
+        await loadDiscovery(false, false);
+        return;
+      }
+      if (target.hasAttribute('data-disc-expand')) {
+        const cid = target.getAttribute('data-disc-expand');
+        state.discoveryExpanded[cid] = !state.discoveryExpanded[cid];
+        render();
+        return;
+      }
+      if (target.hasAttribute('data-disc-toggle-skill')) {
+        const cid = target.getAttribute('data-disc-toggle-skill') || '';
+        const skName = target.getAttribute('data-skill-name') || '';
+        const cur = Array.isArray(state.discoveryCardSkills[cid]) ? state.discoveryCardSkills[cid].slice() : [];
+        const idx = cur.indexOf(skName);
+        if (idx >= 0) cur.splice(idx, 1);
+        else if (skName) cur.push(skName);
+        state.discoveryCardSkills[cid] = cur;
+        render();
+        return;
+      }
+      if (target.hasAttribute('data-disc-create-rec')) {
+        const cid = target.getAttribute('data-disc-create-rec') || '';
+        const card = (state.discoveryRecommendations?.recommended_roles || []).find((x) => x.id === cid);
+        if (card) {
+          const chosen = state.discoveryCardSkills[cid] || (card.recommended_skills || []).map((s) => s.name);
+          applyProposalToWizard({
+            name: card.name,
+            triggers: card.triggers,
+            summary: card.summary,
+            do_scope: card.do_scope,
+            dont_scope: card.dont_scope,
+            skills: chosen,
+            sample_session_ids: card.sample_session_ids,
+          });
+        }
+        return;
+      }
+      if (target.hasAttribute('data-disc-chat-rec')) {
+        const cid = target.getAttribute('data-disc-chat-rec') || '';
+        const card = (state.discoveryRecommendations?.recommended_roles || []).find((x) => x.id === cid);
+        if (card) {
+          const chosen = state.discoveryCardSkills[cid] || (card.recommended_skills || []).map((s) => s.name);
+          const sessNote = (card.sample_session_ids || []).length
+            ? `\n参考历史典型会话：${card.sample_session_ids.join('、')}`
+            : '';
+          const prompt = (
+            `@@角色管理 我想基于工作流推荐卡「${card.name}」深度定制并创建一个角色（按 Role Designer v2 规范）。\n` +
+            `- 定位：${card.summary}\n` +
+            `- 拟绑定技能：${chosen.join('、') || '无'}\n` +
+            `- 负责范围：${(card.do_scope || []).join('；') || '待细化'}\n` +
+            `- 边界（不碰）：${(card.dont_scope || []).join('；') || '待细化'}` +
+            sessNote +
+            `\n\n请先帮我核对职责边界并抽取 2–3 条具体使用习惯/示例，等我确认后再生成角色文件。`
+          );
+          await launchConversation(`定制角色：${card.name}`, prompt);
+        }
+        return;
+      }
+      if (target.hasAttribute('data-disc-create-local')) {
+        const cid = target.getAttribute('data-disc-create-local') || '';
+        const cl = (state.discovery?.workflow_clusters || []).find((x) => x.id === cid);
+        if (cl) {
+          applyProposalToWizard({
+            name: cl.suggested_role_name || cl.title,
+            triggers: cl.suggested_triggers,
+            summary: cl.suggested_summary,
+            scenarios: cl.suggested_scenarios,
+            skills: (cl.skills || []).slice(0, 8).map((s) => s.name),
+            sample_session_ids: cl.sample_session_ids,
+          });
+        }
+        return;
+      }
       if (target.hasAttribute('data-ins-days')) {
         state.insightsDays = Number(target.getAttribute('data-ins-days'));
         await loadInsights(false, false);
@@ -3436,7 +3907,31 @@
           if (!confirmDiscardDirty('切换到角色洞察')) return;
           state.view = 'insights';
           render();
-          await loadInsights(false, false);
+          if (state.insightsTab === 'discovery') {
+            await loadDiscovery(false, false);
+          } else {
+            await loadInsights(false, false);
+          }
+        }
+      } else if (action === 'open_discovery') {
+        if (!confirmDiscardDirty('切换到工作流发现')) return;
+        state.view = 'insights';
+        state.insightsTab = 'discovery';
+        render();
+        await loadDiscovery(false, false);
+      } else if (action === 'discovery_refresh') {
+        await loadDiscovery(true, false);
+        toast('已重扫本地跨端日志与多源技能');
+      } else if (action === 'discovery_synthesize') {
+        await runDiscoverySynthesize();
+      } else if (action === 'discovery_chat_fallback' && state.discoveryFallbackPrompt) {
+        await launchConversation('工作流角色化推荐', state.discoveryFallbackPrompt);
+      } else if (action === 'discovery_copy_prompt' && state.discoveryFallbackPrompt) {
+        try {
+          await navigator.clipboard.writeText(state.discoveryFallbackPrompt);
+          toast('已复制脱敏提示词');
+        } catch {
+          toast('复制失败，请手动使用「开新对话生成」');
         }
       } else if (action === 'insights_refresh') {
         await loadInsights(true, false);

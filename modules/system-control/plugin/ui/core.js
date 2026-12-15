@@ -1163,10 +1163,10 @@
           <div class="hc-cluster-head">
             <div class="hc-stack-sm hc-flex-1">
               <div class="hc-cluster-title">
-                <span>3. 场景重复可合并 / 聚成同一角色</span>
-                <span class="h-badge h-badge--warning">${cMerge.length} 组重叠</span>
+                <span>3. 工作流聚类 / 可聚成专属角色</span>
+                <span class="h-badge h-badge--warning">${cMerge.length} 组工作流</span>
               </div>
-              <div class="hc-dim">同一使用场景装了多个同类技能，容易触发冲突，建议合并留强或聚成专属角色</div>
+              <div class="hc-dim">与「角色管理 · 工作流发现」共用同一套跨端聚类引擎，识别高频协同或同族技能组，建议合并留强或聚成专属专家角色</div>
             </div>
           </div>
           ${cMerge.length ? `
@@ -1175,7 +1175,7 @@
                 <div class="h-block hc-stack-sm">
                   <div class="hc-flex-between">
                     <span class="hc-strong-sm">${esc(mg.title)}</span>
-                    <span class="h-badge h-badge--warning">${mg.count} 个 · 共 ${mg.total_kb} KB</span>
+                    <span class="h-badge h-badge--warning">${mg.count} 个${mg.sessions_count ? ` · ${mg.sessions_count} 场` : ` · ${mg.total_kb} KB`}</span>
                   </div>
                   <div class="hc-sub-text">${esc(mg.advice)}</div>
                   <div class="hc-flex-row">
@@ -1183,11 +1183,12 @@
                   </div>
                   <div class="h-card__foot">
                     <button class="h-btn h-btn--soft h-btn--sm" data-act="skill-chat-merge-group" data-title="${esc(mg.title)}" data-names="${esc(mg.skills.map((x) => x.name).join(','))}">开对话合并精简</button>
+                    <button class="h-btn h-btn--ghost h-btn--sm" data-act="skill-chat-role-create" data-title="${esc(mg.title)}" data-names="${esc(mg.skills.map((x) => x.name).join(','))}">按此组建角色</button>
                   </div>
                 </div>
               `).join('')}
             </div>
-          ` : '<div class="hc-dim-sm">未发现明显场景重叠组。</div>'}
+          ` : '<div class="hc-dim-sm">未发现可角色化或明显重叠的技能工作流组。</div>'}
         </article>
 
         <article class="h-card h-card--stack">
@@ -2098,21 +2099,28 @@
       if (act === 'skill-chat-role-group') {
         await sendToChat(
           `归并技能到角色：${btn.dataset.role}`,
-          `@@Harness产品经理 系统中控识别出以下散落在全局的技能与现役角色「${btn.dataset.role}」高度匹配：${btn.dataset.names}。请帮我评估哪些适合收归到 06_Agents/${btn.dataset.role}/skills/ 下按需加载，并给出安全迁移方案。`
+          `@@系统中控 识别出以下散落在全局的技能与现役角色「${btn.dataset.role}」高度匹配：${btn.dataset.names}。请帮我评估哪些适合归口到该角色按需加载，并给出安全整理方案。`
         );
         return;
       }
       if (act === 'skill-chat-merge-group') {
         await sendToChat(
-          `合并重叠技能：${btn.dataset.title}`,
-          `@@Harness产品经理 系统中控检测到场景重叠技能组「${btn.dataset.title}」，包含：${btn.dataset.names}。请结合本机调用次数，帮我给出一份合并留强或聚成同一角色的精简方案。`
+          `整理技能工作流：${btn.dataset.title}`,
+          `@@系统中控 检测到协同技能工作流「${btn.dataset.title}」，包含：${btn.dataset.names}。请结合本机跨端调用次数，帮我给出一份合并留强或精简方案。`
+        );
+        return;
+      }
+      if (act === 'skill-chat-role-create') {
+        await sendToChat(
+          `基于技能组新建角色：${btn.dataset.title}`,
+          `@@角色管理 请帮我以工作流聚类「${btn.dataset.title}」为起点（关联技能：${btn.dataset.names}），按 Role Designer v2 规范走一次角色起草与边界确认，确认后再装配建档。`
         );
         return;
       }
       if (act === 'skill-chat-batch') {
         await sendToChat(
           `批量评估：${btn.dataset.kind}`,
-          `@@Harness产品经理 请帮我批量评估以下「${btn.dataset.kind}」列表，标出哪些可以直接移出当前系统、哪些值得保留或瘦身：\n\n${btn.dataset.names}`
+          `@@系统中控 请帮我批量评估以下「${btn.dataset.kind}」列表，标出哪些可以直接移出当前系统、哪些值得保留或瘦身：\n\n${btn.dataset.names}`
         );
         return;
       }
