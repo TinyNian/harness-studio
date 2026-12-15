@@ -13,6 +13,7 @@
   const SPEC_STYLE_ID = 'harness-theme-spec-css';
   const BRIDGE_STYLE_ID = 'harness-theme-bridge-css';
   const BRAND_ID = 'harness-theme-brand';
+  const FLOAT_NAV_BAR_ID = 'harness-theme-float-bar';
   const FLOAT_NAV_BTN_ID = 'harness-theme-float-nav-btn';
   const SETTINGS_STYLE_ID = 'harness-theme-settings-css';
   const DOCK_ID = 'harness-theme-dock';
@@ -44,25 +45,36 @@
     '#' + BRAND_ID + ' .ht-brand-icon-btn, #' + FLOAT_NAV_BTN_ID + '{animation:ht-subtle-breathe 6.5s ease-in-out infinite}',
     '#' + BRAND_ID + ' .ht-brand-icon-btn:hover, #' + BRAND_ID + ' .ht-brand-icon-btn[aria-expanded="true"], #' + FLOAT_NAV_BTN_ID + ':hover, #' + FLOAT_NAV_BTN_ID + '[aria-expanded="true"]{animation:none;opacity:1}',
     '@media (prefers-reduced-motion: reduce){#' + BRAND_ID + ' .ht-brand-icon-btn, #' + FLOAT_NAV_BTN_ID + '{animation:none}}',
-    // 原版/非套件皮肤下的常驻悬浮入口按钮
-    '#' + FLOAT_NAV_BTN_ID + '{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:20;appearance:none;border:1px solid rgba(125,125,135,.2);background:rgba(255,255,255,.78);color:#27272a;width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(8px);transition:background-color .15s ease,border-color .15s ease}',
+    // 非 suite 皮肤（原版 / 档案 / 麻薯）下的常驻流式入口行与按钮（不用 position:absolute 避免在不同皮肤头部跑偏）
+    '#' + FLOAT_NAV_BAR_ID + '{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;box-sizing:border-box;padding:4px 6px 4px 10px;flex-shrink:0;user-select:none}',
+    '#' + FLOAT_NAV_BAR_ID + ' .ht-float-label{font-size:12px;font-weight:600;letter-spacing:.01em;opacity:.58;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.hos-brand-flow .ht-hos-subrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;pointer-events:auto}',
+    '.hos-brand-flow .ht-hos-subrow .b2{margin-top:0 !important}',
+    '.mochi-brand-flow .ht-mochi-acts{display:inline-flex;align-items:center;gap:6px;pointer-events:auto;flex-shrink:0}',
+    '#' + FLOAT_NAV_BTN_ID + '{position:relative;flex:none;pointer-events:auto;appearance:none;border:1px solid rgba(125,125,135,.22);background:rgba(255,255,255,.78);color:#27272a;width:26px;height:26px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(8px);transition:background-color .15s ease,border-color .15s ease,color .15s ease}',
     '#' + FLOAT_NAV_BTN_ID + ' svg{width:14px;height:14px}',
     '#' + FLOAT_NAV_BTN_ID + ':hover{background:#ffffff;border-color:rgba(124,92,250,.45)}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]) #' + FLOAT_NAV_BTN_ID + '{background:rgba(36,38,44,.82);color:#e4e4e7;border-color:rgba(255,255,255,.16)}',
-    // 弹窗内快捷外观切换区 + 底部全局设置快捷跳转（套件与原版共用结构）
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"],body[data-hos-theme="dark"],body[data-mochi-theme="dark"]) #' + FLOAT_NAV_BTN_ID + '{background:rgba(36,38,44,.82);color:#e4e4e7;border-color:rgba(255,255,255,.16)}',
+    // 档案皮肤专属按钮视觉：工业方角细框融入 .hos-brand-flow
+    'body[data-theme-family="archive"] #' + FLOAT_NAV_BTN_ID + '{width:22px;height:22px;border-radius:4px;background:transparent;border:1px solid var(--hos-hair,rgba(125,125,135,.28));color:var(--hos-muted,inherit);backdrop-filter:none}',
+    'body[data-theme-family="archive"] #' + FLOAT_NAV_BTN_ID + ':hover{background:var(--hos-box-bg,#18181b);border-color:var(--hos-box-bg,#18181b);color:var(--hos-box-ink,#ffffff)}',
+    // 麻薯皮肤专属按钮视觉：圆润柔光毛玻璃融入 .mochi-brand-flow
+    'body[data-theme-family="mochi"] #' + FLOAT_NAV_BTN_ID + '{width:24px;height:24px;border-radius:999px;background:var(--mochi-elev,rgba(255,255,255,.72));border:1px solid var(--mochi-rim,rgba(125,125,135,.22));color:var(--mochi-ink,inherit)}',
+    'body[data-theme-family="mochi"] #' + FLOAT_NAV_BTN_ID + ':hover{border-color:var(--mochi-accent,rgba(124,92,250,.5));background:var(--mochi-elev-solid,#ffffff)}',
+    // 弹窗内快捷外观切换区 + 底部全局设置快捷跳转（全 5 套皮肤与原版共用结构）
     '#' + NAV_POP_ID + ' .ht-pop-theme-sec{padding:2px 2px 10px;margin-bottom:8px;border-bottom:1px solid var(--line,rgba(125,125,135,.16))}',
     '#' + NAV_POP_ID + ' .ht-pop-theme-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;padding:0 2px}',
-    '#' + NAV_POP_ID + ' .ht-pop-theme-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:999px;background:var(--fill-2,rgba(125,125,135,.11))}',
-    '#' + NAV_POP_ID + ' .ht-pop-theme-seg button{appearance:none;border:0;background:transparent;color:var(--ink-2,inherit);height:26px;border-radius:999px;font-size:12px;font-family:inherit;cursor:pointer;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-seg{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:3px;border-radius:999px;background:var(--fill-2,rgba(125,125,135,.11))}',
+    '#' + NAV_POP_ID + ' .ht-pop-theme-seg button{appearance:none;border:0;background:transparent;color:var(--ink-2,inherit);height:26px;padding:0 4px;border-radius:999px;font-size:11.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease}',
     '#' + NAV_POP_ID + ' .ht-pop-theme-seg button:hover{color:var(--ink,inherit)}',
     '#' + NAV_POP_ID + ' .ht-pop-theme-seg button[aria-pressed="true"]{background:var(--raise,#ffffff);color:var(--ink,#18181b);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-theme-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"],body[data-hos-theme="dark"],body[data-mochi-theme="dark"]):not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-theme-seg button[aria-pressed="true"]{background:rgba(255,255,255,.18);color:#ffffff}',
     '#' + NAV_POP_ID + ' .ht-pop-foot{margin-top:8px;padding-top:8px;border-top:1px solid var(--line,rgba(125,125,135,.16))}',
     '#' + NAV_POP_ID + ' .ht-pop-settings-btn{display:flex;align-items:center;justify-content:space-between;width:100%;appearance:none;border:0;background:var(--fill-1,rgba(125,125,135,.08));color:var(--ink,inherit);padding:8px 10px;border-radius:10px;font-size:12px;font-weight:500;font-family:inherit;cursor:pointer;transition:background-color .14s ease}',
     '#' + NAV_POP_ID + ' .ht-pop-settings-btn:hover{background:var(--fill-2,rgba(125,125,135,.16))}',
-    // 以下兜底样式仅在「原版无皮肤」状态生效（body:not([data-harness-theme="1"])），绝不覆盖 bridge.css 的精美视觉
-    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:254px;max-height:76vh;overflow:auto;padding:12px;border-radius:18px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
-    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"]):not([data-harness-theme="1"]) #' + NAV_POP_ID + '{background:#1e2026;color:#f4f4f6;border-color:rgba(255,255,255,.14)}',
+    // 以下兜底样式仅在非套件皮肤状态生效（body:not([data-harness-theme="1"])），绝不覆盖 bridge.css 的视觉
+    'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + '{position:fixed;z-index:2147483500;width:272px;max-height:76vh;overflow:auto;padding:12px;border-radius:18px;background:var(--paper,#ffffff);color:var(--ink,#18181b);border:1px solid var(--line,rgba(125,125,135,.22));box-shadow:0 14px 32px rgba(0,0,0,.18);font-family:var(--sans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif)}',
+    ':is(html.dark,body.dark,body.dark-theme,body.theme-dark,html[data-theme="dark"],body[data-theme="dark"],body[data-hos-theme="dark"],body[data-mochi-theme="dark"]):not([data-harness-theme="1"]) #' + NAV_POP_ID + '{background:#1e2026;color:#f4f4f6;border-color:rgba(255,255,255,.14)}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 10px;border-bottom:1px solid var(--line,rgba(125,125,135,.16));margin-bottom:6px}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-title{font-size:12.5px;font-weight:600}',
     'body:not([data-harness-theme="1"]) #' + NAV_POP_ID + ' .ht-pop-reset{border:0;background:rgba(125,125,135,.12);color:inherit;font-size:11.5px;cursor:pointer;padding:3px 10px;border-radius:999px}',
@@ -215,24 +227,15 @@
   }
 
   function removeFloatingNavTrigger() {
-    const el = document.getElementById(FLOAT_NAV_BTN_ID);
-    if (el && el.parentNode) el.parentNode.removeChild(el);
+    const btn = document.getElementById(FLOAT_NAV_BTN_ID);
+    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+    const bar = document.getElementById(FLOAT_NAV_BAR_ID);
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
   }
 
-  function mountFloatingNavTrigger() {
-    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS);
-    const navWrap = document.querySelector('[data-testid="sidebar-navigation-items"]');
-    if (!navWrap || !navWrap.parentElement) return;
-    const targetRow = navWrap.previousElementSibling || navWrap.parentElement;
-    if (!targetRow) return;
+  function getOrCreateFloatingBtn() {
     const existing = document.getElementById(FLOAT_NAV_BTN_ID);
-    if (existing) {
-      if (existing.parentElement !== targetRow) targetRow.appendChild(existing);
-      return;
-    }
-    if (getComputedStyle(targetRow).position === 'static') {
-      targetRow.style.position = 'relative';
-    }
+    if (existing) return existing;
     const btn = document.createElement('button');
     btn.id = FLOAT_NAV_BTN_ID;
     btn.type = 'button';
@@ -244,7 +247,85 @@
       e.stopPropagation();
       openNavPopover(btn);
     });
-    targetRow.appendChild(btn);
+    return btn;
+  }
+
+  function mountFloatingNavTrigger(familyOverride) {
+    ensureStyle(SETTINGS_STYLE_ID, SETTINGS_WIDGET_CSS);
+    const eff = Bus.getEffective('host');
+    const family = familyOverride || (eff.active ? eff.family : 'native');
+    const btn = getOrCreateFloatingBtn();
+
+    // 1. 档案皮肤：嵌进 .hos-brand-flow 副标题行最右侧（与 AGENTIC WORKBENCH 同行对齐）
+    if (family === 'archive') {
+      const hosBrand = document.querySelector('.hos-brand-flow');
+      if (hosBrand) {
+        const oldBar = document.getElementById(FLOAT_NAV_BAR_ID);
+        if (oldBar && oldBar.parentNode) oldBar.parentNode.removeChild(oldBar);
+        let subrow = hosBrand.querySelector('.ht-hos-subrow');
+        if (!subrow) {
+          subrow = document.createElement('div');
+          subrow.className = 'ht-hos-subrow';
+          const b2 = hosBrand.querySelector('.b2');
+          if (b2) subrow.appendChild(b2);
+          hosBrand.appendChild(subrow);
+        }
+        if (btn.parentElement !== subrow) subrow.appendChild(btn);
+        return;
+      }
+    }
+
+    // 2. 麻薯皮肤：嵌进 .mochi-brand-flow 右侧（与 .m-badge 并排右对齐）
+    if (family === 'mochi') {
+      const mochiBrand = document.querySelector('.mochi-brand-flow');
+      if (mochiBrand) {
+        const oldBar = document.getElementById(FLOAT_NAV_BAR_ID);
+        if (oldBar && oldBar.parentNode) oldBar.parentNode.removeChild(oldBar);
+        let acts = mochiBrand.querySelector('.ht-mochi-acts');
+        if (!acts) {
+          acts = document.createElement('div');
+          acts.className = 'ht-mochi-acts';
+          const badge = mochiBrand.querySelector('.m-badge');
+          if (badge) acts.appendChild(badge);
+          mochiBrand.appendChild(acts);
+        }
+        if (btn.parentElement !== acts) acts.appendChild(btn);
+        return;
+      }
+    }
+
+    // 3. 原版皮肤或引擎品牌头尚未挂载时的通用流式顶行：与档案/麻薯保持一致，优先插在「新建对话」正上方
+    const navWrap = document.querySelector('[data-testid="sidebar-navigation-items"]');
+    const newBtn = document.querySelector('[data-testid="new-conversation-button"]');
+    let anchor = null;
+    if (newBtn && newBtn.parentElement) {
+      anchor = newBtn;
+      while (
+        anchor.parentElement
+        && anchor.parentElement.getAttribute('data-testid') !== 'sidebar-split'
+        && getComputedStyle(anchor.parentElement).flexDirection === 'row'
+      ) {
+        anchor = anchor.parentElement;
+      }
+    } else if (navWrap && navWrap.parentElement) {
+      anchor = navWrap;
+    }
+    if (!anchor || !anchor.parentElement) return;
+    const host = anchor.parentElement;
+    let bar = document.getElementById(FLOAT_NAV_BAR_ID);
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = FLOAT_NAV_BAR_ID;
+      bar.setAttribute('data-ag-no-i18n', '');
+      const lbl = document.createElement('span');
+      lbl.className = 'ht-float-label';
+      lbl.textContent = 'Antigravity';
+      bar.appendChild(lbl);
+    }
+    if (bar.parentElement !== host || bar.nextElementSibling !== anchor) {
+      host.insertBefore(bar, anchor);
+    }
+    if (btn.parentElement !== bar) bar.appendChild(btn);
   }
 
   function mountSuiteBrandHeader() {
@@ -378,17 +459,24 @@
     const themeSeg = document.createElement('div');
     themeSeg.className = 'ht-pop-theme-seg';
     const quickThemes = [
-      { id: 'her', label: '素白' },
-      { id: 'spring', label: '春带彩' },
-      { id: 'night', label: '暗夜' },
+      { family: 'suite', variant: 'her', label: '素白' },
+      { family: 'suite', variant: 'spring', label: '春带彩' },
+      { family: 'suite', variant: 'night', label: '暗夜' },
+      { family: 'archive', variant: 'classic', label: '档案' },
+      { family: 'mochi', variant: 'peach', label: '麻薯' },
     ];
     for (const qt of quickThemes) {
       const tb = document.createElement('button');
       tb.type = 'button';
       tb.textContent = qt.label;
-      tb.setAttribute('aria-pressed', String(eff.active && eff.family === 'suite' && eff.variant === qt.id));
+      const isCurrent = eff.active && (
+        qt.family === 'suite'
+          ? (eff.family === 'suite' && eff.variant === qt.variant)
+          : eff.family === qt.family
+      );
+      tb.setAttribute('aria-pressed', String(isCurrent));
       tb.addEventListener('click', () => {
-        Bus.setGlobal({ enabled: true, family: 'suite', variant: qt.id });
+        Bus.setGlobal({ enabled: true, family: qt.family, variant: qt.variant });
         themeSeg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === tb)));
         nativeBtn.textContent = '恢复原版';
       });
@@ -522,7 +610,7 @@
         body.removeAttribute('data-theme-mode');
       }
       applyHiddenNav();
-      mountFloatingNavTrigger();
+      mountFloatingNavTrigger('native');
       mountFallbackSettingsSection();
       return;
     }
@@ -556,7 +644,6 @@
       mountSuiteSidebarDock(eff);
     } else if (eff.family === 'archive') {
       teardownSuiteHost();
-      mountFloatingNavTrigger();
       const engineCfg = {
         managedByUnified: true,
         enabled: true,
@@ -576,9 +663,9 @@
           inst.boot();
         }
       }
+      mountFloatingNavTrigger('archive');
     } else if (eff.family === 'mochi') {
       teardownSuiteHost();
-      mountFloatingNavTrigger();
       const engineCfg = {
         managedByUnified: true,
         enabled: true,
@@ -600,6 +687,7 @@
           inst.boot();
         }
       }
+      mountFloatingNavTrigger('mochi');
     }
 
     applyHiddenNav();
@@ -755,8 +843,15 @@
       const eff = Bus.getEffective('host');
       if (eff.active && eff.family === 'suite') {
         if (!document.getElementById(BRAND_ID)) mountSuiteBrandHeader();
-      } else if (!document.getElementById(FLOAT_NAV_BTN_ID)) {
-        mountFloatingNavTrigger();
+      } else {
+        const fam = eff.active ? eff.family : 'native';
+        const btn = document.getElementById(FLOAT_NAV_BTN_ID);
+        const needsRelocate = !btn
+          || (fam === 'archive' && document.querySelector('.hos-brand-flow') && !btn.closest('.hos-brand-flow'))
+          || (fam === 'mochi' && document.querySelector('.mochi-brand-flow') && !btn.closest('.mochi-brand-flow'));
+        if (needsRelocate) {
+          mountFloatingNavTrigger(fam);
+        }
       }
       if (!window.__harnessStudio && !document.getElementById(SETTINGS_SEC_ID)) {
         mountFallbackSettingsSection();

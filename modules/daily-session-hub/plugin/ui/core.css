@@ -39,6 +39,9 @@
   transition: opacity var(--t1) var(--out), transform var(--t2) var(--out);
 }
 .dsh-shell[hidden] { display: none !important; }
+.dsh-shell[data-auto-height="1"] .dsh-main,
+.dsh-shell[data-auto-height="1"] .dsh-list,
+.dsh-shell[data-auto-height="1"] .dsh-notes-list { flex: 0 1 auto; }
 .dsh-shell.dragging, .dsh-shell.resizing { transition: none; user-select: none; }
 
 .dsh-root.standalone .dsh-shell {

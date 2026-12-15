@@ -192,29 +192,55 @@
     }
     const MODULE_ID = 'system-control';
     function resolveHcGeom(saved = state.geom) {
+      const isSubView = Boolean(state && state.view && state.view !== 'home');
+      const vhNow = window.innerHeight || 800;
+      const subMinAutoH = Math.min(740, Math.max(560, Math.round(vhNow * 0.82)));
       if (window.HarnessLayout && typeof window.HarnessLayout.resolvePanelGeom === 'function') {
         const g = window.HarnessLayout.resolvePanelGeom(MODULE_ID, {
           saved,
           getAnchorRect: saved?.left == null ? getAnchorRect : null,
           minW: 560,
-          minH: 440,
+          minH: 320,
+          minAutoH: isSubView ? subMinAutoH : 260,
+          maxAutoH: isSubView ? Math.max(subMinAutoH, vhNow - 36) : Math.min(640, vhNow - 36),
+          autoHeight: true,
           widthRatio: 0.46,
           minDefaultW: 600,
           maxDefaultW: 760,
         });
-        return { w: g.w, h: g.h, left: g.left, top: g.top };
+        return {
+          w: g.w,
+          h: g.h,
+          left: g.left,
+          top: g.top,
+          maxH: g.maxH,
+          minAutoH: g.minAutoH,
+          autoHeight: g.autoHeight,
+          manualH: g.manualH,
+        };
       }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const rect = saved?.left == null && getAnchorRect ? getAnchorRect() : null;
       const defL = rect && rect.right > 0 ? Math.round(rect.right + 10) : 244;
       const defW = Math.min(760, Math.max(600, Math.round(vw * 0.46)));
-      const defH = Math.max(500, vh - 36);
+      const defH = isSubView ? Math.max(subMinAutoH, vh - 36) : Math.min(640, Math.max(440, vh - 36));
+      const manualH = Boolean(saved?.manualH && Number.isFinite(saved?.h));
       const w = Math.min(vw - 24, Math.max(560, Number.isFinite(saved?.w) ? saved.w : defW));
-      const h = Math.min(vh - 24, Math.max(440, Number.isFinite(saved?.h) ? saved.h : defH));
+      const h = Math.min(vh - 24, Math.max(320, Number.isFinite(saved?.h) ? saved.h : defH));
       const left = Math.max(12, Math.min(saved?.left != null ? Number(saved.left) : defL, vw - w - 12));
-      const top = Math.max(12, Math.min(saved?.top != null ? Number(saved.top) : 18, vh - h - 12));
-      return { w: Math.round(w), h: Math.round(h), left: Math.round(left), top: Math.round(top) };
+      const top = Math.max(12, Math.min(saved?.top != null ? Number(saved.top) : 18, vh - (manualH ? h : 260) - 12));
+      const maxH = Math.max(1, Math.min(vh - top - 12, isSubView ? vh - 36 : Math.min(640, vh - 36)));
+      return {
+        w: Math.round(w),
+        h: Math.round(Math.min(h, maxH)),
+        left: Math.round(left),
+        top: Math.round(top),
+        maxH: Math.round(maxH),
+        minAutoH: Math.min(isSubView ? subMinAutoH : 260, Math.round(maxH)),
+        autoHeight: !manualH,
+        manualH,
+      };
     }
 
     const initialMode = readSavedPaletteMode();
@@ -222,7 +248,7 @@
 
     const state = {
       open: standalone,
-      geom: loadHcGeom(),
+      geom: null,
       paletteMode: initialMode,
       hostSkin: initialHostSkin,
       palette: resolveEffectivePalette(initialMode, initialHostSkin),
@@ -2478,10 +2504,25 @@
     let releaseTimer = null;
     function applyGeometry(g = resolveHcGeom()) {
       const shell = root.querySelector('.hc-shell.popover');
+      if (!shell) return;
+      if (window.HarnessLayout && typeof window.HarnessLayout.applyAdaptiveGeom === 'function') {
+        window.HarnessLayout.applyAdaptiveGeom(shell, g);
+        return;
+      }
       shell.style.left = `${g.left}px`;
       shell.style.top = `${g.top}px`;
       shell.style.width = `${g.w}px`;
-      shell.style.height = `${g.h}px`;
+      if (g.autoHeight) {
+        shell.setAttribute('data-auto-height', '1');
+        shell.style.height = 'auto';
+        shell.style.maxHeight = `${g.maxH}px`;
+        shell.style.minHeight = g.minAutoH ? `${g.minAutoH}px` : '';
+      } else {
+        shell.removeAttribute('data-auto-height');
+        shell.style.height = `${g.h}px`;
+        shell.style.maxHeight = g.maxH ? `${g.maxH}px` : '';
+        shell.style.minHeight = '';
+      }
     }
 
     function endDrag(e) {
@@ -2501,13 +2542,17 @@
       if (!drag || e.pointerId !== drag.id) return;
       const { dir, rect, x, y } = drag;
       const dx = e.clientX - x, dy = e.clientY - y;
-      const g = { w: rect.width, h: rect.height, left: rect.left, top: rect.top };
+      const prevManualH = Boolean(state.geom?.manualH);
+      const g = { w: rect.width, h: rect.height, left: rect.left, top: rect.top, manualH: prevManualH };
       if (dir === 'move') {
         g.left += dx;
         g.top += dy;
       } else {
         if (dir.includes('e')) g.w = Math.min(g.w + dx, window.innerWidth - g.left - 12);
-        if (dir.includes('s')) g.h = Math.min(g.h + dy, window.innerHeight - g.top - 12);
+        if (dir.includes('s')) {
+          g.h = Math.min(g.h + dy, window.innerHeight - g.top - 12);
+          g.manualH = true;
+        }
       }
       state.geom = resolveHcGeom(g);
       applyGeometry(state.geom);
@@ -2643,6 +2688,7 @@
       isOpen: () => state.open,
       open: () => {
         state.open = true;
+        state.geom = null;
         state.view = 'home';
         state.openMenuKey = '';
         state.settingsOpen = false;

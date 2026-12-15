@@ -172,7 +172,7 @@
       patReplies: {},
       boingIds: new Set(),
       toastTimer: null,
-      rect: { x: 0, y: 0, w: 420, h: 600 },
+      rect: { x: 0, y: 0, w: 420, h: 600, userDragged: false, manualH: false },
     };
 
     const root = document.createElement('div');
@@ -378,27 +378,55 @@
       const vh = window.innerHeight || 800;
       const minW = state.isSuper ? 640 : 360;
       const w = Math.max(minW, Math.min(state.rect.w, vw - 28));
-      const h = Math.max(420, Math.min(state.rect.h, vh - 28));
+      const manualH = Boolean(state.rect.manualH && Number.isFinite(state.rect.h));
+      const h = Math.max(300, Math.min(state.rect.h || 520, vh - 28));
       const x = Math.max(14, Math.min(state.rect.x, vw - w - 14));
-      const y = Math.max(14, Math.min(state.rect.y, vh - h - 14));
-      state.rect = { x, y, w, h };
-      shell.style.left = `${x}px`;
-      shell.style.top = `${y}px`;
-      shell.style.width = `${w}px`;
-      shell.style.height = `${h}px`;
+      const y = Math.max(14, Math.min(state.rect.y, vh - (manualH ? h : 260) - 14));
+      const maxH = Math.max(240, vh - y - 14);
+      state.rect = { ...state.rect, x, y, w, h: Math.min(h, maxH), maxH, minAutoH: Math.min(260, maxH), autoHeight: !manualH, manualH };
+      if (window.HarnessLayout && typeof window.HarnessLayout.applyAdaptiveGeom === 'function') {
+        window.HarnessLayout.applyAdaptiveGeom(shell, state.rect);
+      } else {
+        shell.style.left = `${x}px`;
+        shell.style.top = `${y}px`;
+        shell.style.width = `${w}px`;
+        if (!manualH) {
+          shell.setAttribute('data-auto-height', '1');
+          shell.style.height = 'auto';
+          shell.style.maxHeight = `${maxH}px`;
+        } else {
+          shell.removeAttribute('data-auto-height');
+          shell.style.height = `${h}px`;
+          shell.style.maxHeight = `${maxH}px`;
+        }
+      }
     }
 
     function positionNear(anchorRect, hostRect) {
       if (window.HarnessLayout && typeof window.HarnessLayout.resolveWidgetGeom === 'function') {
         const g = window.HarnessLayout.resolveWidgetGeom(MODULE_ID, {
+          saved: state.rect,
           anchorRect,
           hostRect,
           defaultW: state.isSuper ? 840 : 420,
           minW: state.isSuper ? 640 : 360,
           maxW: state.isSuper ? 960 : 560,
-          minH: 420,
+          minH: 300,
+          minAutoH: state.isSuper ? 380 : 260,
+          maxAutoH: Math.min(state.isSuper ? 760 : 620, (window.innerHeight || 800) - 36),
+          autoHeight: true,
         });
-        state.rect = { x: g.x, y: g.y, w: g.w, h: g.h };
+        state.rect = {
+          ...state.rect,
+          x: g.x,
+          y: g.y,
+          w: g.w,
+          h: g.h,
+          maxH: g.maxH,
+          minAutoH: g.minAutoH,
+          autoHeight: g.autoHeight,
+          manualH: g.manualH,
+        };
         applyRect();
         return;
       }
@@ -893,8 +921,13 @@
       }
     });
 
-    // Drag header
+    // Drag header (double-click resets to default adaptive position & height)
     const head = root.querySelector('[data-drag]');
+    head.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, [data-action="boing-hero"]')) return;
+      state.rect = { x: 0, y: 0, w: state.isSuper ? 840 : 420, h: 600, userDragged: false, manualH: false };
+      positionNear(null, null);
+    });
     head.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('button, [data-action="boing-hero"]')) return;
       const sx = e.clientX;
@@ -905,6 +938,7 @@
       const onMove = (ev) => {
         state.rect.x = ox + (ev.clientX - sx);
         state.rect.y = oy + (ev.clientY - sy);
+        state.rect.userDragged = true;
         applyRect();
       };
       const onUp = () => {
@@ -924,12 +958,17 @@
         const dir = handle.getAttribute('data-rz');
         const sx = e.clientX;
         const sy = e.clientY;
-        const ow = state.rect.w;
-        const oh = state.rect.h;
+        const liveRect = shell.getBoundingClientRect();
+        const ow = liveRect.width || state.rect.w;
+        const oh = liveRect.height || state.rect.h;
         shell.classList.add('resizing');
         const onMove = (ev) => {
           if (dir === 'e' || dir === 'se') state.rect.w = ow + (ev.clientX - sx);
-          if (dir === 's' || dir === 'se') state.rect.h = oh + (ev.clientY - sy);
+          if (dir === 's' || dir === 'se') {
+            state.rect.h = oh + (ev.clientY - sy);
+            state.rect.manualH = true;
+          }
+          state.rect.userDragged = true;
           applyRect();
         };
         const onUp = () => {
@@ -945,6 +984,7 @@
     function open(pluginId, anchorRect, hostRect) {
       const nextIsSuper = pluginId === 'system-control';
       state.isSuper = nextIsSuper;
+      state.rect = { x: 0, y: 0, w: nextIsSuper ? 840 : 420, h: 600, userDragged: false, manualH: false };
       if (pluginId && pluginId !== state.pluginId) {
         state.pluginId = pluginId;
         state.scopeAll = false;

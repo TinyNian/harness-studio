@@ -672,7 +672,7 @@
       launchingRoleId: '',
       toastText: '',
       toastTimer: null,
-      pos: { x: 248, y: 46, w: 920, h: 650 },
+      pos: { x: 248, y: 18, w: 700, h: 620 },
       positioned: false,
       skinDrop: '',
     };
@@ -842,43 +842,50 @@
       if (standalone) return;
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
-      const w = Math.min(Math.max(state.pos.w, 680), vw - 24);
-      const h = Math.min(Math.max(state.pos.h, 460), vh - 24);
-      const x = Math.min(Math.max(state.pos.x, 12), vw - w - 12);
-      const y = Math.min(Math.max(state.pos.y, 12), vh - h - 12);
+      const w = Math.min(Math.max(state.pos.w, 580), vw - 24);
+      const h = Math.min(Math.max(state.pos.h || 620, 440), vh - 24);
+      const x = Math.min(Math.max(state.pos.x, 12), Math.max(12, vw - w - 12));
+      const y = Math.min(Math.max(state.pos.y, 12), Math.max(12, vh - h - 12));
       state.pos = { x, y, w, h };
+      shell.removeAttribute('data-auto-height');
       shell.style.left = `${x}px`;
       shell.style.top = `${y}px`;
       shell.style.width = `${w}px`;
       shell.style.height = `${h}px`;
+      shell.style.maxHeight = '';
+      shell.style.minHeight = '';
     }
 
     function positionNearAnchor() {
-      if (standalone || state.positioned) {
+      if (standalone) return;
+      if (state.positioned) {
         applyPos();
         return;
       }
       if (window.HarnessLayout && typeof window.HarnessLayout.resolvePanelGeom === 'function') {
         const g = window.HarnessLayout.resolvePanelGeom(MODULE_ID, {
-          saved: { w: state.pos.w },
+          saved: {},
           getAnchorRect,
-          minW: 680,
-          minH: 460,
-          defaultW: state.pos.w,
+          minW: 580,
+          minH: 440,
+          widthRatio: 0.46,
+          minDefaultW: 660,
+          maxDefaultW: 720,
+          defaultH: 620,
         });
-        state.pos.x = g.x;
-        state.pos.y = g.y;
-        state.pos.w = g.w;
-        state.pos.h = g.h;
+        state.pos = { x: g.x, y: g.y, w: g.w, h: g.h };
         state.positioned = true;
         applyPos();
         return;
       }
+      const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const rect = typeof getAnchorRect === 'function' ? getAnchorRect() : null;
+      const defW = Math.min(720, Math.max(660, Math.round(vw * 0.46)));
       state.pos.x = rect && rect.right > 0 ? Math.round(rect.right + 10) : 244;
       state.pos.y = 18;
-      state.pos.h = Math.max(500, vh - 36);
+      state.pos.w = defW;
+      state.pos.h = Math.min(620, Math.max(440, vh - 36));
       state.positioned = true;
       applyPos();
     }
@@ -4720,10 +4727,16 @@
     });
     shell.addEventListener('scroll', hideTip, true);
 
-    // Drag & resize (popover mode)
+    // Drag & resize (popover mode; double-click header resets to adaptive size)
     if (!standalone) {
       let mode = '';
       let startX = 0, startY = 0, startPos = null;
+      shell.addEventListener('dblclick', (e) => {
+        if (!e.target.closest('[data-drag-handle]') || e.target.closest('button')) return;
+        state.positioned = false;
+        positionNearAnchor();
+        toast('已恢复默认窗口位置与尺寸');
+      });
       shell.addEventListener('pointerdown', (e) => {
         const rz = e.target.closest('[data-rz]');
         if (rz) {
@@ -4737,7 +4750,8 @@
         }
         startX = e.clientX;
         startY = e.clientY;
-        startPos = { ...state.pos };
+        const liveRect = shell.getBoundingClientRect();
+        startPos = { ...state.pos, w: liveRect.width || state.pos.w, h: liveRect.height || state.pos.h };
         e.preventDefault();
       });
       window.addEventListener('pointermove', (e) => {
@@ -4749,7 +4763,10 @@
           state.pos.y = startPos.y + dy;
         } else {
           if (mode.includes('e')) state.pos.w = startPos.w + dx;
-          if (mode.includes('s')) state.pos.h = startPos.h + dy;
+          if (mode.includes('s')) {
+            state.pos.h = startPos.h + dy;
+            state.pos.manualH = true;
+          }
         }
         applyPos();
       });
@@ -4765,6 +4782,7 @@
       isOpen: () => state.open,
       open: async () => {
         state.open = true;
+        state.positioned = false;
         if (!state.fileDirty) {
           state.view = 'channel';
           state.editMode = false;

@@ -442,25 +442,30 @@
           saved: state.geom,
           getAnchorRect,
           minW: 440,
-          minH: 460,
+          minH: 340,
+          minAutoH: 280,
+          maxAutoH: Math.min(660, (window.innerHeight || 800) - 36),
+          autoHeight: true,
           widthRatio: 0.44,
           minDefaultW: 580,
           maxDefaultW: 720,
         });
-        return { x: g.x, y: g.y, w: g.w, h: g.h };
+        return { x: g.x, y: g.y, w: g.w, h: g.h, maxH: g.maxH, minAutoH: g.minAutoH, autoHeight: g.autoHeight, manualH: g.manualH };
       }
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
       const maxW = Math.max(1, vw - 24);
-      const maxH = Math.max(1, vh - 24);
+      const maxHAll = Math.max(1, vh - 24);
       const defW = Math.min(720, Math.max(580, Math.round(vw * 0.44)));
-      const defH = Math.max(500, vh - 36);
-      const { w, h } = shellSize(Number(state.geom.w) || defW, Number(state.geom.h) || defH, maxW, maxH);
+      const defH = Math.max(460, vh - 36);
+      const manualH = Boolean(state.geom?.manualH && Number.isFinite(Number(state.geom?.h)));
+      const { w, h } = shellSize(Number(state.geom.w) || defW, Number(state.geom.h) || defH, maxW, maxHAll);
       const anchor = getAnchorRect?.();
       const dockX = anchor?.right > 0 ? Math.round(anchor.right + 10) : 244;
       const x = clamp(Number(state.geom.x ?? dockX), 12, Math.max(12, vw - w - 12));
-      const y = clamp(Number(state.geom.y ?? 18), 12, Math.max(12, vh - h - 12));
-      return { x, y, w, h };
+      const y = clamp(Number(state.geom.y ?? 18), 12, Math.max(12, vh - (manualH ? h : 280) - 12));
+      const maxH = Math.max(1, vh - y - 12);
+      return { x, y, w, h: Math.min(h, maxH), maxH, minAutoH: Math.min(280, maxH), autoHeight: !manualH, manualH };
     }
 
     function resolvePinPos() {
@@ -1575,13 +1580,18 @@
           maxW, maxH,
         );
         state.geom.w = Math.round(w);
-        state.geom.h = Math.round(h);
+        if (dir.includes('s')) {
+          state.geom.h = Math.round(h);
+          state.geom.manualH = true;
+          shell.removeAttribute('data-auto-height');
+          shell.style.height = `${state.geom.h}px`;
+          shell.style.minHeight = '';
+        }
         state.geom.x = Math.round(rect.left);
         state.geom.y = Math.round(rect.top);
         if (state.geom.rightCollapsed) state.geom.collapsedW = state.geom.w;
         else state.geom.expandedW = state.geom.w;
         shell.style.width = `${state.geom.w}px`;
-        shell.style.height = `${state.geom.h}px`;
       }
 
       finishResize = (ev) => {
@@ -1624,9 +1634,12 @@
       const resolvedPalette = applySkin();
       const activeNotesCount = (window.__mindPack?.getCounts?.()?.active_notes) ?? state.counts.active_notes ?? state.notes.filter((n) => n.status === 'active').length;
       const g = resolveShellGeom();
+      const shellSizeStyle = g.autoHeight
+        ? `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:auto;max-height:${g.maxH}px;min-height:${g.minAutoH}px;`
+        : `left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;max-height:${g.maxH}px;`;
 
       root.innerHTML = `
-        <div class="h-root h-glass h-glass--shell h-panel dsh-shell" data-palette="${resolvedPalette}" data-shell ${state.open ? '' : 'hidden'} style="left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;" role="dialog" aria-label="任务管理">
+        <div class="h-root h-glass h-glass--shell h-panel dsh-shell" data-palette="${resolvedPalette}" data-shell ${g.autoHeight ? 'data-auto-height="1"' : ''} ${state.open ? '' : 'hidden'} style="${shellSizeStyle}" role="dialog" aria-label="任务管理">
           <header class="h-panel__bar dsh-header" data-drag title="按住拖动位置，双击恢复侧栏吸附">
             <div class="h-panel__id dsh-brand">
               <span class="h-mark"><i class="h-i" data-i="board" data-s="16"></i></span>
@@ -1719,9 +1732,10 @@
           if (e.target.closest('button')) return;
           state.geom.x = null;
           state.geom.y = null;
+          state.geom.manualH = false;
           saveJson(GEOM_KEY, state.geom);
           render();
-          showToast('已复位吸附到左侧栏');
+          showToast('已复位吸附到左侧栏并恢复自适应高度');
         };
         dragBar.onpointerdown = (e) => {
           if (e.button !== 0 || e.target.closest('button')) return;
@@ -3193,6 +3207,14 @@
     }
 
     function open() {
+      state.geom = {
+        ...state.geom,
+        x: null,
+        y: null,
+        w: null,
+        h: null,
+        manualH: false,
+      };
       state.open = true;
       render();
       if (onOpenChange) onOpenChange(true);
