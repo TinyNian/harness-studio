@@ -1322,7 +1322,19 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
     feishu_bg_job = str(payload.get("feishu_bg_job") or "").strip()
     repo_url = str(payload.get("repo_url") or "").strip()
     maintainer = str(payload.get("maintainer") or "").strip() or "Owner"
-    addons = payload.get("addons") if isinstance(payload.get("addons"), dict) else {}
+    addons = dict(payload.get("addons")) if isinstance(payload.get("addons"), dict) else {}
+    raw_skills = payload.get("skills")
+    if isinstance(raw_skills, str):
+        selected_skills = [s.strip() for s in re.split(r"[,，、\n]+", raw_skills) if s.strip()]
+    elif isinstance(raw_skills, list):
+        selected_skills = [str(s).strip() for s in raw_skills if str(s).strip()]
+    else:
+        selected_skills = []
+    if selected_skills:
+        addons["slots_skills"] = True
+    sample_sessions = [
+        str(s).strip() for s in (payload.get("sample_session_ids") or []) if str(s).strip()
+    ][:5]
 
     today = datetime.now().strftime("%Y-%m-%d")
     created_files: list[str] = []
@@ -1554,7 +1566,21 @@ def create_role(payload: dict[str, Any]) -> dict[str, Any]:
                 created_files.append("slots/context.md")
                 slot_entries.append("- `context.md`：不变的共识与原件指路（绝不抄写每日进度）")
             if addons.get("slots_skills"):
-                (slots_dir / "skills.md").write_text(_read_template("slots_skills").replace("<角色名>", name), encoding="utf-8")
+                skills_md = _read_template("slots_skills").replace("<角色名>", name)
+                if selected_skills:
+                    skill_lines = "\n".join(f"- `{sk}`" for sk in list(dict.fromkeys(selected_skills)))
+                    extra_block = (
+                        "\n\n## 推荐绑定的核心技能（工作流发现预填）\n\n"
+                        f"{skill_lines}\n"
+                    )
+                    if sample_sessions:
+                        sess_lines = "\n".join(f"- `{sid}`" for sid in sample_sessions)
+                        extra_block += (
+                            "\n### 关联的历史典型会话参考\n\n"
+                            f"{sess_lines}\n"
+                        )
+                    skills_md = skills_md.rstrip() + extra_block
+                (slots_dir / "skills.md").write_text(skills_md, encoding="utf-8")
                 created_files.append("slots/skills.md")
                 slot_entries.append("- `skills.md`：高频操作单行命令与专用方法")
             if addons.get("slots_visual"):

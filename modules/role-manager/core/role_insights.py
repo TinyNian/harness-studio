@@ -16,7 +16,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,8 +27,13 @@ from typing import Any
 
 import role_store
 
-CACHE_VERSION = 2
-BULK_ROLE_THRESHOLD = 4  # Sessions touching >=4 distinct roles are treated as bulk/admin work
+_SHARED_DIR = Path(__file__).resolve().parents[3] / "shared"
+if str(_SHARED_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_DIR))
+import workflow_discovery
+
+CACHE_VERSION = workflow_discovery.CACHE_VERSION
+BULK_ROLE_THRESHOLD = workflow_discovery.BULK_ROLE_THRESHOLD
 
 # Extract explicit wake words.
 RE_DOUBLE_AT = re.compile(r"@@([\w\-\u4e00-\u9fff]{1,24})")
@@ -460,99 +468,8 @@ def _parse_codex_jsonl(fp: Path) -> dict[str, Any]:
 
 
 def _scan_all_sessions(force_refresh: bool = False) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Incrementally scan Antigravity, Claude Code, and Codex session logs."""
-    cache = {"version": CACHE_VERSION, "files": {}} if force_refresh else _load_cache()
-    files_cache: dict[str, Any] = cache.setdefault("files", {})
-    dirty = False
-    scanned_counts = {"antigravity": 0, "claude": 0, "codex": 0}
-    sessions: list[dict[str, Any]] = []
-    live_keys: set[str] = set()
-
-    # 1. Antigravity
-    ag_titles = _read_ag_titles()
-    ag_root = Path.home() / ".gemini/antigravity/brain"
-    if ag_root.is_dir():
-        for fp in ag_root.glob("*/.system_generated/logs/transcript.jsonl"):
-            if not fp.is_file():
-                continue
-            scanned_counts["antigravity"] += 1
-            key = str(fp)
-            live_keys.add(key)
-            try:
-                st = fp.stat()
-            except OSError:
-                continue
-            conv_id = fp.parents[2].name
-            cached = files_cache.get(key)
-            if cached and cached.get("mtime") == st.st_mtime and cached.get("size") == st.st_size:
-                rec = cached["data"]
-                # Keep title fresh if sqlite updated
-                if conv_id in ag_titles and ag_titles[conv_id].get("title"):
-                    rec = dict(rec)
-                    rec["title"] = _clean_title(ag_titles[conv_id]["title"])
-                sessions.append(rec)
-            else:
-                rec = _parse_antigravity_transcript(fp, conv_id, ag_titles.get(conv_id, {}))
-                files_cache[key] = {"mtime": st.st_mtime, "size": st.st_size, "data": rec}
-                dirty = True
-                sessions.append(rec)
-
-    # 2. Claude Code
-    claude_root = Path.home() / ".claude/projects"
-    if claude_root.is_dir():
-        for fp in claude_root.glob("*/*.jsonl"):
-            if not fp.is_file():
-                continue
-            scanned_counts["claude"] += 1
-            key = str(fp)
-            live_keys.add(key)
-            try:
-                st = fp.stat()
-            except OSError:
-                continue
-            cached = files_cache.get(key)
-            if cached and cached.get("mtime") == st.st_mtime and cached.get("size") == st.st_size:
-                sessions.append(cached["data"])
-            else:
-                rec = _parse_claude_jsonl(fp)
-                files_cache[key] = {"mtime": st.st_mtime, "size": st.st_size, "data": rec}
-                dirty = True
-                sessions.append(rec)
-
-    # 3. Codex (active + archived)
-    for sub in (".codex/sessions", ".codex/archived_sessions"):
-        codex_root = Path.home() / sub
-        if not codex_root.is_dir():
-            continue
-        for fp in codex_root.rglob("*.jsonl"):
-            if not fp.is_file():
-                continue
-            scanned_counts["codex"] += 1
-            key = str(fp)
-            live_keys.add(key)
-            try:
-                st = fp.stat()
-            except OSError:
-                continue
-            cached = files_cache.get(key)
-            if cached and cached.get("mtime") == st.st_mtime and cached.get("size") == st.st_size:
-                sessions.append(cached["data"])
-            else:
-                rec = _parse_codex_jsonl(fp)
-                files_cache[key] = {"mtime": st.st_mtime, "size": st.st_size, "data": rec}
-                dirty = True
-                sessions.append(rec)
-
-    # Prune deleted files from cache
-    stale_keys = [k for k in files_cache if k not in live_keys]
-    for k in stale_keys:
-        files_cache.pop(k, None)
-        dirty = True
-
-    if dirty:
-        _save_cache(cache)
-
-    return sessions, scanned_counts
+    """Delegate cross-client incremental scan to shared.workflow_discovery (v3 cache)."""
+    return workflow_discovery.scan_all_sessions(force_refresh=force_refresh, cache_path=_cache_path())
 
 
 def _build_role_matchers(roles: list[dict[str, Any]], aliases: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -910,3 +827,136 @@ def compute_insights(days: int = 30, force_refresh: bool = False) -> dict[str, A
     }
     report["review_prompt_global"] = build_global_review_prompt(report)
     return report
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: Workflow Discovery (local-first stats) & on-demand Agent 基座 cards
+# ---------------------------------------------------------------------------
+
+def _discovery_cards_path() -> Path:
+    return role_store.data_dir() / "discovery_cards.json"
+
+
+def load_saved_recommendations() -> dict[str, Any] | None:
+    p = _discovery_cards_path()
+    if not p.is_file():
+        return None
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and raw.get("ok") and isinstance(raw.get("recommended_roles"), list):
+            return raw
+    except Exception:
+        pass
+    return None
+
+
+def _save_recommendations(data: dict[str, Any]) -> None:
+    try:
+        p = _discovery_cards_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(p)
+    except OSError:
+        pass
+
+
+def _find_agy_bin() -> str:
+    for cand in (
+        str(Path.home() / ".local" / "bin" / "agy"),
+        "/usr/local/bin/agy",
+        "/opt/homebrew/bin/agy",
+        shutil.which("agy") or "",
+    ):
+        if cand and Path(cand).is_file():
+            return cand
+    return ""
+
+
+def scan_workflow_discovery(days: int = 60, force_refresh: bool = False) -> dict[str, Any]:
+    """Pure local deterministic scan: zero model calls, returns stats & clusters in milliseconds."""
+    roles_data = role_store.list_roles()
+    active_roles = roles_data.get("roles") or []
+    aliases = role_store.load_aliases()
+    analysis = workflow_discovery.analyze_workflows(
+        days=days,
+        roles=active_roles,
+        aliases=aliases,
+        force_refresh=force_refresh,
+        cache_path=_cache_path(),
+    )
+    saved = load_saved_recommendations()
+    # Strip verbose full installed_skills payload for lightweight UI transport
+    out = {k: v for k, v in analysis.items() if k not in ("installed_skills", "skill_stats")}
+    out["saved_recommendations"] = saved
+    out["has_saved_recommendations"] = bool(saved and saved.get("recommended_roles"))
+    out["agy_available"] = bool(_find_agy_bin())
+    out["evidence_bytes"] = len(json.dumps(analysis.get("evidence_pack") or {}, ensure_ascii=False).encode("utf-8"))
+    return out
+
+
+def synthesize_workflow_recommendations(
+    days: int = 60,
+    force_refresh: bool = False,
+    raw_output: str = "",
+) -> dict[str, Any]:
+    """On-demand synthesis via Agent 基座 (only invoked when user explicitly clicks the button)."""
+    roles_data = role_store.list_roles()
+    active_roles = roles_data.get("roles") or []
+    aliases = role_store.load_aliases()
+    analysis = workflow_discovery.analyze_workflows(
+        days=days,
+        roles=active_roles,
+        aliases=aliases,
+        force_refresh=force_refresh,
+        cache_path=_cache_path(),
+    )
+    evidence_pack = analysis.get("evidence_pack") or {}
+    prompt = workflow_discovery.build_recommendation_prompt(evidence_pack)
+
+    model_text = str(raw_output or "").strip()
+    if not model_text:
+        agy_bin = _find_agy_bin()
+        if not agy_bin:
+            return {
+                "ok": False,
+                "error": "未检测到本机 Agent 基座 CLI（agy），可先参考左侧本地聚类直接创建角色，或复制提示词在对话中生成。",
+                "fallback_prompt": prompt,
+                "evidence_pack": evidence_pack,
+            }
+        try:
+            proc = subprocess.run(
+                [agy_bin, "--output-format", "json", "--print-timeout", "75s", "-p", prompt],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+            )
+            model_text = (proc.stdout or "").strip()
+            if not model_text:
+                err_msg = (proc.stderr or "").strip()[:240] or f"退出码 {proc.returncode}"
+                return {
+                    "ok": False,
+                    "error": f"Agent 基座未返回内容（{err_msg}），可直接用本地聚类建角或重试。",
+                    "fallback_prompt": prompt,
+                }
+        except subprocess.TimeoutExpired:
+            return {
+                "ok": False,
+                "error": "调用 Agent 基座超时，请稍后重试或直接按本地工作流聚类建角。",
+                "fallback_prompt": prompt,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"调用 Agent 基座失败：{exc}",
+                "fallback_prompt": prompt,
+            }
+
+    parsed = workflow_discovery.parse_recommendation_response(model_text, analysis)
+    if not parsed.get("ok"):
+        parsed["fallback_prompt"] = prompt
+        return parsed
+
+    _save_recommendations(parsed)
+    return parsed
