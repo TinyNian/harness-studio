@@ -39,6 +39,10 @@
 .hc-shell.popover.open {
   display: grid;
 }
+.hc-shell.popover.open[data-auto-height="1"] {
+  display: flex;
+  flex-direction: column;
+}
 .hc-shell.popover .hc-topbar {
   cursor: grab;
   user-select: none;

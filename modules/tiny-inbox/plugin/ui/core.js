@@ -2069,14 +2069,15 @@
           minW: MIN_W,
           minH: MIN_H,
           widthRatio: 0.46,
-          minDefaultW: MIN_W,
-          maxDefaultW: 760,
+          minDefaultW: 640,
+          maxDefaultW: 740,
+          defaultH: 640,
         });
         return { w: g.w, h: g.h, x: g.x, y: g.y };
       }
       const a = (opts.anchor && opts.anchor()) || { x: 244, y: 18 };
-      const w = Math.min(760, Math.max(MIN_W, Math.round(W * 0.46)));
-      const h = Math.max(MIN_H, H - 36);
+      const w = Math.min(740, Math.max(640, Math.round(W * 0.46)));
+      const h = Math.min(640, Math.max(MIN_H, H - 36));
       return { w, h, x: a.x, y: 18 };
     }
     function applyGeom() {
@@ -2088,22 +2089,23 @@
       }
       const { W, H } = bounds();
       state.w = Math.round(Math.max(MIN_W, Math.min(Math.max(MIN_W, W - 16), state.w)));
-      state.h = Math.round(Math.max(MIN_H, Math.min(Math.max(MIN_H, H - 16), state.h)));
+      state.h = Math.round(Math.max(MIN_H, Math.min(Math.max(MIN_H, H - 16), state.h || (H - 36))));
       state.x = Math.round(Math.max(120 - state.w, Math.min(W - 120, state.x)));
       state.y = Math.round(Math.max(4, Math.min(H - 60, state.y)));
+      pop.removeAttribute('data-auto-height');
       pop.style.setProperty('--w', `${state.w}px`);
       pop.style.setProperty('--h', `${state.h}px`);
       pop.style.width = `${state.w}px`;
       pop.style.height = `${state.h}px`;
+      pop.style.maxHeight = '';
+      pop.style.minHeight = '';
       pop.style.setProperty('--side', `${state.w < 640 ? 68 : state.w < 780 ? 244 : state.w < 1040 ? 276 : 300}px`);
       pop.style.left = `${state.x}px`; pop.style.top = `${state.y}px`;
       pop.classList.toggle('rail', state.w < 640);
     }
     const saveGeom = () => { try { win.localStorage.setItem(GEOM_KEY, JSON.stringify({ w: state.w, h: state.h, x: state.x, y: state.y })); } catch (err) { /* 存不了就不记 */ } };
     function restoreGeom() {
-      let saved = null;
-      try { saved = JSON.parse(win.localStorage.getItem(GEOM_KEY) || 'null'); } catch (err) { saved = null; }
-      Object.assign(state, saved && saved.w ? saved : geom0());
+      Object.assign(state, geom0());
       state.placed = true;
     }
     function setGeom(g, animate) {
@@ -2129,7 +2131,8 @@
         if (t - edgeDownAt < 380) { edgeDownAt = 0; setGeom(geom0(), true); return; }
         edgeDownAt = t;
       }
-      geomDrag = { mode: m, px: e.clientX, py: e.clientY, x: state.x, y: state.y, w: state.w, h: state.h, pid: e.pointerId };
+      const liveR = pop.getBoundingClientRect();
+      geomDrag = { mode: m, px: e.clientX, py: e.clientY, x: state.x, y: state.y, w: liveR.width || state.w, h: liveR.height || state.h, pid: e.pointerId };
       try { pop.setPointerCapture(e.pointerId); } catch (err) { /* 指针捕获失败时仍由 window 监听兜底 */ }
       pop.classList.add(m === 'move' ? 'moving' : 'resizing');
       closeMenu();
@@ -2163,9 +2166,9 @@
         if (g.mode === 'move') { state.x = g.x + dx; state.y = g.y + dy; }
         else {
           if (g.mode.includes('e')) state.w = g.w + dx;
-          if (g.mode.includes('s')) state.h = g.h + dy;
+          if (g.mode.includes('s')) { state.h = g.h + dy; state.manualH = true; }
           if (g.mode.includes('w')) { const w = Math.max(MIN_W, Math.min(W - 16, g.w - dx)); state.x = g.x + g.w - w; state.w = w; }
-          if (g.mode.includes('n')) { const h = Math.max(MIN_H, Math.min(H - 16, g.h - dy)); state.y = g.y + g.h - h; state.h = h; }
+          if (g.mode.includes('n')) { const h = Math.max(MIN_H, Math.min(H - 16, g.h - dy)); state.y = g.y + g.h - h; state.h = h; state.manualH = true; }
         }
         applyGeom();
         return;
@@ -2200,7 +2203,8 @@
       state.open = open;
       closeMenu();
       if (open) {
-        if (!state.placed) restoreGeom();
+        restoreGeom();
+        applyGeom();
         pop.hidden = false; pop.classList.remove('closing'); pop.classList.add('opening');
         setTimeout(() => pop.classList.remove('opening'), 240);
         state.view = 'home'; state.tid = null; state.picked.clear(); state.searching = false; state.query = ''; state.hits = null;

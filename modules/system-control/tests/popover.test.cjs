@@ -69,7 +69,7 @@ test('指针拖动跨换肤重绘，忽略第二根指针和兼容鼠标事件�
   assert.equal(shell().style.width, '700px');
 });
 
-test('宿主先拦截 pointerdown 时，鼠标仍能缩放、保存和外部关闭', t => {
+test('宿主先拦截 pointerdown 时，鼠标仍能缩放、外部关闭且重开恢复默认尺寸', t => {
   const { window, doc, open, shell, fire, nav } = workbench(t);
   window.addEventListener('pointerdown', e => e.stopImmediatePropagation(), true);
   open();
@@ -84,7 +84,8 @@ test('宿主先拦截 pointerdown 时，鼠标仍能缩放、保存和外部关�
   fire(doc.body, 'mousedown');
   assert.equal(nav().dataset.active, 'false');
   nav().click();
-  assert.equal(shell().style.width, '680px');
+  assert.equal(shell().style.width, '600px');
+  assert.equal(shell().style.height, 'auto');
 });
 
 test('保留内部、小窗和入口操作，宿主只转发 click 时也能关闭且不吞宿主点击', t => {
@@ -124,12 +125,32 @@ test('小窗口缩小后手柄仍在可视区，卸载时停止拖动', t => {
   window.dispatchEvent(new window.Event('resize'));
   const el = shell();
   assert.equal(el.style.width, '476px');
-  assert.equal(el.style.height, '376px');
+  assert.equal(el.style.height, 'auto');
+  assert.equal(el.getAttribute('data-auto-height'), '1');
+  assert.ok(parseInt(el.style.maxHeight, 10) <= 376, `maxHeight should clamp inside 400px viewport, got ${el.style.maxHeight}`);
   fire(el.querySelector('.hc-rz-se'), 'pointerdown');
   window.__harnessControl.stop();
   window.innerWidth = 1200;
   fire(window, 'pointermove', 900);
   assert.equal(el.style.width, '476px');
+});
+
+test('默认按内容自适应高度，手动拖拽高度后保留尺寸，双击顶栏恢复自适应', t => {
+  const { window, open, shell, fire } = workbench(t);
+  open();
+  assert.equal(shell().getAttribute('data-auto-height'), '1');
+  assert.equal(shell().style.height, 'auto');
+  const corner = shell().querySelector('[data-hc-rz="se"]');
+  fire(corner, 'pointerdown');
+  fire(window, 'pointermove', 860, 620);
+  fire(window, 'pointerup', 860, 620);
+  assert.equal(shell().getAttribute('data-auto-height'), null);
+  assert.equal(shell().style.height, '652px');
+  // 仅拖动标题栏移动位置时，保持已锁定的手动高度
+  const bar = shell().querySelector('[data-hc-drag]');
+  bar.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true, composed: true }));
+  assert.equal(shell().getAttribute('data-auto-height'), '1');
+  assert.equal(shell().style.height, 'auto');
 });
 
 test('模态弹窗打开时，外部按下和点击都不关闭面板', t => {

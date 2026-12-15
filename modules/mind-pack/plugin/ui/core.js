@@ -380,7 +380,10 @@
           defaultW: 408,
           minW: 340,
           maxW: 540,
-          minH: 400,
+          minH: 300,
+          minAutoH: 240,
+          maxAutoH: Math.min(620, (window.innerHeight || 800) - 36),
+          autoHeight: true,
         });
       }
       const vw = window.innerWidth || 1280;
@@ -389,7 +392,8 @@
       const defaultH = hostRect && hostRect.height > 200
         ? Math.round(clamp(hostRect.height * 0.78, 460, vh - 108))
         : Math.round(clamp(vh * 0.76, 460, vh - 108));
-      const h = clamp(state.geom.userDragged && state.geom.h ? Number(state.geom.h) : defaultH, 400, vh - 28);
+      const manualH = Boolean(state.geom.manualH && state.geom.h);
+      const h = clamp(manualH ? Number(state.geom.h) : defaultH, 300, vh - 28);
       let x = state.geom.userDragged ? state.geom.x : null;
       let y = state.geom.userDragged ? state.geom.y : null;
       if (x == null || y == null) {
@@ -407,8 +411,9 @@
         }
       }
       x = clamp(Number(x), 12, Math.max(12, vw - w - 12));
-      y = clamp(Number(y), 12, Math.max(12, vh - h - 12));
-      return { x, y, w, h };
+      y = clamp(Number(y), 12, Math.max(12, vh - (manualH ? h : 240) - 12));
+      const maxH = Math.max(240, vh - y - 12);
+      return { x, y, w, h, maxH, minAutoH: Math.min(240, maxH), autoHeight: !manualH, manualH };
     }
 
     function resolvePinPos() {
@@ -425,10 +430,15 @@
       const shell = root.querySelector('[data-shell]');
       if (shell) {
         const g = resolveGeom();
-        shell.style.left = `${g.x}px`;
-        shell.style.top = `${g.y}px`;
-        shell.style.width = `${g.w}px`;
-        shell.style.height = `${g.h}px`;
+        if (global.HarnessLayout && typeof global.HarnessLayout.applyAdaptiveGeom === 'function') {
+          global.HarnessLayout.applyAdaptiveGeom(shell, g);
+        } else {
+          shell.style.left = `${g.x}px`;
+          shell.style.top = `${g.y}px`;
+          shell.style.width = `${g.w}px`;
+          shell.style.height = g.autoHeight ? 'auto' : `${g.h}px`;
+          if (g.maxH) shell.style.maxHeight = `${g.maxH}px`;
+        }
       }
       const pinEl = root.querySelector('[data-pin-widget]');
       if (pinEl) {
@@ -796,6 +806,7 @@
           state.geom.x = null;
           state.geom.y = null;
           state.geom.userDragged = false;
+          state.geom.manualH = false;
           saveJson(GEOM_KEY, state.geom);
           applyGeomStyles();
         };
@@ -832,9 +843,16 @@
           const onMove = (ev) => {
             let nw = rect.width, nh = rect.height;
             if (dir.includes('e')) nw = clamp(rect.width + (ev.clientX - sx), 340, Math.min(560, window.innerWidth - rect.left - 12));
-            if (dir.includes('s')) nh = clamp(rect.height + (ev.clientY - sy), 400, window.innerHeight - rect.top - 12);
-            shell.style.width = `${Math.round(nw)}px`; shell.style.height = `${Math.round(nh)}px`;
-            state.geom.w = Math.round(nw); state.geom.h = Math.round(nh);
+            if (dir.includes('s')) {
+              nh = clamp(rect.height + (ev.clientY - sy), 300, window.innerHeight - rect.top - 12);
+              state.geom.h = Math.round(nh);
+              state.geom.manualH = true;
+              shell.removeAttribute('data-auto-height');
+              shell.style.height = `${Math.round(nh)}px`;
+              shell.style.minHeight = '';
+            }
+            shell.style.width = `${Math.round(nw)}px`;
+            state.geom.w = Math.round(nw);
             state.geom.x = Math.round(rect.left); state.geom.y = Math.round(rect.top);
             state.geom.userDragged = true;
           };
@@ -1153,12 +1171,11 @@
     function open(anchorRect = null, hostRect = null) {
       if (anchorRect) lastAnchorRect = anchorRect;
       if (hostRect) lastHostRect = hostRect;
-      if (!state.geom.userDragged) {
-        const g = resolveGeom(lastAnchorRect, lastHostRect);
-        state.geom.x = g.x;
-        state.geom.y = g.y;
-        state.geom.h = g.h;
-      }
+      state.geom = { x: null, y: null, w: 408, h: 620, userDragged: false, manualH: false };
+      const g = resolveGeom(lastAnchorRect, lastHostRect);
+      state.geom.x = g.x;
+      state.geom.y = g.y;
+      state.geom.h = g.h;
       state.open = true;
       render();
       refreshNotes();
