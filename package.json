@@ -1,0 +1,67 @@
+{
+  "name": "dsh-harness-studio",
+  "version": "0.1.0",
+  "description": "DSH 插件：Harness Studio 全套工作台（角色管理 / 任务管理 / 系统中控 / 团队通讯 / 思维行囊 / 超级小熊 / 三大家族统一主题）",
+  "main": "./dsh-plugin/index.mjs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TinyNian/harness-studio.git"
+  },
+  "homepage": "https://github.com/TinyNian/harness-studio/tree/dsh",
+  "exports": {
+    ".": "./dsh-plugin/index.mjs",
+    "./client": "./dsh-plugin/client/client.js",
+    "./cordis.patch.yml": "./dsh-plugin/cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dsh-plugin",
+    "modules",
+    "shared",
+    "config",
+    "templates",
+    "plugin/src",
+    "plugin/rules",
+    "plugin/assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-bundle",
+    "harness-studio",
+    "workbench",
+    "roles",
+    "sessions",
+    "inbox",
+    "theme"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./dsh-plugin/cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    },
+    "skills": [
+      "./dsh-plugin/skills/harness-studio/SKILL.md",
+      "./dsh-plugin/skills/role-manager/SKILL.md",
+      "./dsh-plugin/skills/daily-session-hub/SKILL.md",
+      "./dsh-plugin/skills/system-control/SKILL.md",
+      "./dsh-plugin/skills/tiny-inbox/SKILL.md",
+      "./dsh-plugin/skills/mind-pack/SKILL.md",
+      "./dsh-plugin/skills/praise-me/SKILL.md",
+      "./dsh-plugin/skills/harness-theme/SKILL.md"
+    ]
+  },
+  "scripts": {
+    "build:client": "node ./dsh-plugin/scripts/build-client.mjs",
+    "verify": "node ./dsh-plugin/scripts/verify.mjs",
+    "test": "node --test ./dsh-plugin/test/*.test.mjs ./tests/theme-framework.test.cjs"
+  }
+}

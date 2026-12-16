@@ -44,35 +44,34 @@
 
 ## 安装
 
-### 一键脚本安装（推荐）
+### 方式一：GitHub 一行直装（免 clone，最推荐）
 
-先预演检查环境与旧插件共存状态（不修改任何本机文件）：
+桌面端先完全退出 DeepSeek Harness，然后运行：
 
 ```bash
-cd /Users/tiny/Projects/harness-studio/dsh-plugin
+dsh plugin --profile desktop add "github:TinyNian/harness-studio#dsh"
+```
+
+想先在网页版预览、不动桌面端配置，把 `--profile desktop` 换成 `--profile web`：
+
+```bash
+dsh plugin --profile web add "github:TinyNian/harness-studio#dsh"
+```
+
+> macOS 桌面端内置命令行在 `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`。
+
+### 方式二：克隆源码后用脚本安装（适合本地开发联调）
+
+```bash
+git clone -b dsh https://github.com/TinyNian/harness-studio.git
+cd harness-studio/dsh-plugin
+
+# 先预演检查环境与旧插件共存状态（不修改本机文件）
 ./install-dsh.sh --profile web --dry-run
-```
 
-安装到 `web` profile（验证与联调推荐）：
-
-```bash
+# 安装到 web profile 或 desktop profile
 ./install-dsh.sh --profile web
-```
-
-安装到日常 `desktop` profile（会自动检测旧版 `dsh-session-hub` / `dsh-harness-os` 并给出清晰提示，不破坏现有配置）：
-
-```bash
 ./install-dsh.sh --profile desktop
-```
-
-### 原生 `dsh plugin` 命令安装
-
-```bash
-# web profile
-dsh plugin --profile web add link:/Users/tiny/Projects/harness-studio/dsh-plugin
-
-# desktop profile
-dsh plugin --profile desktop add link:/Users/tiny/Projects/harness-studio/dsh-plugin
 ```
 
 > 装完 bundle 插件后请重启对应 DSH 实例（bundle 层栈在启动时合成）。
