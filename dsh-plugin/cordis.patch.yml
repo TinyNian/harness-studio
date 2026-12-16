@@ -1,0 +1,4 @@
+# dsh-harness-studio bundle patch: mount the Host half (orchestrator, RPC router, DSH sessions, doctor).
+- insert:
+    - id: harness-studio
+      name: 'dsh-harness-studio'

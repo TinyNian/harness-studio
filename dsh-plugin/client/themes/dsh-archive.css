@@ -1,0 +1,359 @@
+/* Harness Studio · DSH 档案家族宿主主题（Archive / Harness OS 技术档案风）
+   基于 dsh-harness-os 实战验证的 DSH 0.3.0-rc.2 --dsw-alias-* 映射与组件选择器，
+   挂在 body[data-hs-theme="1"][data-theme-family="archive"]，与独立版 body[data-hos] 完全隔离不打架。
+   支持：浅色暖白底板 / 深色深青黑底板 / 自定义强调色（--hos-accent / --hos-accent-ink）/ 可选 26px 机框（data-hs-chassis="1"）/ 减弱动效（data-hs-motion="low"）。 */
+
+body[data-hs-theme="1"][data-theme-family="archive"],
+body[data-hs-theme="1"][data-theme-family="archive"][data-ds-dark-theme] {
+  --hos-bg: #dedbd4;
+  --hos-bg-2: #f2efe8;
+  --hos-bg-3: #f8f6f1;
+  --hos-ink: #0b0c0d;
+  --hos-ink-soft: #34383a;
+  --hos-muted: #6c6f6c;
+  --hos-hair: rgba(20, 25, 28, .18);
+  --hos-hair-soft: rgba(20, 25, 28, .07);
+  --hos-hair-strong: rgba(20, 25, 28, .30);
+  --hos-accent: #ff6b00;
+  --hos-accent-ink: #b84f00;
+  --hos-accent-2: #2c7a8a;
+  --hos-red: #ff3b30;
+  --hos-glass: rgba(255, 252, 246, .62);
+  --hos-glass-hi: rgba(255, 255, 255, .74);
+  --hos-box-bg: var(--hos-ink);
+  --hos-box-ink: #f6f4ef;
+  --hos-shadow: 0 24px 60px rgba(56, 46, 34, .14);
+  --hos-halo: var(--hos-bg-2);
+  --hos-tip: var(--hos-ink);
+  --hos-din: "Bahnschrift", "DIN Alternate", "DIN Condensed", "Archivo", "HarmonyOS Sans SC", "PingFang SC", sans-serif;
+  --hos-mono: "Cascadia Mono", "SFMono-Regular", "JetBrains Mono", "Menlo", ui-monospace, monospace;
+  --hos-inset: 22px;
+
+  --dsw-alias-bg-base: var(--hos-bg);
+  --dsw-alias-bg-layer-1: var(--hos-bg-2);
+  --dsw-alias-bg-layer-2: var(--hos-bg-3);
+  --dsw-alias-bg-layer-3: #fcfbf8;
+  --dsw-alias-bg-module-platform: transparent;
+  --dsw-alias-bg-overlay: color-mix(in srgb, var(--hos-ink) 6%, var(--hos-bg-2));
+  --dsw-alias-bg-multi-select: var(--hos-hair-soft);
+  --dsw-alias-bg-skeleton: var(--hos-hair-soft);
+  --dsw-alias-bg-document-preview: var(--hos-bg-2);
+  --dsw-alias-bg-mask-1: rgba(222, 219, 212, .55);
+  --dsw-alias-bg-mask-2: rgba(222, 219, 212, .32);
+  --dsw-alias-bg-mask-3: rgba(11, 12, 13, .50);
+  --dsw-alias-bg-mask-drop: rgba(242, 239, 232, .74);
+
+  --dsw-alias-border-l1: var(--hos-hair-soft);
+  --dsw-alias-border-l2: var(--hos-hair);
+  --dsw-alias-border-l2-darkmode-thin: var(--hos-hair);
+  --dsw-alias-border-l3: var(--hos-hair);
+  --dsw-alias-border-l4: var(--hos-hair-strong);
+
+  --dsw-alias-brand-primary: var(--hos-ink);
+  --dsw-alias-brand-text: var(--hos-ink);
+  --dsw-alias-brand-primary-invert: var(--hos-ink);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--hos-accent-2);
+
+  --dsw-alias-button-primary-fill: var(--hos-ink);
+  --dsw-alias-button-primary-hover: #2a2d2f;
+  --dsw-alias-button-primary-dimmed: var(--hos-hair-soft);
+  --dsw-alias-button-elevated-fill: var(--hos-bg-2);
+  --dsw-alias-button-floating-fill: var(--hos-bg-2);
+  --dsw-alias-button-floating-hover: color-mix(in srgb, var(--hos-ink) 6%, var(--hos-bg-2));
+  --dsw-alias-button-ghost-active-fill: var(--hos-hair-soft);
+  --dsw-alias-button-ghost-active-hover: rgba(20, 25, 28, .10);
+  --dsw-alias-button-ghost-active-border: var(--hos-hair);
+  --dsw-alias-button-contrast-fill: var(--hos-ink-soft);
+  --dsw-alias-button-info-fill: var(--hos-accent-2);
+  --dsw-alias-button-info-hover: color-mix(in srgb, var(--hos-accent-2) 80%, #ffffff);
+  --dsw-alias-button-tool-bar-fill: var(--hos-hair-soft);
+  --dsw-alias-button-tool-bar-fill-invisible: transparent;
+  --dsw-alias-button-tool-bar-hover: var(--hos-hair);
+
+  --dsw-alias-interactive-bg-hover: var(--hos-hair-soft);
+  --dsw-alias-interactive-bg-active: rgba(20, 25, 28, .10);
+  --dsw-alias-interactive-bg-hover-solid: color-mix(in srgb, var(--hos-ink) 6%, var(--hos-bg-2));
+  --dsw-alias-interactive-bg-hover-accent: rgba(20, 25, 28, .12);
+
+  --dsw-alias-label-primary: var(--hos-ink);
+  --dsw-alias-label-primary-dimmed: var(--hos-ink);
+  --dsw-alias-label-secondary: var(--hos-ink-soft);
+  --dsw-alias-label-tertiary: var(--hos-muted);
+  --dsw-alias-label-caption: #9b9a95;
+  --dsw-alias-label-primary-inverted: var(--hos-box-ink);
+  --dsw-alias-label-primary-foreground: var(--hos-box-ink);
+  --dsw-alias-label-dimmed: var(--hos-hair);
+  --dsw-alias-label-primary-bluish: var(--hos-ink);
+  --dsw-alias-label-deep-diving: var(--hos-accent-2);
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--hos-accent-2) 35%, var(--hos-ink));
+  --dsw-alias-label-shimmer: var(--hos-muted);
+  --dsw-alias-label-document-preview: var(--hos-ink-soft);
+
+  --dsw-alias-link: var(--hos-accent-2);
+  --dsw-alias-state-business-primary: var(--hos-ink);
+  --dsw-alias-state-business-tertiary: var(--hos-hair-soft);
+  --dsw-alias-state-success-primary: var(--hos-accent-2);
+  --dsw-alias-state-success-secondary: var(--hos-accent-2);
+  --dsw-alias-state-success-tertiary: color-mix(in srgb, var(--hos-accent-2) 12%, transparent);
+  --dsw-alias-state-error-primary: var(--hos-red);
+  --dsw-alias-state-error-secondary: var(--hos-red);
+  --dsw-alias-state-idle-primary: var(--hos-muted);
+
+  --dsw-alias-markdown-code-block: color-mix(in srgb, var(--hos-ink) 4%, var(--hos-bg-2));
+  --dsw-alias-markdown-code-block-banner: color-mix(in srgb, var(--hos-ink) 4%, var(--hos-bg-2));
+  --dsw-alias-markdown-inline-code: var(--hos-hair-soft);
+  --dsw-alias-markdown-tag: var(--hos-hair-soft);
+  --dsw-alias-markdown-citation: var(--hos-hair-soft);
+  --dsw-alias-markdown-placeholder: var(--hos-hair-soft);
+  --dsw-alias-markdown-code-segment-selected: var(--hos-bg-3);
+  --dsw-alias-markdown-code-segment-unselected: var(--hos-hair-soft);
+
+  --dsw-alias-menu-group-header-fill: var(--hos-bg-2);
+  --dsw-alias-menu-icon: var(--hos-ink-soft);
+  --dsw-alias-scrollbar-bg-l1: var(--hos-hair);
+  --dsw-alias-scrollbar-bg-l2: var(--hos-hair);
+  --dsw-alias-scrollbar-hover-l1: var(--hos-hair-strong);
+  --dsw-alias-scrollbar-hover-l2: var(--hos-hair-strong);
+  --dsw-alias-settings-card-fill: var(--hos-glass);
+  --dsw-alias-settings-card-stroke: var(--hos-hair);
+  --dsw-alias-switch-thumb: var(--hos-bg-2);
+  --dsw-alias-toast-bg: var(--hos-box-bg);
+  --dsw-alias-toast-label: var(--hos-box-ink);
+  --dsw-alias-tooltip-bg: var(--hos-tip);
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--hos-tip), #ffffff 16%);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--hos-accent-2) 22%, transparent);
+  --dsw-alias-onboarding-accent: var(--hos-accent);
+
+  color: var(--hos-ink);
+  color-scheme: light;
+}
+
+/* ── 档案 · 暗色模式 ── */
+body[data-hs-theme="1"][data-theme-family="archive"][data-theme-mode="dark"],
+body[data-hs-theme="1"][data-theme-family="archive"][data-theme-mode="dark"][data-ds-dark-theme] {
+  --hos-bg: #070a0e;
+  --hos-bg-2: #0d131a;
+  --hos-bg-3: #121a22;
+  --hos-ink: #eef2f4;
+  --hos-ink-soft: #b8c3ca;
+  --hos-muted: #7d8c96;
+  --hos-hair: rgba(180, 210, 225, .16);
+  --hos-hair-soft: rgba(180, 210, 225, .055);
+  --hos-hair-strong: rgba(180, 210, 225, .30);
+  --hos-accent-2: #6fd3e8;
+  --hos-glass: rgba(8, 15, 20, .62);
+  --hos-glass-hi: rgba(255, 255, 255, .06);
+  --hos-box-ink: #070a0e;
+  --hos-shadow: 0 30px 80px rgba(0, 0, 0, .34);
+  --hos-tip: #17222b;
+
+  --dsw-alias-bg-layer-3: #16202a;
+  --dsw-alias-button-primary-hover: #cfd6da;
+  --dsw-alias-bg-mask-1: rgba(7, 10, 14, .60);
+  --dsw-alias-bg-mask-2: rgba(7, 10, 14, .35);
+  --dsw-alias-bg-mask-3: rgba(0, 0, 0, .60);
+  --dsw-alias-bg-mask-drop: rgba(13, 19, 26, .74);
+  --dsw-alias-interactive-bg-active: rgba(180, 210, 225, .12);
+  --dsw-alias-interactive-bg-hover-accent: rgba(180, 210, 225, .14);
+  --dsw-alias-button-ghost-active-hover: rgba(180, 210, 225, .12);
+  --dsw-alias-label-caption: #5f6d77;
+  color-scheme: dark;
+}
+
+/* 底板（暖白渐变 / 深青黑渐变，压过 macOS 透明底） */
+html:has(body[data-hs-theme="1"][data-theme-family="archive"]) {
+  background: var(--hos-bg, #dedbd4);
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"],
+html[data-platform] body[data-hs-theme="1"][data-theme-family="archive"] {
+  background:
+    radial-gradient(120% 90% at 78% 12%, rgba(255, 255, 255, .78) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(168deg, var(--hos-bg-2) 0%, var(--hos-bg) 44%, var(--hos-bg) 100%) !important;
+  background-attachment: fixed !important;
+  color: var(--hos-ink);
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"][data-theme-mode="dark"],
+html[data-platform] body[data-hs-theme="1"][data-theme-family="archive"][data-theme-mode="dark"] {
+  background:
+    radial-gradient(90% 70% at 50% 46%, rgba(40, 70, 86, .32) 0%, rgba(0, 0, 0, 0) 62%),
+    linear-gradient(168deg, var(--hos-bg-2) 0%, var(--hos-bg) 46%, #05070a 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* 档案风直角：限定 DSH 宿主根节点内部，不伤 Shadow DOM 宿主与顶栏插件控件 */
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="root"] *:not(svg *):not([role="progressbar"]):not([class*="pinner"]):not([class*="avatar"]):not([class*="Avatar"]),
+body[data-hs-theme="1"][data-theme-family="archive"] [data-shortcut-modal="settings"] *:not(svg *),
+body[data-hs-theme="1"][data-theme-family="archive"] [data-menu-material] *:not(svg *) {
+  border-radius: 0 !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] ::selection {
+  background: color-mix(in srgb, var(--hos-accent) 28%, transparent);
+}
+
+/* 可选 22px 机框 */
+body[data-hs-theme="1"][data-theme-family="archive"][data-hs-chassis="1"] [data-slot="root"] > :is([class$="_frame"],[class*="_frame "],[class^="_frame_"],[class*=" _frame_"]) {
+  box-sizing: border-box;
+  padding: var(--hos-inset);
+  background: transparent;
+}
+
+#hs-archive-chrome {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  color: var(--hos-ink);
+}
+
+#hs-archive-chrome .hs-arch-line {
+  position: absolute;
+  inset: var(--hos-inset);
+  border: 1px solid var(--hos-hair);
+}
+
+html[data-platform="darwin"] #hs-archive-chrome .hs-arch-line {
+  clip-path: polygon(74px 0, 100% 0, 100% 100%, 0 100%, 0 22px, 74px 22px);
+}
+
+#hs-archive-chrome .hs-arch-c {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+}
+
+#hs-archive-chrome .hs-arch-c::before,
+#hs-archive-chrome .hs-arch-c::after {
+  content: "";
+  position: absolute;
+  background: var(--hos-ink);
+  opacity: .58;
+}
+
+#hs-archive-chrome .hs-arch-c::before { width: 100%; height: 1px; }
+#hs-archive-chrome .hs-arch-c::after { width: 1px; height: 100%; }
+#hs-archive-chrome .tl { left: var(--hos-inset); top: var(--hos-inset); }
+#hs-archive-chrome .tl::before, #hs-archive-chrome .tl::after { left: 0; top: 0; }
+html[data-platform="darwin"] #hs-archive-chrome .tl { visibility: hidden; }
+#hs-archive-chrome .tr { right: var(--hos-inset); top: var(--hos-inset); }
+#hs-archive-chrome .tr::before, #hs-archive-chrome .tr::after { right: 0; top: 0; }
+#hs-archive-chrome .bl { left: var(--hos-inset); bottom: var(--hos-inset); }
+#hs-archive-chrome .bl::before, #hs-archive-chrome .bl::after { left: 0; bottom: 0; }
+#hs-archive-chrome .br { right: var(--hos-inset); bottom: var(--hos-inset); }
+#hs-archive-chrome .br::before, #hs-archive-chrome .br::after { right: 0; bottom: 0; }
+
+/* 侧栏、主栏、右栏透明骨架 */
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="root"] > :is([class$="_frame"],[class*="_frame "],[class^="_frame_"],[class*=" _frame_"]),
+body[data-hs-theme="1"][data-theme-family="archive"] :is([class$="_centerCol"],[class*="_centerCol "],[class^="_centerCol_"],[class*=" _centerCol_"]),
+body[data-hs-theme="1"][data-theme-family="archive"] :is([class$="_rightbarCol"],[class*="_rightbarCol "],[class^="_rightbarCol_"],[class*=" _rightbarCol_"]),
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="sidebar"],
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="sidebar"] :is([class$="_root"],[class*="_root "],[class^="_root_"],[class*=" _root_"]),
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] > :is([class$="_root"],[class*="_root "],[class^="_root_"],[class*=" _root_"])[data-phase] {
+  background: transparent !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] :is([class$="_sidebarCol"],[class*="_sidebarCol "],[class^="_sidebarCol_"],[class*=" _sidebarCol_"]) {
+  border-right: 1px solid var(--hos-hair) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hos-glass) 72%, transparent), color-mix(in srgb, var(--hos-glass) 30%, transparent)) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
+  border: 1px solid color-mix(in srgb, var(--hos-ink) 72%, transparent) !important;
+  background: color-mix(in srgb, var(--hos-bg) 18%, transparent) !important;
+  box-shadow: none !important;
+  color: var(--hos-ink) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):hover {
+  background: var(--hos-ink) !important;
+  color: var(--hos-box-ink) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):is([class$="_selected"],[class*="_selected "],[class^="_selected_"],[class*=" _selected_"]) {
+  background: var(--hos-box-bg) !important;
+  color: var(--hos-box-ink) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):is([class$="_selected"],[class*="_selected "],[class^="_selected_"],[class*=" _selected_"]) * {
+  color: inherit !important;
+}
+
+/* 输入卡：双斜切角发丝玻璃 */
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] [data-composer-card="true"] {
+  border: 1px solid color-mix(in srgb, var(--hos-ink) 24%, transparent) !important;
+  background: var(--hos-glass) !important;
+  backdrop-filter: blur(15px) saturate(1.18) !important;
+  -webkit-backdrop-filter: blur(15px) saturate(1.18) !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] [data-composer-card="true"]:focus-within {
+  border-color: color-mix(in srgb, var(--hos-ink) 52%, transparent) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]) {
+  background: var(--hos-ink) !important;
+  color: var(--hos-box-ink) !important;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]):not(:disabled):hover {
+  background: var(--hos-accent) !important;
+  color: #ffffff !important;
+}
+
+/* 用户气泡与等宽读数 */
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] [data-chat-flow-kind="user"] :is([class$="_bubble"],[class*="_bubble "],[class^="_bubble_"],[class*=" _bubble_"]) {
+  border: 1px solid color-mix(in srgb, var(--hos-ink) 26%, transparent) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="main.conversation"] :is(pre, code, [data-composer-dock="true"]) {
+  font-family: var(--hos-mono);
+}
+
+/* 右侧栏与设置弹窗 */
+body[data-hs-theme="1"][data-theme-family="archive"] [data-slot="rightbar"] :is([class$="_panel"],[class*="_panel "],[class^="_panel_"],[class*=" _panel_"])[data-sidebar-right-open="true"] {
+  border-left: 1px solid var(--hos-hair) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hos-glass) 58%, transparent), color-mix(in srgb, var(--hos-glass) 26%, transparent)) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-shortcut-modal="settings"] {
+  border: 1px solid var(--hos-hair-strong) !important;
+  background: linear-gradient(168deg, var(--hos-bg-2) 0%, var(--hos-bg) 60%) !important;
+  box-shadow: 0 36px 96px rgba(20, 18, 14, .26) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"][data-theme-mode="dark"] [data-shortcut-modal="settings"] {
+  box-shadow: 0 36px 96px rgba(0, 0, 0, .66) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"] [data-menu-material] > :is([class$="_material"],[class*="_material "],[class^="_material_"],[class*=" _material_"]) {
+  background: color-mix(in srgb, var(--hos-bg-2) 96%, transparent) !important;
+  border: 1px solid var(--hos-hair) !important;
+}
+
+/* 减弱动效 */
+body[data-hs-theme="1"][data-theme-family="archive"][data-hs-motion="low"] *,
+body[data-hs-theme="1"][data-theme-family="archive"][data-hs-motion="low"] *::before,
+body[data-hs-theme="1"][data-theme-family="archive"][data-hs-motion="low"] *::after {
+  animation-duration: 1ms !important;
+  transition-duration: 1ms !important;
+}
+
+/* 顶栏双挂件槽适配档案风直角与机框内缩避让 */
+body[data-hs-theme="1"][data-theme-family="archive"] #dsh-hs-topbar-widgets {
+  border-radius: 0 !important;
+  border-color: var(--hos-hair) !important;
+  background: var(--hos-glass) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="archive"][data-hs-chassis="1"] #dsh-hs-topbar-widgets {
+  top: 30px;
+  right: 34px;
+}

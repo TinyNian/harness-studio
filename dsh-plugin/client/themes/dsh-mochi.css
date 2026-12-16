@@ -1,0 +1,478 @@
+/* Harness Studio · DSH 麻薯家族宿主主题（Mochi / Tiny Mochi 四色毛玻璃）
+   完整支持 4 套子配色（peach 白桃奶冻 / cloud 晴空云朵 / sesame 黑白芝麻 / candy 液态糖果）
+   × 浅/深色 × 3 档毛玻璃厚度（soft / medium / deep）× 自定义强调色动态派生。 */
+
+/* ── 默认基座：白桃奶冻浅色（peach） ── */
+body[data-hs-theme="1"][data-theme-family="mochi"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-ds-dark-theme] {
+  --mochi-bg: #fbeee5;
+  --mochi-orb-1: rgba(255, 166, 138, .66);
+  --mochi-orb-2: rgba(255, 206, 146, .64);
+  --mochi-orb-3: rgba(255, 164, 186, .56);
+  --mochi-orb-4: rgba(255, 186, 158, .58);
+  --mochi-sidebar: linear-gradient(180deg, rgba(255, 248, 243, .54) 0%, rgba(255, 241, 233, .36) 55%, rgba(255, 245, 239, .46) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(255, 255, 255, .66) 0%, rgba(255, 255, 255, .42) 55%, rgba(255, 247, 242, .56) 100%);
+  --mochi-elev: rgba(255, 255, 255, .86);
+  --mochi-dlg: linear-gradient(160deg, rgba(255, 255, 255, .88) 0%, rgba(255, 247, 242, .80) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(255, 234, 222, .74) 0%, rgba(255, 218, 204, .56) 100%);
+  --mochi-ink: #3c2a26;
+  --mochi-ink-soft: #644b45;
+  --mochi-muted: #8e736c;
+  --mochi-hair: rgba(88, 52, 42, .09);
+  --mochi-hair-strong: rgba(88, 52, 42, .16);
+  --mochi-rim: rgba(255, 255, 255, .82);
+  --mochi-accent: #ff7e6b;
+  --mochi-accent-2: #ffa091;
+  --mochi-accent-ink: #c84a38;
+  --mochi-send-ink: #ffffff;
+  --mochi-accent-rgb: 255, 126, 107;
+  --mochi-blur: 28px;
+  --mochi-sat: 185%;
+  --mochi-r-card: 22px;
+  --mochi-r-bubble: 20px;
+  --mochi-spec: inset 0 1px .5px rgba(255, 255, 255, .56), 0 12px 30px -8px rgba(104, 54, 40, .10), 0 2px 6px -1px rgba(104, 54, 40, .05);
+  --mochi-tip: #3c2a26;
+  --mochi-spring: cubic-bezier(.34, 1.46, .64, 1);
+  --mochi-sans: "SF Pro Rounded", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif;
+
+  --dsw-alias-bg-base: var(--mochi-bg);
+  --dsw-alias-bg-layer-1: rgba(255, 252, 249, .78);
+  --dsw-alias-bg-layer-2: rgba(255, 247, 242, .72);
+  --dsw-alias-bg-layer-3: rgba(255, 255, 255, .86);
+  --dsw-alias-bg-module-platform: transparent;
+  --dsw-alias-bg-overlay: rgba(255, 255, 255, .52);
+  --dsw-alias-bg-multi-select: rgba(var(--mochi-accent-rgb), .12);
+  --dsw-alias-bg-skeleton: var(--mochi-hair);
+  --dsw-alias-bg-document-preview: rgba(255, 255, 255, .74);
+  --dsw-alias-bg-mask-1: rgba(251, 238, 229, .54);
+  --dsw-alias-bg-mask-2: rgba(251, 238, 229, .30);
+  --dsw-alias-bg-mask-3: rgba(56, 36, 30, .28);
+  --dsw-alias-bg-mask-drop: rgba(255, 249, 245, .78);
+
+  --dsw-alias-border-l1: var(--mochi-hair);
+  --dsw-alias-border-l2: var(--mochi-hair-strong);
+  --dsw-alias-border-l2-darkmode-thin: var(--mochi-hair-strong);
+  --dsw-alias-border-l3: var(--mochi-hair-strong);
+  --dsw-alias-border-l4: color-mix(in srgb, var(--mochi-ink) 26%, transparent);
+
+  --dsw-alias-brand-primary: var(--mochi-accent);
+  --dsw-alias-brand-text: var(--mochi-accent-ink);
+  --dsw-alias-brand-primary-invert: var(--mochi-send-ink);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--mochi-accent);
+
+  --dsw-alias-button-primary-fill: var(--mochi-accent);
+  --dsw-alias-button-primary-hover: var(--mochi-accent-2);
+  --dsw-alias-button-primary-dimmed: rgba(var(--mochi-accent-rgb), .14);
+  --dsw-alias-button-elevated-fill: var(--mochi-elev);
+  --dsw-alias-button-floating-fill: var(--mochi-elev);
+  --dsw-alias-button-floating-hover: rgba(255, 255, 255, .96);
+  --dsw-alias-button-ghost-active-fill: rgba(var(--mochi-accent-rgb), .12);
+  --dsw-alias-button-ghost-active-hover: rgba(var(--mochi-accent-rgb), .18);
+  --dsw-alias-button-ghost-active-border: rgba(var(--mochi-accent-rgb), .26);
+  --dsw-alias-button-contrast-fill: var(--mochi-ink-soft);
+  --dsw-alias-button-info-fill: var(--mochi-accent);
+  --dsw-alias-button-info-hover: var(--mochi-accent-2);
+  --dsw-alias-button-tool-bar-fill: rgba(255, 255, 255, .44);
+  --dsw-alias-button-tool-bar-fill-invisible: transparent;
+  --dsw-alias-button-tool-bar-hover: rgba(255, 255, 255, .68);
+
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, .48);
+  --dsw-alias-interactive-bg-active: rgba(var(--mochi-accent-rgb), .14);
+  --dsw-alias-interactive-bg-hover-solid: rgba(255, 255, 255, .74);
+  --dsw-alias-interactive-bg-hover-accent: rgba(var(--mochi-accent-rgb), .16);
+
+  --dsw-alias-label-primary: var(--mochi-ink);
+  --dsw-alias-label-primary-dimmed: var(--mochi-ink-soft);
+  --dsw-alias-label-secondary: var(--mochi-ink-soft);
+  --dsw-alias-label-tertiary: var(--mochi-muted);
+  --dsw-alias-label-caption: color-mix(in srgb, var(--mochi-muted) 80%, transparent);
+  --dsw-alias-label-primary-inverted: var(--mochi-send-ink);
+  --dsw-alias-label-primary-foreground: var(--mochi-send-ink);
+  --dsw-alias-label-dimmed: var(--mochi-hair-strong);
+  --dsw-alias-label-primary-bluish: var(--mochi-ink);
+  --dsw-alias-label-deep-diving: var(--mochi-accent-ink);
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--mochi-accent) 60%, var(--mochi-ink));
+  --dsw-alias-label-shimmer: var(--mochi-muted);
+  --dsw-alias-label-document-preview: var(--mochi-ink-soft);
+
+  --dsw-alias-link: var(--mochi-accent-ink);
+  --dsw-alias-state-business-primary: var(--mochi-accent);
+  --dsw-alias-state-business-tertiary: rgba(var(--mochi-accent-rgb), .14);
+  --dsw-alias-state-success-primary: #16a36b;
+  --dsw-alias-state-success-secondary: #16a36b;
+  --dsw-alias-state-success-tertiary: rgba(22, 163, 107, .14);
+  --dsw-alias-state-error-primary: #e14949;
+  --dsw-alias-state-error-secondary: #e14949;
+  --dsw-alias-state-idle-primary: var(--mochi-muted);
+
+  --dsw-alias-markdown-code-block: rgba(255, 255, 255, .58);
+  --dsw-alias-markdown-code-block-banner: rgba(255, 255, 255, .74);
+  --dsw-alias-markdown-inline-code: rgba(var(--mochi-accent-rgb), .10);
+  --dsw-alias-markdown-tag: rgba(var(--mochi-accent-rgb), .10);
+  --dsw-alias-markdown-citation: rgba(var(--mochi-accent-rgb), .10);
+  --dsw-alias-markdown-placeholder: rgba(255, 255, 255, .44);
+  --dsw-alias-markdown-code-segment-selected: var(--mochi-elev);
+  --dsw-alias-markdown-code-segment-unselected: rgba(255, 255, 255, .44);
+
+  --dsw-alias-menu-group-header-fill: rgba(255, 255, 255, .64);
+  --dsw-alias-menu-icon: var(--mochi-ink-soft);
+  --dsw-alias-scrollbar-bg-l1: var(--mochi-hair-strong);
+  --dsw-alias-scrollbar-bg-l2: var(--mochi-hair-strong);
+  --dsw-alias-scrollbar-hover-l1: var(--mochi-muted);
+  --dsw-alias-scrollbar-hover-l2: var(--mochi-muted);
+  --dsw-alias-settings-card-fill: rgba(255, 255, 255, .64);
+  --dsw-alias-settings-card-stroke: var(--mochi-hair);
+  --dsw-alias-switch-thumb: #ffffff;
+  --dsw-alias-toast-bg: var(--mochi-ink);
+  --dsw-alias-toast-label: #ffffff;
+  --dsw-alias-tooltip-bg: var(--mochi-tip);
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--mochi-tip), #ffffff 16%);
+  --dsw-alias-bg-document-selection: rgba(var(--mochi-accent-rgb), .20);
+  --dsw-alias-onboarding-accent: var(--mochi-accent);
+
+  color: var(--mochi-ink);
+  font-family: var(--mochi-sans);
+  color-scheme: light;
+  isolation: isolate;
+}
+
+/* 三档毛玻璃厚度 */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-frost="soft"] { --mochi-blur: 18px; }
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-frost="medium"] { --mochi-blur: 28px; }
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-frost="deep"] { --mochi-blur: 38px; }
+
+/* ── 配色 2：晴空云朵（cloud） ── */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="cloud"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="cloud"][data-ds-dark-theme] {
+  --mochi-bg: #e4f0fb;
+  --mochi-orb-1: rgba(116, 188, 255, .68);
+  --mochi-orb-2: rgba(108, 226, 210, .62);
+  --mochi-orb-3: rgba(164, 194, 255, .54);
+  --mochi-orb-4: rgba(138, 212, 255, .60);
+  --mochi-sidebar: linear-gradient(180deg, rgba(246, 251, 255, .52) 0%, rgba(234, 245, 255, .36) 55%, rgba(242, 249, 255, .44) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(255, 255, 255, .66) 0%, rgba(255, 255, 255, .40) 55%, rgba(242, 249, 255, .54) 100%);
+  --mochi-dlg: linear-gradient(160deg, rgba(255, 255, 255, .88) 0%, rgba(242, 249, 255, .80) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(226, 241, 255, .74) 0%, rgba(206, 232, 255, .56) 100%);
+  --mochi-ink: #182334;
+  --mochi-ink-soft: #3f5069;
+  --mochi-muted: #657a96;
+  --mochi-hair: rgba(24, 46, 78, .09);
+  --mochi-hair-strong: rgba(24, 46, 78, .16);
+  --mochi-accent: #318eff;
+  --mochi-accent-2: #62abff;
+  --mochi-accent-ink: #1466d8;
+  --mochi-accent-rgb: 49, 142, 255;
+  --mochi-tip: #182334;
+  --dsw-alias-bg-layer-1: rgba(244, 250, 255, .80);
+  --dsw-alias-bg-layer-2: rgba(236, 246, 255, .74);
+}
+
+/* ── 配色 3：黑白芝麻（sesame） ── */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="sesame"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="sesame"][data-ds-dark-theme] {
+  --mochi-bg: #e8e9ed;
+  --mochi-orb-1: rgba(255, 255, 255, .90);
+  --mochi-orb-2: rgba(176, 180, 194, .64);
+  --mochi-orb-3: rgba(206, 210, 222, .60);
+  --mochi-orb-4: rgba(255, 255, 255, .84);
+  --mochi-sidebar: linear-gradient(180deg, rgba(252, 252, 254, .58) 0%, rgba(242, 243, 247, .42) 55%, rgba(248, 248, 251, .50) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(255, 255, 255, .70) 0%, rgba(255, 255, 255, .48) 55%, rgba(248, 249, 252, .58) 100%);
+  --mochi-dlg: linear-gradient(160deg, rgba(255, 255, 255, .90) 0%, rgba(246, 247, 250, .82) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(238, 239, 244, .76) 0%, rgba(226, 228, 235, .60) 100%);
+  --mochi-ink: #17171a;
+  --mochi-ink-soft: #45454b;
+  --mochi-muted: #72727b;
+  --mochi-hair: rgba(20, 20, 26, .09);
+  --mochi-hair-strong: rgba(20, 20, 26, .16);
+  --mochi-accent: #222226;
+  --mochi-accent-2: #3b3b42;
+  --mochi-accent-ink: #222226;
+  --mochi-accent-rgb: 34, 34, 38;
+  --mochi-tip: #17171a;
+  --dsw-alias-bg-layer-1: rgba(248, 248, 251, .84);
+  --dsw-alias-bg-layer-2: rgba(240, 241, 245, .78);
+}
+
+/* ── 配色 4：液态糖果（candy） ── */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="candy"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="candy"][data-ds-dark-theme] {
+  --mochi-bg: #edf0ff;
+  --mochi-orb-1: rgba(188, 182, 255, .54);
+  --mochi-orb-2: rgba(172, 232, 255, .50);
+  --mochi-orb-3: rgba(214, 228, 255, .38);
+  --mochi-orb-4: rgba(255, 206, 234, .42);
+  --mochi-sidebar: linear-gradient(180deg, rgba(251, 250, 255, .52) 0%, rgba(244, 247, 255, .36) 55%, rgba(249, 248, 255, .46) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(255, 255, 255, .64) 0%, rgba(255, 255, 255, .36) 52%, rgba(238, 248, 255, .52) 100%);
+  --mochi-dlg: linear-gradient(160deg, rgba(255, 255, 255, .86) 0%, rgba(246, 249, 255, .78) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(240, 238, 255, .68) 0%, rgba(222, 240, 255, .52) 100%);
+  --mochi-ink: #1f1c33;
+  --mochi-ink-soft: #484269;
+  --mochi-muted: #6e688e;
+  --mochi-hair: rgba(42, 34, 92, .09);
+  --mochi-hair-strong: rgba(42, 34, 92, .16);
+  --mochi-accent: #7364ff;
+  --mochi-accent-2: #54d2ff;
+  --mochi-accent-ink: #4e3fd4;
+  --mochi-accent-rgb: 115, 100, 255;
+  --mochi-r-card: 24px;
+  --mochi-r-bubble: 22px;
+  --mochi-tip: #1f1c33;
+  --dsw-alias-bg-layer-1: rgba(248, 249, 255, .80);
+  --dsw-alias-bg-layer-2: rgba(241, 244, 255, .74);
+}
+
+/* ── 麻薯 · 深色基座（白桃深色） ── */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-mode="dark"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-mode="dark"][data-ds-dark-theme] {
+  --mochi-bg: #181211;
+  --mochi-orb-1: rgba(142, 64, 50, .58);
+  --mochi-orb-2: rgba(122, 50, 76, .52);
+  --mochi-orb-3: rgba(112, 74, 46, .46);
+  --mochi-orb-4: rgba(128, 58, 62, .48);
+  --mochi-sidebar: linear-gradient(180deg, rgba(46, 34, 32, .62) 0%, rgba(34, 25, 23, .46) 56%, rgba(42, 31, 29, .54) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(64, 48, 44, .60) 0%, rgba(46, 34, 32, .44) 56%, rgba(56, 42, 39, .52) 100%);
+  --mochi-elev: rgba(66, 50, 46, .90);
+  --mochi-dlg: linear-gradient(160deg, rgba(58, 43, 40, .92) 0%, rgba(38, 28, 26, .88) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(102, 60, 52, .68) 0%, rgba(78, 46, 40, .54) 100%);
+  --mochi-ink: #fbf1ed;
+  --mochi-ink-soft: #dcc7c0;
+  --mochi-muted: #a28983;
+  --mochi-hair: rgba(255, 232, 224, .11);
+  --mochi-hair-strong: rgba(255, 232, 224, .20);
+  --mochi-rim: rgba(255, 238, 232, .16);
+  --mochi-accent-ink: #ffb0a2;
+  --mochi-spec: inset 0 1px .5px rgba(255, 235, 228, .14), 0 16px 38px -8px rgba(0, 0, 0, .48);
+  --mochi-tip: #2c201e;
+
+  --dsw-alias-bg-layer-1: rgba(34, 25, 23, .82);
+  --dsw-alias-bg-layer-2: rgba(46, 34, 32, .78);
+  --dsw-alias-bg-layer-3: rgba(58, 44, 41, .86);
+  --dsw-alias-bg-overlay: rgba(255, 255, 255, .07);
+  --dsw-alias-bg-document-preview: rgba(34, 25, 23, .84);
+  --dsw-alias-bg-mask-1: rgba(24, 18, 17, .60);
+  --dsw-alias-bg-mask-2: rgba(24, 18, 17, .36);
+  --dsw-alias-bg-mask-3: rgba(0, 0, 0, .62);
+  --dsw-alias-bg-mask-drop: rgba(34, 25, 23, .78);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, .08);
+  --dsw-alias-interactive-bg-hover-solid: rgba(255, 255, 255, .12);
+  --dsw-alias-button-floating-hover: rgba(84, 64, 60, .94);
+  --dsw-alias-button-tool-bar-fill: rgba(255, 255, 255, .07);
+  --dsw-alias-button-tool-bar-hover: rgba(255, 255, 255, .13);
+  --dsw-alias-markdown-code-block: rgba(255, 255, 255, .07);
+  --dsw-alias-markdown-code-block-banner: rgba(255, 255, 255, .11);
+  --dsw-alias-menu-group-header-fill: rgba(46, 34, 32, .86);
+  --dsw-alias-settings-card-fill: rgba(46, 34, 32, .72);
+  --dsw-alias-switch-thumb: #181211;
+  color-scheme: dark;
+}
+
+/* 麻薯 · 晴空云朵深色 */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="cloud"][data-theme-mode="dark"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="cloud"][data-theme-mode="dark"][data-ds-dark-theme] {
+  --mochi-bg: #0d131c;
+  --mochi-orb-1: rgba(38, 92, 160, .60);
+  --mochi-orb-2: rgba(22, 104, 118, .54);
+  --mochi-orb-3: rgba(54, 76, 138, .48);
+  --mochi-orb-4: rgba(32, 86, 142, .50);
+  --mochi-sidebar: linear-gradient(180deg, rgba(26, 38, 56, .62) 0%, rgba(19, 28, 42, .48) 56%, rgba(24, 35, 52, .56) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(40, 56, 82, .60) 0%, rgba(28, 40, 60, .44) 56%, rgba(35, 49, 72, .54) 100%);
+  --mochi-elev: rgba(44, 61, 88, .92);
+  --mochi-dlg: linear-gradient(160deg, rgba(38, 54, 78, .92) 0%, rgba(24, 35, 54, .88) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(46, 78, 118, .66) 0%, rgba(34, 58, 92, .54) 100%);
+  --mochi-ink: #eff6fd;
+  --mochi-ink-soft: #bfcfe4;
+  --mochi-muted: #8096b2;
+  --mochi-hair: rgba(218, 236, 255, .11);
+  --mochi-hair-strong: rgba(218, 236, 255, .20);
+  --mochi-accent-ink: #8cc2ff;
+  --mochi-tip: #1b283b;
+  --dsw-alias-bg-layer-1: rgba(20, 30, 46, .84);
+  --dsw-alias-bg-layer-2: rgba(28, 40, 60, .80);
+}
+
+/* 麻薯 · 黑白芝麻深色 */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="sesame"][data-theme-mode="dark"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="sesame"][data-theme-mode="dark"][data-ds-dark-theme] {
+  --mochi-bg: #0f0f12;
+  --mochi-orb-1: rgba(96, 96, 110, .44);
+  --mochi-orb-2: rgba(62, 62, 74, .40);
+  --mochi-orb-3: rgba(80, 82, 96, .36);
+  --mochi-orb-4: rgba(54, 54, 66, .38);
+  --mochi-sidebar: linear-gradient(180deg, rgba(28, 28, 33, .64) 0%, rgba(20, 20, 24, .50) 56%, rgba(25, 25, 30, .58) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(44, 44, 50, .62) 0%, rgba(30, 30, 35, .48) 56%, rgba(38, 38, 44, .56) 100%);
+  --mochi-elev: rgba(54, 54, 62, .92);
+  --mochi-dlg: linear-gradient(160deg, rgba(44, 44, 52, .94) 0%, rgba(28, 28, 34, .90) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(64, 64, 74, .70) 0%, rgba(48, 48, 56, .58) 100%);
+  --mochi-ink: #f5f5f7;
+  --mochi-ink-soft: #c8c8cf;
+  --mochi-muted: #8a8a93;
+  --mochi-hair: rgba(255, 255, 255, .10);
+  --mochi-hair-strong: rgba(255, 255, 255, .18);
+  --mochi-accent: #f1f1f3;
+  --mochi-accent-2: #ffffff;
+  --mochi-accent-ink: #f1f1f3;
+  --mochi-send-ink: #17171a;
+  --mochi-accent-rgb: 241, 241, 243;
+  --mochi-tip: #24242a;
+  --dsw-alias-bg-layer-1: rgba(22, 22, 27, .86);
+  --dsw-alias-bg-layer-2: rgba(34, 34, 40, .82);
+}
+
+/* 麻薯 · 液态糖果深色 */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="candy"][data-theme-mode="dark"],
+body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="candy"][data-theme-mode="dark"][data-ds-dark-theme] {
+  --mochi-bg: #100f1c;
+  --mochi-orb-1: rgba(96, 74, 198, .44);
+  --mochi-orb-2: rgba(38, 132, 188, .38);
+  --mochi-orb-3: rgba(68, 92, 176, .30);
+  --mochi-orb-4: rgba(136, 62, 132, .32);
+  --mochi-sidebar: linear-gradient(180deg, rgba(30, 28, 52, .60) 0%, rgba(22, 21, 40, .46) 56%, rgba(28, 26, 48, .54) 100%);
+  --mochi-card: linear-gradient(155deg, rgba(52, 48, 86, .58) 0%, rgba(34, 31, 58, .42) 54%, rgba(42, 46, 78, .50) 100%);
+  --mochi-elev: rgba(60, 56, 98, .92);
+  --mochi-dlg: linear-gradient(160deg, rgba(48, 44, 82, .92) 0%, rgba(32, 29, 58, .88) 100%);
+  --mochi-bubble: linear-gradient(145deg, rgba(78, 70, 130, .62) 0%, rgba(50, 56, 98, .48) 100%);
+  --mochi-ink: #f3f1fc;
+  --mochi-ink-soft: #c9c3e6;
+  --mochi-muted: #8e88b0;
+  --mochi-hair: rgba(232, 228, 255, .11);
+  --mochi-hair-strong: rgba(232, 228, 255, .20);
+  --mochi-accent: #8f82ff;
+  --mochi-accent-2: #6ce0ff;
+  --mochi-accent-ink: #b8b0ff;
+  --mochi-accent-rgb: 143, 130, 255;
+  --mochi-tip: #252242;
+  --dsw-alias-bg-layer-1: rgba(24, 22, 44, .84);
+  --dsw-alias-bg-layer-2: rgba(34, 31, 60, .80);
+}
+
+/* 底板与四团柔焦壁纸背光 */
+html:has(body[data-hs-theme="1"][data-theme-family="mochi"]) {
+  background: var(--mochi-bg);
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"],
+html[data-platform] body[data-hs-theme="1"][data-theme-family="mochi"] {
+  background: var(--mochi-bg) !important;
+  color: var(--mochi-ink);
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(56% 52% at 10% 8%, var(--mochi-orb-1) 0%, transparent 66%),
+    radial-gradient(52% 48% at 90% 14%, var(--mochi-orb-2) 0%, transparent 64%),
+    radial-gradient(56% 52% at 86% 90%, var(--mochi-orb-3) 0%, transparent 66%),
+    radial-gradient(50% 46% at 14% 88%, var(--mochi-orb-4) 0%, transparent 64%);
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] ::selection {
+  background: rgba(var(--mochi-accent-rgb), .24);
+}
+
+/* 透明骨架层 */
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="root"] > :is([class$="_frame"],[class*="_frame "],[class^="_frame_"],[class*=" _frame_"]),
+body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_centerCol"],[class*="_centerCol "],[class^="_centerCol_"],[class*=" _centerCol_"]),
+body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_rightbarCol"],[class*="_rightbarCol "],[class^="_rightbarCol_"],[class*=" _rightbarCol_"]),
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"],
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_root"],[class*="_root "],[class^="_root_"],[class*=" _root_"]),
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] > :is([class$="_root"],[class*="_root "],[class^="_root_"],[class*=" _root_"])[data-phase] {
+  background: transparent !important;
+}
+
+/* 侧栏：毛玻璃通透面板 + Q 弹胶囊行 */
+body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_sidebarCol"],[class*="_sidebarCol "],[class^="_sidebarCol_"],[class*=" _sidebarCol_"]) {
+  background: var(--mochi-sidebar) !important;
+  backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat));
+  -webkit-backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat));
+  border-right: 1px solid var(--mochi-hair) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]) {
+  border-radius: 14px !important;
+  transition: transform .36s var(--mochi-spring), background-color .16s ease, box-shadow .16s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):hover {
+  transform: translateY(-1px);
+  background: var(--mochi-elev) !important;
+  box-shadow: inset 0 1px 0 var(--mochi-rim), 0 4px 12px -6px rgba(0, 0, 0, .14);
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):is([class$="_selected"],[class*="_selected "],[class^="_selected_"],[class*=" _selected_"]) {
+  background: linear-gradient(180deg, var(--mochi-accent-2), var(--mochi-accent)) !important;
+  color: var(--mochi-send-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 8px 18px -10px var(--mochi-accent) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):is([class$="_selected"],[class*="_selected "],[class^="_selected_"],[class*=" _selected_"]) * {
+  color: var(--mochi-send-ink) !important;
+}
+
+/* 输入卡：大圆角果冻毛玻璃 + 渐变发送按钮 */
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] [data-composer-card="true"] {
+  border-radius: var(--mochi-r-card) !important;
+  border: 1px solid var(--mochi-hair-strong) !important;
+  background: var(--mochi-card) !important;
+  backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat)) !important;
+  -webkit-backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat)) !important;
+  box-shadow: var(--mochi-spec) !important;
+  transition: box-shadow .22s ease, border-color .22s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] [data-composer-card="true"]:focus-within {
+  border-color: rgba(var(--mochi-accent-rgb), .46) !important;
+  box-shadow: var(--mochi-spec), 0 0 0 3px rgba(var(--mochi-accent-rgb), .16) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]):not(:disabled) {
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, var(--mochi-accent-2), var(--mochi-accent)) !important;
+  color: var(--mochi-send-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 6px 14px -6px var(--mochi-accent) !important;
+  transition: transform .36s var(--mochi-spring), filter .16s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]):not(:disabled):hover {
+  transform: translateY(-1px) scale(1.03);
+  filter: brightness(1.04);
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]):not(:disabled) * {
+  color: var(--mochi-send-ink) !important;
+}
+
+/* 用户气泡 */
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="main.conversation"] [data-chat-flow-kind="user"] :is([class$="_bubble"],[class*="_bubble "],[class^="_bubble_"],[class*=" _bubble_"]) {
+  border-radius: var(--mochi-r-bubble) var(--mochi-r-bubble) 6px var(--mochi-r-bubble) !important;
+  background: var(--mochi-bubble) !important;
+  color: var(--mochi-ink) !important;
+  border: 1px solid var(--mochi-hair) !important;
+  box-shadow: inset 0 1px 0 var(--mochi-rim), 0 6px 18px -10px rgba(0, 0, 0, .14) !important;
+}
+
+/* 右侧栏与浮层 */
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="rightbar"] :is([class$="_panel"],[class*="_panel "],[class^="_panel_"],[class*=" _panel_"])[data-sidebar-right-open="true"] {
+  border-left: 1px solid var(--mochi-hair) !important;
+  background: var(--mochi-sidebar) !important;
+  backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat)) !important;
+  -webkit-backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat)) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-menu-material] > :is([class$="_material"],[class*="_material "],[class^="_material_"],[class*=" _material_"]),
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-shortcut-modal="settings"] {
+  background: var(--mochi-dlg) !important;
+  backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat)) !important;
+  -webkit-backdrop-filter: blur(var(--mochi-blur)) saturate(var(--mochi-sat)) !important;
+  border: 1px solid var(--mochi-hair-strong) !important;
+  box-shadow: var(--mochi-spec) !important;
+}
+
+/* 减弱动效 */
+body[data-hs-theme="1"][data-theme-family="mochi"][data-hs-motion="low"] * {
+  transition-duration: .06s !important;
+  animation-duration: .06s !important;
+}

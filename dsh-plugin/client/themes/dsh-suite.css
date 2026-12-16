@@ -1,0 +1,345 @@
+/* Harness Studio · DSH 套件家族宿主主题（Suite: 素白 her / 春带彩 spring / 暗夜 night / 自动 auto）
+   精准映射 DeepSeek Harness (0.3.0-rc.2+) 的 --dsw-alias-* 变量表与 CSS Modules 语义节点。
+   选择器同时挂在 body[data-hs-theme="1"][data-theme-family="suite"] 与 [data-ds-dark-theme] 上，
+   确保无论宿主本身是浅色还是暗色，切换素白 / 春带彩 / 暗夜都拥有最高优先级，不串色不花屏。 */
+
+body[data-hs-theme="1"][data-theme-family="suite"],
+body[data-hs-theme="1"][data-theme-family="suite"][data-ds-dark-theme] {
+  /* 基础 Harness UI 素白槽位（由 data-palette="spring" / "night" 覆写） */
+  --hs-paper: #fafafb;
+  --hs-surface: #ffffff;
+  --hs-surface-2: #f3f4f7;
+  --hs-surface-3: #eceef2;
+  --hs-ink: #1b1d22;
+  --hs-ink-2: rgba(27, 29, 34, .74);
+  --hs-ink-3: rgba(27, 29, 34, .56);
+  --hs-ink-4: rgba(27, 29, 34, .36);
+  --hs-line: rgba(27, 29, 34, .10);
+  --hs-line-2: rgba(27, 29, 34, .16);
+  --hs-fill-1: rgba(27, 29, 34, .04);
+  --hs-fill-2: rgba(27, 29, 34, .07);
+  --hs-fill-3: rgba(27, 29, 34, .11);
+  --hs-acc: #23262d;
+  --hs-acc-soft: rgba(35, 38, 45, .12);
+  --hs-on-ink: #fafafb;
+  --hs-ink-bg: #1b1d22;
+  --hs-bubble: #f2f3f6;
+  --hs-raise: rgba(255, 255, 255, .96);
+  --hs-glass: rgba(255, 255, 255, .86);
+  --hs-glass-pop: rgba(255, 255, 255, .96);
+  --hs-send-bg: radial-gradient(120% 90% at 50% -30%, rgba(255, 255, 255, .36), rgba(255, 255, 255, 0) 62%),
+                radial-gradient(96% 78% at 50% 132%, rgba(255, 186, 170, .6), rgba(255, 186, 170, 0) 62%),
+                linear-gradient(180deg, rgba(230, 52, 56, .92), rgba(214, 36, 42, .96));
+  --hs-send-sh: 0 8px 16px -8px rgba(226, 55, 58, .5), 0 1px 3px -1px rgba(150, 16, 24, .25);
+  --hs-send-ink: #ffffff;
+  --hs-veil: none;
+  --hs-veil-o: 0;
+  --hs-blur: 20px;
+  --hs-tip: #1b1d22;
+  --hs-danger: #e63839;
+  --hs-success: #0ea361;
+  --hs-info: #2580e2;
+  --hs-sans: "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", sans-serif;
+  --hs-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  /* 映射 DSH --dsw-alias-* 别名体系 */
+  --dsw-alias-bg-base: var(--hs-paper);
+  --dsw-alias-bg-layer-1: var(--hs-surface);
+  --dsw-alias-bg-layer-2: var(--hs-surface-2);
+  --dsw-alias-bg-layer-3: var(--hs-surface-3);
+  --dsw-alias-bg-module-platform: transparent;
+  --dsw-alias-bg-overlay: var(--hs-fill-1);
+  --dsw-alias-bg-multi-select: var(--hs-fill-2);
+  --dsw-alias-bg-skeleton: var(--hs-fill-2);
+  --dsw-alias-bg-document-preview: var(--hs-surface);
+  --dsw-alias-bg-mask-1: rgba(250, 250, 251, .56);
+  --dsw-alias-bg-mask-2: rgba(250, 250, 251, .32);
+  --dsw-alias-bg-mask-3: rgba(27, 29, 34, .34);
+  --dsw-alias-bg-mask-drop: rgba(250, 250, 251, .76);
+
+  --dsw-alias-border-l1: var(--hs-line);
+  --dsw-alias-border-l2: var(--hs-line-2);
+  --dsw-alias-border-l2-darkmode-thin: var(--hs-line-2);
+  --dsw-alias-border-l3: var(--hs-line-2);
+  --dsw-alias-border-l4: var(--hs-ink-4);
+
+  --dsw-alias-brand-primary: var(--hs-acc);
+  --dsw-alias-brand-text: var(--hs-acc);
+  --dsw-alias-brand-primary-invert: var(--hs-on-ink);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--hs-acc);
+
+  --dsw-alias-button-primary-fill: var(--hs-ink);
+  --dsw-alias-button-primary-hover: color-mix(in srgb, var(--hs-ink) 86%, var(--hs-paper));
+  --dsw-alias-button-primary-dimmed: var(--hs-fill-2);
+  --dsw-alias-button-elevated-fill: var(--hs-raise);
+  --dsw-alias-button-floating-fill: var(--hs-raise);
+  --dsw-alias-button-floating-hover: var(--hs-surface-2);
+  --dsw-alias-button-ghost-active-fill: var(--hs-fill-2);
+  --dsw-alias-button-ghost-active-hover: var(--hs-fill-3);
+  --dsw-alias-button-ghost-active-border: var(--hs-line-2);
+  --dsw-alias-button-contrast-fill: var(--hs-ink-2);
+  --dsw-alias-button-info-fill: var(--hs-info);
+  --dsw-alias-button-info-hover: color-mix(in srgb, var(--hs-info) 85%, #ffffff);
+  --dsw-alias-button-tool-bar-fill: var(--hs-fill-1);
+  --dsw-alias-button-tool-bar-fill-invisible: transparent;
+  --dsw-alias-button-tool-bar-hover: var(--hs-fill-2);
+
+  --dsw-alias-interactive-bg-hover: var(--hs-fill-1);
+  --dsw-alias-interactive-bg-active: var(--hs-fill-2);
+  --dsw-alias-interactive-bg-hover-solid: var(--hs-surface-2);
+  --dsw-alias-interactive-bg-hover-accent: var(--hs-acc-soft);
+
+  --dsw-alias-label-primary: var(--hs-ink);
+  --dsw-alias-label-primary-dimmed: var(--hs-ink-2);
+  --dsw-alias-label-secondary: var(--hs-ink-2);
+  --dsw-alias-label-tertiary: var(--hs-ink-3);
+  --dsw-alias-label-caption: var(--hs-ink-4);
+  --dsw-alias-label-primary-inverted: var(--hs-on-ink);
+  --dsw-alias-label-primary-foreground: var(--hs-on-ink);
+  --dsw-alias-label-dimmed: var(--hs-ink-4);
+  --dsw-alias-label-primary-bluish: var(--hs-ink);
+  --dsw-alias-label-shimmer: var(--hs-ink-3);
+  --dsw-alias-label-document-preview: var(--hs-ink-2);
+  --dsw-alias-label-deep-diving: var(--hs-acc);
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--hs-acc) 55%, var(--hs-ink));
+
+  --dsw-alias-link: var(--hs-acc);
+  --dsw-alias-state-business-primary: var(--hs-acc);
+  --dsw-alias-state-business-tertiary: var(--hs-acc-soft);
+  --dsw-alias-state-success-primary: var(--hs-success);
+  --dsw-alias-state-success-secondary: var(--hs-success);
+  --dsw-alias-state-success-tertiary: color-mix(in srgb, var(--hs-success) 14%, transparent);
+  --dsw-alias-state-error-primary: var(--hs-danger);
+  --dsw-alias-state-error-secondary: var(--hs-danger);
+  --dsw-alias-state-idle-primary: var(--hs-ink-3);
+
+  --dsw-alias-markdown-code-block: var(--hs-surface-2);
+  --dsw-alias-markdown-code-block-banner: var(--hs-surface-3);
+  --dsw-alias-markdown-inline-code: var(--hs-fill-2);
+  --dsw-alias-markdown-tag: var(--hs-fill-2);
+  --dsw-alias-markdown-citation: var(--hs-fill-2);
+  --dsw-alias-markdown-placeholder: var(--hs-fill-1);
+  --dsw-alias-markdown-code-segment-selected: var(--hs-raise);
+  --dsw-alias-markdown-code-segment-unselected: var(--hs-fill-1);
+
+  --dsw-alias-menu-group-header-fill: var(--hs-surface-2);
+  --dsw-alias-menu-icon: var(--hs-ink-2);
+  --dsw-alias-scrollbar-bg-l1: var(--hs-line-2);
+  --dsw-alias-scrollbar-bg-l2: var(--hs-line-2);
+  --dsw-alias-scrollbar-hover-l1: var(--hs-ink-4);
+  --dsw-alias-scrollbar-hover-l2: var(--hs-ink-4);
+  --dsw-alias-settings-card-fill: var(--hs-glass);
+  --dsw-alias-settings-card-stroke: var(--hs-line);
+  --dsw-alias-switch-thumb: #ffffff;
+  --dsw-alias-toast-bg: var(--hs-ink);
+  --dsw-alias-toast-label: var(--hs-on-ink);
+  --dsw-alias-tooltip-bg: var(--hs-tip);
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--hs-tip), #ffffff 16%);
+  --dsw-alias-bg-document-selection: var(--hs-acc-soft);
+  --dsw-alias-onboarding-accent: var(--hs-acc);
+
+  color: var(--hs-ink);
+  font-family: var(--hs-sans);
+  color-scheme: light;
+  isolation: isolate;
+}
+
+/* ── 春带彩（spring）：紫黄翠三色朦胧底光 + 带紫深墨 + 淡紫玻璃强调 ── */
+body[data-hs-theme="1"][data-theme-family="suite"][data-palette="spring"],
+body[data-hs-theme="1"][data-theme-family="suite"][data-palette="spring"][data-ds-dark-theme] {
+  --hs-paper: #fbfbfd;
+  --hs-surface: rgba(255, 255, 255, .86);
+  --hs-surface-2: rgba(244, 242, 252, .78);
+  --hs-surface-3: rgba(236, 232, 248, .84);
+  --hs-ink: #241c3d;
+  --hs-ink-2: rgba(36, 28, 61, .74);
+  --hs-ink-3: rgba(36, 28, 61, .56);
+  --hs-ink-4: rgba(36, 28, 61, .36);
+  --hs-line: rgba(104, 98, 160, .14);
+  --hs-line-2: rgba(104, 98, 160, .22);
+  --hs-fill-1: rgba(117, 99, 192, .06);
+  --hs-fill-2: rgba(117, 99, 192, .10);
+  --hs-fill-3: rgba(117, 99, 192, .15);
+  --hs-acc: #7563c0;
+  --hs-acc-soft: rgba(117, 99, 192, .14);
+  --hs-on-ink: #ffffff;
+  --hs-ink-bg: linear-gradient(180deg, #9785de 0%, #7f6acc 100%);
+  --hs-bubble: linear-gradient(180deg, #fdfcff 0%, #f5f2fd 100%);
+  --hs-raise: rgba(255, 255, 255, .94);
+  --hs-glass: rgba(255, 255, 255, .74);
+  --hs-glass-pop: rgba(251, 250, 255, .96);
+  --hs-veil: radial-gradient(62% 54% at 0% 0%, rgba(160, 128, 255, .20), rgba(160, 128, 255, 0) 72%),
+             radial-gradient(52% 44% at 56% 0%, rgba(255, 204, 120, .17), rgba(255, 204, 120, 0) 72%),
+             radial-gradient(58% 52% at 100% 6%, rgba(104, 204, 160, .19), rgba(104, 204, 160, 0) 72%),
+             radial-gradient(62% 58% at 100% 100%, rgba(160, 128, 255, .14), rgba(160, 128, 255, 0) 72%),
+             radial-gradient(62% 60% at 0% 100%, rgba(104, 204, 160, .16), rgba(104, 204, 160, 0) 72%),
+             radial-gradient(46% 42% at 44% 64%, rgba(255, 204, 120, .11), rgba(255, 204, 120, 0) 72%);
+  --hs-veil-o: .72;
+  --hs-blur: 26px;
+  --hs-tip: #241c3d;
+  --hs-info: #7b69c6;
+  --hs-success: #16a56e;
+  --hs-danger: #e44061;
+  color-scheme: light;
+}
+
+/* ── 暗夜（night）：柔和深炭暗色 + 提亮状态色 ── */
+body[data-hs-theme="1"][data-theme-family="suite"][data-palette="night"],
+body[data-hs-theme="1"][data-theme-family="suite"][data-palette="night"][data-ds-dark-theme] {
+  --hs-paper: #141619;
+  --hs-surface: #1b1e23;
+  --hs-surface-2: #22262d;
+  --hs-surface-3: #2a2f38;
+  --hs-ink: #e7e8ec;
+  --hs-ink-2: rgba(231, 232, 236, .82);
+  --hs-ink-3: rgba(231, 232, 236, .66);
+  --hs-ink-4: rgba(231, 232, 236, .42);
+  --hs-line: rgba(231, 232, 236, .10);
+  --hs-line-2: rgba(231, 232, 236, .18);
+  --hs-fill-1: rgba(255, 255, 255, .05);
+  --hs-fill-2: rgba(255, 255, 255, .09);
+  --hs-fill-3: rgba(255, 255, 255, .14);
+  --hs-acc: #dfe1e6;
+  --hs-acc-soft: rgba(223, 225, 230, .14);
+  --hs-on-ink: #141619;
+  --hs-ink-bg: #e7e8ec;
+  --hs-bubble: rgba(255, 255, 255, .09);
+  --hs-raise: rgba(255, 255, 255, .13);
+  --hs-glass: rgba(28, 31, 38, .88);
+  --hs-glass-pop: rgba(30, 33, 40, .96);
+  --hs-veil: none;
+  --hs-veil-o: 0;
+  --hs-blur: 24px;
+  --hs-tip: #282c34;
+  --hs-danger: #fe6c64;
+  --hs-success: #53d08b;
+  --hs-info: #71b1fe;
+
+  --dsw-alias-bg-mask-1: rgba(20, 22, 25, .62);
+  --dsw-alias-bg-mask-2: rgba(20, 22, 25, .38);
+  --dsw-alias-bg-mask-3: rgba(0, 0, 0, .62);
+  --dsw-alias-bg-mask-drop: rgba(27, 30, 35, .78);
+  --dsw-alias-switch-thumb: #141619;
+  color-scheme: dark;
+}
+
+/* 底板与春带彩三色朦胧底光 */
+html:has(body[data-hs-theme="1"][data-theme-family="suite"]) {
+  background: var(--hs-paper);
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"],
+html[data-platform] body[data-hs-theme="1"][data-theme-family="suite"] {
+  background: var(--hs-paper) !important;
+  color: var(--hs-ink);
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--hs-veil);
+  opacity: var(--hs-veil-o);
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] ::selection {
+  background: var(--hs-acc-soft);
+}
+
+/* 透明壳层，确保春带彩底光完整透出 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="root"] > :is([class$="_frame"],[class*="_frame "],[class^="_frame_"],[class*=" _frame_"]),
+body[data-hs-theme="1"][data-theme-family="suite"] :is([class$="_centerCol"],[class*="_centerCol "],[class^="_centerCol_"],[class*=" _centerCol_"]),
+body[data-hs-theme="1"][data-theme-family="suite"] :is([class$="_rightbarCol"],[class*="_rightbarCol "],[class^="_rightbarCol_"],[class*=" _rightbarCol_"]),
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] > :is([class$="_root"],[class*="_root "],[class^="_root_"],[class*=" _root_"])[data-phase] {
+  background: transparent !important;
+}
+
+/* 左侧栏：轻磨砂与右侧 1px 细线 */
+body[data-hs-theme="1"][data-theme-family="suite"] :is([class$="_sidebarCol"],[class*="_sidebarCol "],[class^="_sidebarCol_"],[class*=" _sidebarCol_"]) {
+  background: color-mix(in srgb, var(--hs-ink) 2.6%, transparent) !important;
+  border-right: 1px solid var(--hs-line) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"],
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_root"],[class*="_root "],[class^="_root_"],[class*=" _root_"]) {
+  background: transparent !important;
+}
+
+/* 侧栏会话行：胶囊悬停与实底选中态 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]) {
+  border-radius: 999px !important;
+  transition: background-color .16s cubic-bezier(.22, 1, .36, 1), color .16s ease, box-shadow .16s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):hover {
+  background: var(--hs-raise) !important;
+  box-shadow: inset 0 0 0 1px var(--hs-line), 0 2px 6px -2px rgba(27, 29, 34, .08);
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):is([class$="_selected"],[class*="_selected "],[class^="_selected_"],[class*=" _selected_"]) {
+  background: var(--hs-ink-bg) !important;
+  color: var(--hs-on-ink) !important;
+  box-shadow: 0 2px 8px -4px rgba(27, 29, 34, .34);
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]):is([class$="_selected"],[class*="_selected "],[class^="_selected_"],[class*=" _selected_"]) * {
+  color: var(--hs-on-ink) !important;
+}
+
+/* 输入卡：磨砂玻璃容器 + 品牌玻璃红发送按钮 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] [data-composer-card="true"] {
+  border-radius: 22px !important;
+  border: 1px solid var(--hs-line) !important;
+  background: var(--hs-glass) !important;
+  backdrop-filter: blur(var(--hs-blur)) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(var(--hs-blur)) saturate(1.35) !important;
+  box-shadow: 0 16px 36px -18px rgba(74, 80, 92, .30), 0 3px 9px -3px rgba(74, 80, 92, .10) !important;
+  transition: box-shadow .22s ease, border-color .22s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] [data-composer-card="true"]:focus-within {
+  border-color: var(--hs-line-2) !important;
+  box-shadow: 0 18px 40px -18px rgba(74, 80, 92, .38), 0 0 0 3px var(--hs-acc-soft) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]):not(:disabled) {
+  border-radius: 999px !important;
+  background: var(--hs-send-bg) !important;
+  color: var(--hs-send-ink) !important;
+  box-shadow: var(--hs-send-sh) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] [data-composer-card="true"] :is([class$="_primary"],[class*="_primary "],[class^="_primary_"],[class*=" _primary_"]):not(:disabled) * {
+  color: var(--hs-send-ink) !important;
+}
+
+/* 用户消息气泡 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] [data-chat-flow-kind="user"] :is([class$="_bubble"],[class*="_bubble "],[class^="_bubble_"],[class*=" _bubble_"]) {
+  border-radius: 18px 18px 6px 18px !important;
+  background: var(--hs-bubble) !important;
+  color: var(--hs-ink) !important;
+  box-shadow: inset 0 0 0 1px var(--hs-line-2), 0 6px 16px -10px rgba(74, 80, 92, .22) !important;
+}
+
+/* 代码块与右侧停靠栏 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="main.conversation"] :is(pre, code) {
+  font-family: var(--hs-mono);
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="rightbar"] :is([class$="_panel"],[class*="_panel "],[class^="_panel_"],[class*=" _panel_"])[data-sidebar-right-open="true"] {
+  border-left: 1px solid var(--hs-line) !important;
+  background: color-mix(in srgb, var(--hs-glass) 78%, transparent) !important;
+  backdrop-filter: blur(var(--hs-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--hs-blur)) saturate(1.25);
+}
+
+/* 浮层菜单与原生设置弹窗 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-menu-material] > :is([class$="_material"],[class*="_material "],[class^="_material_"],[class*=" _material_"]),
+body[data-hs-theme="1"][data-theme-family="suite"] [data-shortcut-modal="settings"] {
+  background: var(--hs-glass-pop) !important;
+  backdrop-filter: blur(var(--hs-blur)) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(var(--hs-blur)) saturate(1.3) !important;
+  border: 1px solid var(--hs-line-2) !important;
+}
