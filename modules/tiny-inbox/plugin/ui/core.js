@@ -32,6 +32,11 @@
     plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
     gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     brush: '<path d="m14.5 9.5 5-5"/><path d="M9.5 14.5 15 9l-2-2-5.5 5.5"/><path d="M7.5 12.5 4 16c-.6.6-.6 1.5 0 2.1l1.9 1.9c.6.6 1.5.6 2.1 0l3.5-3.5"/><path d="M6.5 15.5 8.5 17.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8 21h8"/>',
+    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M19 14h2v2"/><path d="M14 19h2v2"/><path d="M19 19h2v2"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07"/>',
   };
   const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(ICONS[name] || '').replace(/class="f"/g, 'fill="currentColor" stroke="none"')}</svg>`;
   const PLAY = '<svg class="ic fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4a.6.6 0 0 0 .9.5l10-6.2a.6.6 0 0 0 0-1L9.4 5.3a.6.6 0 0 0-.9.5z"/></svg>';
@@ -113,9 +118,9 @@
 
   // 助手和主人的名字，mount 里拿到后端的 profile 后会更新
   const NAMES = { a: '助手', o: '主人' };
-  const KINDS0 = [{ id: 'group', label: '群聊' }, { id: 'dm', label: '私聊' }, { id: 'mail', label: '邮件' }];
-  // 邮件和条目流（RSS 这类只读来源）按「一封一封」排，其余按对话气泡排
-  const isDoc = (t) => !!t && (t.kind === 'mail' || t.kind === 'feed');
+  const KINDS0 = [{ id: 'group', label: '群聊' }, { id: 'dm', label: '私聊' }, { id: 'mail', label: '邮件' }, { id: 'recording', label: '录音' }];
+  // 邮件、条目流和录音按文档形态排，其余按对话气泡排
+  const isDoc = (t) => !!t && (t.kind === 'mail' || t.kind === 'feed' || t.kind === 'recording');
   const DID = { reply: '回复', task: '记待办', maybe: '拿不准', digest: '日结', collect: '采集', other: '其他' };
   const TRIAGE = { ignored: '助手略过了这条', auto_replied: '助手代回了这条', task_logged: '助手把这条记成了待办', replied_and_task_logged: '助手代回并记成了待办' };
   const FIX_KINDS = [['reply_quality', '回得不够好'], ['should_not_reply', '不该自动回'], ['missed_task', '漏记待办'], ['false_task', '误记待办']];
@@ -187,12 +192,15 @@
       showDone: false, allBriefs: false, logKind: 'all', handed: {}, busy: {},
       w: 860, h: 580, x: 0, y: 0, placed: false,
       error: '', acct: null, flow: null,
+      recAuth: null, recApiKeyOpen: false, recTranscriptOpen: {}, recError: '',
     };
     const data = {
       threads: [], counts: {}, cache: new Map(), today: {},
       avatars: {}, media: {}, xn: '',
       health: null, shortcuts: null, feedback: null, rules: null, persona: '',
+      recStatus: null,
     };
+    let recAuthTimer = 0;
     let menuEl = null;
     let stick = true;
     let disposed = false;
@@ -241,7 +249,7 @@
     // 助手和主人的名字由后端的 profile 给，换一个人装就是他自己的名字
     const AN = () => (data.profile && data.profile.assistant_name) || '助手';
     const ON = () => (data.profile && data.profile.owner_name) || '主人';
-    const threadAv = (t) => (isDoc(t) ? brand(t.avatar) : av(t.avatar, t.title, t.kind === 'group' ? 'sq' : ''));
+    const threadAv = (t) => (t.kind === 'recording' ? `<span class="av brand rec-av">${icon('mic')}</span>` : isDoc(t) ? brand(t.avatar) : av(t.avatar, t.title, t.kind === 'group' ? 'sq' : ''));
 
     const mediaAttrs = (key, m) => `data-img="${esc(key)}" data-mid="${esc(m.message_id || '')}" data-ch="${esc(m.channel || '')}"`;
     let mediaBusy = 0;
@@ -326,6 +334,11 @@
     }
 
     function rowText(t) {
+      if (t.kind === 'recording') {
+        const rm = t.recording_meta || {};
+        const sub = [t.provider || '录音', rm.duration_label || '', rm.pending_auth ? '待补授权' : (rm.task_count ? `${rm.task_count} 条任务` : '')].filter(Boolean).join(' · ');
+        return { name: t.title || '未命名录音', prev: sub || t.preview || '录音整理文档' };
+      }
       if (isDoc(t)) return { name: t.from_name || t.title, prev: t.title };
       if (t.last_kind === 'system') return { name: t.title, prev: sysText(t.preview) };
       const who = t.last_sender;
@@ -373,8 +386,16 @@
       if (state.error) return `<div class="list-empty"><p>${esc(state.error)}</p><button class="btn plain" data-do="reload" type="button">${icon('sync')}再试一次</button></div>`;
       if (!data.loaded) return '<div class="list-empty">正在取消息…</div>';
       const list = visibleThreads();
-      if (!list.length) return `<div class="list-empty">${state.query ? `没有找到「${esc(state.query)}」` : state.filter === 'unread' ? '都看完了' : '这里还没有消息'}</div>`;
-      return list.map(rowHtml).join('');
+      const recBar = state.filter === 'recording'
+        ? `<div class="rec-side-bar"><button class="btn plain" data-do="more:recordings" type="button">${icon('qr')}录音绑定与同步</button></div>`
+        : '';
+      if (!list.length) {
+        if (state.filter === 'recording' && !state.query) {
+          return `${recBar}<div class="list-empty"><p>还没有新同步的录音。</p><button class="btn solid" data-do="more:recordings" type="button">${icon('qr')}首次绑定录音账号</button></div>`;
+        }
+        return `<div class="list-empty">${state.query ? `没有找到「${esc(state.query)}」` : state.filter === 'unread' ? '都看完了' : '这里还没有消息'}</div>`;
+      }
+      return `${recBar}${list.map(rowHtml).join('')}`;
     }
     function todayHtml() {
       const n = openTodoCount();
@@ -662,13 +683,103 @@
       }).join('');
       return `<div class="mail" id="stream">${t.kind === 'feed' ? '' : `<h2 class="mail-subj">${esc(t.title)}</h2>`}${items}</div>`;
     }
-    const bodyHtml = (t) => (isDoc(t) ? mailHtml(t) : streamHtml(t));
+    function recordingDocHtml(t) {
+      const m = (t.messages && t.messages[0]) || null;
+      if (!m) return '<div class="mail" id="stream"><p class="blank">录音内容正在读取…</p></div>';
+      const rec = (m.recording && typeof m.recording === 'object') ? m.recording : {};
+      const tasks = Array.isArray(rec.tasks) ? rec.tasks : [];
+      const direct = tasks.filter((x) => x.relevance === 'direct');
+      const review = tasks.filter((x) => x.relevance === 'review');
+      const others = tasks.filter((x) => x.relevance !== 'direct' && x.relevance !== 'review');
+      const trOpen = !!state.recTranscriptOpen[m.uid];
+      const metaBits = [
+        rec.provider_label || t.provider || '录音',
+        rec.recorded_at ? rec.recorded_at.slice(0, 16) : mailTime(m.ts),
+        rec.duration_label || '',
+        (rec.participants && rec.participants.length) ? `${rec.participants.length} 人参与` : '',
+        rec.origin_channel ? `来自 ${rec.origin_channel}${rec.origin_sender ? `（${rec.origin_sender}）` : ''}` : '',
+      ].filter(Boolean);
+
+      const renderTaskRow = (tk) => {
+        const added = !!tk.added_to_todo;
+        const badge = tk.relevance === 'direct'
+          ? '<span class="rec-tag direct">直接相关</span>'
+          : tk.relevance === 'review'
+            ? '<span class="rec-tag review">待确认</span>'
+            : '<span class="rec-tag other">他人任务</span>';
+        const sub = [tk.assignee ? `负责人：${tk.assignee}` : '', tk.due ? `截止：${tk.due}` : '', tk.reason || ''].filter(Boolean).join(' · ');
+        return `<div class="rec-task${added ? ' is-added' : ''}">
+          <div class="rec-task-main">
+            <div class="rec-task-title">${badge}<span>${esc(tk.title)}</span></div>
+            ${sub ? `<div class="rec-task-meta">${esc(sub)}</div>` : ''}
+          </div>
+          ${added
+            ? '<span class="rec-added-chip">已入待办</span>'
+            : `<button class="btn plain" data-do="rec:addtodo:${esc(m.uid)}|${esc(tk.id)}" type="button">${icon('todo')}加入待办</button>`}
+        </div>`;
+      };
+
+      const taskGroupHtml = (label, list) => (list.length
+        ? `<div class="rec-task-grp"><div class="rec-task-grp-h">${esc(label)}<span>${list.length}</span></div>${list.map(renderTaskRow).join('')}</div>`
+        : '');
+
+      const pendingBanner = rec.pending_auth
+        ? `<div class="rec-banner"><div><b>已从群聊收录这条飞书录音链接</b><p>完成一次飞书妙记扫码补授权，系统会自动补拉会议总结、待办与转写原文。</p></div><button class="btn solid" data-do="rec:auth:feishu_minutes" type="button">${icon('qr')}扫码补授权</button></div>`
+        : '';
+
+      const tasksBlock = tasks.length
+        ? `<section class="rec-card"><div class="rec-card-h"><h3>识别到的任务</h3><span class="rec-card-sub">直接相关 ${direct.length} 条已自动写入待办</span></div>
+            ${taskGroupHtml('与你直接相关（已自动入待办）', direct)}
+            ${taskGroupHtml('需要你确认是否跟进', review)}
+            ${taskGroupHtml('其他参会人任务', others)}</section>`
+        : '';
+
+      const summaryHtml = (rec.summary_md || m.text || '').trim()
+        ? `<section class="rec-card"><div class="rec-card-h"><h3>会议与录音总结</h3><span class="rec-card-sub">基于原平台总结结构化清洗</span></div><div class="mail-body md">${md(rec.summary_md || m.text)}</div></section>`
+        : '';
+
+      const trText = String(rec.transcript || '').trim();
+      const transcriptBlock = trText
+        ? `<section class="rec-card">
+            <div class="rec-card-h">
+              <h3>转写原文</h3>
+              <span class="rec-card-sub">${trText.length} 字</span>
+              <span class="sp"></span>
+              <button class="btn plain" data-do="rec:copytr:${esc(m.uid)}" type="button">${icon('copy')}复制原文</button>
+              <button class="btn plain" data-do="rec:toggletr:${esc(m.uid)}" type="button">${trOpen ? '收起原文' : '展开原文'}</button>
+            </div>
+            ${trOpen ? `<div class="rec-transcript">${esc(trText)}</div>` : '<p class="rec-tr-hint">已保存完整转写原文，点击「展开原文」查看全部内容。</p>'}
+          </section>`
+        : '';
+
+      return `<div class="mail rec-doc" id="stream">
+        <article class="msg in rec-article" data-uid="${esc(m.uid)}">
+          <div class="rec-hero">
+            <h2 class="rec-title">${esc(rec.title || t.title)}</h2>
+            <div class="rec-meta">${metaBits.map((b) => `<span>${esc(b)}</span>`).join('')}</div>
+            <div class="rec-actions">
+              <button class="btn solid" data-do="rec:export:${esc(m.uid)}" type="button">${icon('download')}导出 Markdown</button>
+              <button class="btn plain" data-do="rec:copymd:${esc(m.uid)}" type="button">${icon('copy')}复制 Markdown</button>
+              ${trText ? `<button class="btn plain" data-do="rec:exportfull:${esc(m.uid)}" type="button">${icon('file')}导出含原文</button>` : ''}
+              ${rec.source_url ? `<a class="btn plain" href="${esc(rec.source_url)}" target="_blank" rel="noreferrer">${icon('link')}查看原链接</a>` : ''}
+              <button class="btn plain" data-do="t:session" type="button">${icon('session')}开新会话整理</button>
+            </div>
+          </div>
+          ${pendingBanner}
+          ${tasksBlock}
+          ${summaryHtml}
+          ${transcriptBlock}
+        </article>
+      </div>`;
+    }
+    const bodyHtml = (t) => (t.kind === 'recording' ? recordingDocHtml(t) : isDoc(t) ? mailHtml(t) : streamHtml(t));
 
     /* ───────── 头部、输入区 ───────── */
     function subHtml(t) {
       const bits = [];
       if (t.kind === 'group') bits.push(`群聊 · ${t.total} 条`);
       else if (t.kind === 'dm') bits.push(t.with_bot ? `和${AN()}的私聊` : '私聊');
+      else if (t.kind === 'recording') bits.push(`录音 · ${esc(t.provider || '未知来源')}`);
       else bits.push(t.provider === t.account ? esc(t.account) : `${esc(t.provider)} · ${esc(t.account)}`, ...(t.total > 1 ? [`${t.total} 封`] : []));
       if (t.tasks) {
         const label = state.taskIdx < 0 ? `${t.tasks} 件待办` : `第 ${state.taskIdx + 1} 件${t.tasks > 1 ? '，看下一件' : ''}`;
@@ -677,7 +788,8 @@
       return bits.join('<s>·</s>');
     }
     function headHtml(t) {
-      return `<div class="head topbar" data-drag><div class="head-t"><div class="head-name">${esc(isDoc(t) ? t.from_name : t.title)}</div><div class="head-sub">${subHtml(t)}</div></div>${topActions()}</div>`;
+      const title = t.kind === 'recording' ? t.title : isDoc(t) ? t.from_name : t.title;
+      return `<div class="head topbar" data-drag><div class="head-t"><div class="head-name">${esc(title)}</div><div class="head-sub">${subHtml(t)}</div></div>${topActions()}</div>`;
     }
     function pickbarInner() {
       const n = state.picked.size;
@@ -689,7 +801,7 @@
         ${n === 1 ? `<button class="btn pk" data-menu="pfix" type="button">${icon('pencil')}${AN()}处置</button>` : ''}
         <button class="btn pk x" data-do="p:clear" title="取消多选  Esc" type="button">${icon('x')}</button>`;
     }
-    const noReply = (t) => t.kind === 'feed' || (isDoc(t) && /no-?reply|notifications?@|server@/i.test(t.from_email || ''));
+    const noReply = (t) => t.kind === 'feed' || t.kind === 'recording' || (isDoc(t) && /no-?reply|notifications?@|server@/i.test(t.from_email || ''));
     function cboxHtml(t) {
       const who = t.kind === 'group'
         ? `<button class="who" data-menu="who" title="切换发送身份" type="button">${state.who === 'xn' ? `${XN()}${AN()}` : ON()}${icon('down')}</button>` : '';
@@ -907,11 +1019,117 @@
           ${data.shortcuts ? flowRows : '<p class="blank">正在读取…</p>'}${state.flow && !state.flow.id ? flowFormHtml(state.flow) : ''}</section>
         ${targets}${looks}`;
     }
+    function fmtSince(ts) {
+      if (!ts) return '从现在开始';
+      const d = new Date(Number(ts) * 1000);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    function recAuthPanelHtml() {
+      const a = state.recAuth;
+      if (!a) return '';
+      const pname = a.provider === 'feishu_minutes' ? '飞书妙记' : '得到大脑（Get笔记）';
+      const done = a.status === 'success';
+      const bad = a.status === 'failed' || a.status === 'expired';
+      return `<section class="sec sec--first"><div class="rec-qr-box${done ? ' is-ok' : bad ? ' is-bad' : ''}">
+        ${a.qr_data_url && !done ? `<div class="rec-qr-img"><img src="${esc(a.qr_data_url)}" alt="扫码绑定二维码" /></div>` : ''}
+        <div class="rec-qr-info">
+          <h4>${esc(pname)} · ${done ? '绑定成功' : bad ? '授权未完成' : '请扫码完成自动绑定'}</h4>
+          <p>${esc(a.message || '')}</p>
+          ${a.user_code && !done ? `<p class="rec-qr-code">验证码：<code>${esc(a.user_code)}</code></p>` : ''}
+          <div class="rec-qr-acts">
+            ${a.url && !done ? `<a class="btn solid" href="${esc(a.url)}" target="_blank" rel="noreferrer">${icon('link')}浏览器打开授权页</a>` : ''}
+            ${a.url && !done ? `<button class="btn plain" data-do="rec:copyauthurl" type="button">${icon('copy')}复制授权链接</button>` : ''}
+            <button class="btn plain" data-do="rec:authclose" type="button">${done ? '完成' : '关闭'}</button>
+          </div>
+        </div>
+      </div></section>`;
+    }
+    function recordingsSetupHtml() {
+      const rs = data.recStatus;
+      if (!rs) {
+        if (state.recError) {
+          return `<section class="sec sec--first"><div class="rec-banner">
+            <div><b>无法读取录音通道状态</b><p>${esc(state.recError)}（如刚更新代码，可在左侧 Harness Studio 面板将「团队通讯」关闭再重新开启以热重启后台服务）</p></div>
+            <button class="btn solid" data-do="rec:refresh" type="button">${icon('sync')}重新检测</button>
+          </div></section>`;
+        }
+        return '<p class="blank">正在探测得到大脑与飞书妙记状态…</p>';
+      }
+      const gn = (rs.providers && rs.providers.getnote) || {};
+      const fm = (rs.providers && rs.providers.feishu_minutes) || {};
+      const gnOk = gn.status === 'ready';
+      const fmOk = fm.status === 'ready';
+      const aliases = (rs.owner_aliases || []).join(', ');
+      return `${recAuthPanelHtml()}
+        <section class="sec${state.recAuth ? '' : ' sec--first'}">
+          <h3 class="sec-h">录音通道首次初始化与绑定<span class="sp"></span>
+            <button class="btn plain" data-do="rec:refresh" type="button">${icon('sync')}重新检测</button>
+            <button class="btn solid" data-do="rec:sync:all" type="button">${icon('sync')}立即同步新录音</button>
+          </h3>
+          <p class="rec-intro">默认只同步开启后新产生的录音，不会倒灌历史记录。同步进来后会自动基于原平台总结与待办做结构化清洗，将与你直接相关的任务写入待办列表，同时支持查看原文与导出 Markdown 分享。</p>
+
+          <div class="rec-prov">
+            <div class="rec-prov-head">
+              <span class="flow-ic">${icon('mic')}</span>
+              <div class="acct-t">得到大脑（Get笔记）<span>${esc(gn.hint || '')}</span></div>
+              <span class="${gnOk ? 'ok' : 'idle'}">${esc(gn.summary || '未绑定')}</span>
+              <button class="h-switch" role="switch" aria-checked="${!!gn.enabled}" data-do="rec:toggle:getnote" title="开启或暂停自动同步得到大脑新录音" type="button"></button>
+            </div>
+            <div class="rec-prov-meta">同步起点：仅同步 ${esc(fmtSince(gn.since_ts))} 之后的新录音${gn.last_error ? ` · 上次告警：${esc(gn.last_error)}` : ''}</div>
+            <div class="rec-prov-acts">
+              <button class="btn ${gnOk ? 'plain' : 'solid'}" data-do="rec:auth:getnote" type="button">${icon('qr')}${gnOk ? '重新扫码绑定' : '扫码 / 浏览器绑定'}</button>
+              <button class="btn plain" data-do="rec:apikey:toggle" type="button">API Key 绑定</button>
+              <button class="btn plain" data-do="rec:sample:getnote" type="button">试拉最近 1 条</button>
+              <button class="btn plain" data-do="rec:resetnow:getnote" type="button">起点设为现在</button>
+            </div>
+            ${state.recApiKeyOpen ? `<form class="inline-form rec-inline-form" data-form="rec_apikey">
+              <input name="api_key" placeholder="粘贴得到大脑 API Key（gk_live_...）" autocomplete="off" required />
+              <button class="btn solid" type="submit">保存并启用</button>
+            </form>` : ''}
+          </div>
+
+          <div class="rec-prov">
+            <div class="rec-prov-head">
+              <span class="flow-ic">${icon('mic')}</span>
+              <div class="acct-t">飞书妙记与群录音<span>${esc(fm.hint || '')}</span></div>
+              <span class="${fmOk ? 'ok' : 'idle'}">${esc(fm.summary || '待授权')}</span>
+              <button class="h-switch" role="switch" aria-checked="${!!fm.enabled}" data-do="rec:toggle:feishu_minutes" title="开启或暂停自动同步飞书妙记新录音" type="button"></button>
+            </div>
+            <div class="rec-prov-meta">同步起点：仅同步 ${esc(fmtSince(fm.since_ts))} 之后的新妙记${fm.last_error ? ` · 上次告警：${esc(fm.last_error)}` : ''}</div>
+            <div class="rec-prov-acts">
+              <button class="btn ${fmOk ? 'plain' : 'solid'}" data-do="rec:auth:feishu_minutes" type="button">${icon('qr')}${fmOk ? '重新扫码授权' : '飞书扫码自动绑定'}</button>
+              <button class="btn plain" data-do="rec:sample:feishu_minutes" type="button">试拉最近 1 条</button>
+              <button class="btn plain" data-do="rec:resetnow:feishu_minutes" type="button">起点设为现在</button>
+            </div>
+            <div class="rec-subswitch">
+              <div><b>自动提取飞书群里的录音链接</b><span>群聊或私聊里有人发飞书妙记链接时，自动拉取并整理进「录音」列表。</span></div>
+              <button class="h-switch" role="switch" aria-checked="${rs.auto_extract_group_links !== false}" data-do="rec:togglegroup" type="button"></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h3 class="sec-h">按链接立刻提取一条录音</h3>
+          <form class="inline-form" data-form="rec_url">
+            <input name="url" placeholder="粘贴飞书妙记（feishu.cn/minutes/...）或得到大脑（biji.com/note/...）链接" autocomplete="off" required />
+            <button class="btn solid" type="submit">${icon('link')}提取整理</button>
+          </form>
+        </section>
+
+        <section class="sec">
+          <h3 class="sec-h">识别与你相关的任务称呼</h3>
+          <form class="inline-form" data-form="rec_aliases">
+            <input name="aliases" value="${esc(aliases)}" placeholder="补充会议里大家对你的称呼，逗号隔开（如 Tiny, 庄阳谦）" autocomplete="off" />
+            <button class="btn plain" type="submit">保存称呼</button>
+          </form>
+        </section>`;
+    }
     function moreHtml() {
       const section = inboxMenu().find((item) => item.do === `more:${state.moreTab}`);
+      const title = state.moreTab === 'recordings' ? '录音接入与扫码绑定' : (section ? section.label : '设置');
       return `<div class="more"><div class="topbar" data-drag><button class="h-ibtn" data-do="back" title="返回  Esc" aria-label="返回" type="button"><i class="h-i" data-i="arrow-l" data-s="18"></i></button>
-        <span class="head-name">${esc(section ? section.label : '设置')}</span><span class="sp"></span>${topActions()}</div>
-        <div class="more-body" id="stream"><div>${state.moreTab === 'log' ? logHtml() : state.moreTab === 'watch' ? watchHtml() : setupHtml()}</div></div></div>`;
+        <span class="head-name">${esc(title)}</span><span class="sp"></span>${topActions()}</div>
+        <div class="more-body" id="stream"><div>${state.moreTab === 'log' ? logHtml() : state.moreTab === 'watch' ? watchHtml() : state.moreTab === 'recordings' ? recordingsSetupHtml() : setupHtml()}</div></div></div>`;
     }
 
     /* ───────── 外层结构与渲染 ───────── */
@@ -1119,7 +1337,12 @@
         ? [call('watcher_config').then((r) => { if (r.ok) { data.rules = r.rules || {}; data.persona = r.persona || ''; } }),
           call('feedback_list', { status: 'open' }).then((r) => { if (r.ok) data.feedback = r.items || []; }),
           call('health').then((r) => { if (r.ok) data.health = r; }), loadToday('today')]
-        : [call('health').then((r) => { if (r.ok) data.health = r; }), call('shortcuts').then((r) => { if (r.ok) data.shortcuts = r.shortcuts || []; })];
+        : state.moreTab === 'recordings'
+          ? [call('recordings_status').then((r) => {
+            if (r && r.ok) { data.recStatus = r; state.recError = ''; }
+            else state.recError = (r && r.error) || '后端录音接口未响应';
+          })]
+          : [call('health').then((r) => { if (r.ok) data.health = r; }), call('shortcuts').then((r) => { if (r.ok) data.shortcuts = r.shortcuts || []; })];
       const tabNow = state.moreTab;
       await Promise.all(jobs);
       if (state.view === 'more' && state.moreTab === tabNow && !disposed) fillMain({ keepScroll: true });
@@ -1408,7 +1631,8 @@
       { sep: 1 }, { label: '回到原消息', icon: 'back', do: 'td:jump' }, { label: td.done ? '改回未完成' : '标为完成', icon: 'todo', do: 'td:done' },
     ];
     const inboxMenu = () => [
-      { label: `${AN()}经手`, av: XN(), do: 'more:log' }, { label: `${AN()}值守与规则`, icon: 'pencil', do: 'more:watch' }, { label: '邮箱与工作流', icon: 'mail', do: 'more:setup' },
+      { label: `${AN()}经手`, av: XN(), do: 'more:log' }, { label: `${AN()}值守与规则`, icon: 'pencil', do: 'more:watch' },
+      { label: '录音与扫码绑定', icon: 'mic', do: 'more:recordings' }, { label: '邮箱与工作流', icon: 'mail', do: 'more:setup' },
       { sep: 1 }, { label: '立即同步', icon: 'sync', do: 'sync' }, { label: '清理右上角红点', icon: 'brush', do: 'badges:clear' },
     ];
     function openSkinMenu(button) {
@@ -1581,6 +1805,42 @@
     }
     const formMsg = (form, text, bad) => { const el = $('.f-msg', form); if (el) { el.textContent = text; el.hidden = !text; el.classList.toggle('bad', !!bad); } };
 
+    function stopRecAuthPoll() {
+      clearTimeout(recAuthTimer);
+      recAuthTimer = 0;
+    }
+    function scheduleRecAuthPoll(sessionId) {
+      stopRecAuthPoll();
+      recAuthTimer = setTimeout(async () => {
+        if (disposed || !state.recAuth || state.recAuth.session_id !== sessionId) return;
+        const r = await call('recordings_auth_poll', { session_id: sessionId });
+        if (disposed || !state.recAuth || state.recAuth.session_id !== sessionId) return;
+        if (r && r.ok) {
+          state.recAuth = { ...state.recAuth, ...r };
+          if (r.status === 'success') {
+            const st = await call('recordings_status');
+            if (st && st.ok) data.recStatus = st;
+            toast(r.message || '扫码绑定成功');
+            if (state.view === 'more' && state.moreTab === 'recordings') fillMain({ keepScroll: true });
+            return;
+          }
+          if (state.view === 'more' && state.moreTab === 'recordings') fillMain({ keepScroll: true });
+          if (r.status === 'pending') scheduleRecAuthPoll(sessionId);
+        } else {
+          scheduleRecAuthPoll(sessionId);
+        }
+      }, 2200);
+    }
+    function downloadTextFile(filename, text) {
+      const blob = new win.Blob([text], { type: 'text/markdown;charset=utf-8' });
+      const url = win.URL.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = url;
+      a.download = filename || 'recording.md';
+      doc.body.appendChild(a);
+      a.click();
+      setTimeout(() => { a.remove(); win.URL.revokeObjectURL(url); }, 1000);
+    }
     async function run(action, ctx = {}) {
       const t = cur();
       const [scope, verb, arg] = action.split(':');
@@ -1802,6 +2062,131 @@
         }
         return fillMain({ keepScroll: true });
       }
+      if (scope === 'rec') {
+        const rest = action.slice('rec:'.length);
+        if (verb === 'refresh') {
+          toast('正在重新检测录音通道…');
+          const r = await call('recordings_status');
+          if (r && r.ok) { data.recStatus = r; state.recError = ''; fillMain({ keepScroll: true }); return toast('检测已更新'); }
+          state.recError = (r && r.error) || '后端录音接口未响应';
+          fillMain({ keepScroll: true });
+          return toast(state.recError, 'err');
+        }
+        if (verb === 'authclose') {
+          stopRecAuthPoll();
+          state.recAuth = null;
+          return fillMain({ keepScroll: true });
+        }
+        if (verb === 'copyauthurl') {
+          const u = state.recAuth && state.recAuth.url;
+          if (!u) return undefined;
+          try { await win.navigator.clipboard.writeText(u); return toast('授权链接已复制'); }
+          catch { return toast('请直接点击「浏览器打开授权页」'); }
+        }
+        if (verb === 'apikey') {
+          state.recApiKeyOpen = !state.recApiKeyOpen;
+          return fillMain({ keepScroll: true });
+        }
+        if (verb === 'auth') {
+          const prov = rest.slice('auth:'.length);
+          if (state.view !== 'more' || state.moreTab !== 'recordings') await showMore('recordings');
+          toast('正在生成扫码绑定二维码…');
+          const r = await call('recordings_auth_start', { provider: prov });
+          if (!r.ok) return toast(r.error || '发起扫码绑定失败', 'err');
+          state.recAuth = r;
+          fillMain({ keepScroll: false });
+          if (r.session_id && r.status === 'pending') scheduleRecAuthPoll(r.session_id);
+          return undefined;
+        }
+        if (verb === 'toggle') {
+          const prov = rest.slice('toggle:'.length);
+          const curOn = !!((data.recStatus && data.recStatus.providers && data.recStatus.providers[prov]) || {}).enabled;
+          const r = await call('recordings_config', { providers: { [prov]: { enabled: !curOn } } });
+          if (!r.ok) return toast(r.error || '保存失败', 'err');
+          data.recStatus = r.status || data.recStatus;
+          fillMain({ keepScroll: true });
+          return toast(!curOn ? '已开启自动同步（仅同步从现在开始的新录音）' : '已暂停自动同步');
+        }
+        if (verb === 'togglegroup') {
+          const curOn = data.recStatus ? data.recStatus.auto_extract_group_links !== false : true;
+          const r = await call('recordings_config', { auto_extract_group_links: !curOn });
+          if (!r.ok) return toast(r.error || '保存失败', 'err');
+          data.recStatus = r.status || data.recStatus;
+          fillMain({ keepScroll: true });
+          return toast(!curOn ? '已开启群聊飞书录音自动提取' : '已关闭群聊飞书录音自动提取');
+        }
+        if (verb === 'resetnow') {
+          const prov = rest.slice('resetnow:'.length);
+          const r = await call('recordings_config', { providers: { [prov]: { reset_since_now: true } } });
+          if (!r.ok) return toast(r.error || '设置失败', 'err');
+          data.recStatus = r.status || data.recStatus;
+          fillMain({ keepScroll: true });
+          return toast('同步起点已更新为当前时刻');
+        }
+        if (verb === 'sync' || verb === 'sample') {
+          const prov = rest.slice(verb.length + 1) || 'all';
+          const isSample = verb === 'sample';
+          toast(isSample ? '正在试拉最近 1 条录音并整理…' : '正在同步新录音…');
+          const r = await call('recordings_sync', { provider: prov, force: true, include_latest: isSample ? 1 : 0 });
+          if (r.status) data.recStatus = r.status;
+          if (!r.ok) { fillMain({ keepScroll: true }); return toast((r.errors && r.errors[0]) || r.error || '同步失败', 'err'); }
+          if (r.counts) setCounts(r.counts);
+          await refresh();
+          if (isSample && (r.added || r.updated)) {
+            const firstRec = data.threads.find((x) => x.kind === 'recording');
+            if (firstRec) {
+              state.filter = 'recording';
+              $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === 'recording')));
+              fillList();
+              await openThread(firstRec.id);
+              return toast('已试拉并整理最新录音');
+            }
+          }
+          if (state.view === 'more' && state.moreTab === 'recordings') fillMain({ keepScroll: true });
+          return toast(r.added || r.updated ? `同步完成：新增 ${r.added || 0} 条，更新 ${r.updated || 0} 条` : '目前还没有新的录音');
+        }
+        if (verb === 'toggletr') {
+          const uid = rest.slice('toggletr:'.length);
+          state.recTranscriptOpen[uid] = !state.recTranscriptOpen[uid];
+          return fillMain({ keepScroll: true });
+        }
+        if (verb === 'copytr') {
+          const uid = rest.slice('copytr:'.length);
+          const m = msgByUid(uid);
+          const txt = String((m && m.recording && m.recording.transcript) || '');
+          if (!txt) return toast('没有可复制的原文', 'err');
+          try { await win.navigator.clipboard.writeText(txt); return toast('转写原文已复制'); }
+          catch { return toast('复制失败，请检查剪贴板权限', 'err'); }
+        }
+        if (verb === 'copymd' || verb === 'export' || verb === 'exportfull') {
+          const uid = rest.slice(verb.length + 1);
+          const r = await call('recordings_markdown', { uid, transcript: verb === 'exportfull' });
+          if (!r.ok || !r.markdown) return toast(r.error || '生成 Markdown 失败', 'err');
+          if (verb === 'copymd') {
+            try { await win.navigator.clipboard.writeText(r.markdown); return toast('已复制分享用 Markdown'); }
+            catch { return toast('复制失败，请使用「导出 Markdown」下载', 'err'); }
+          }
+          downloadTextFile(r.filename, r.markdown);
+          return toast(`已导出 ${r.filename}`);
+        }
+        if (verb === 'addtodo') {
+          const payloadStr = rest.slice('addtodo:'.length);
+          const sep = payloadStr.lastIndexOf('|');
+          const uid = sep >= 0 ? payloadStr.slice(0, sep) : '';
+          const taskId = sep >= 0 ? payloadStr.slice(sep + 1) : '';
+          if (!uid || !taskId) return undefined;
+          const r = await call('recordings_task_todo', { uid, task_id: taskId });
+          if (!r.ok) return toast(r.error || '加入待办失败', 'err');
+          if (r.counts) setCounts(r.counts);
+          const m = msgByUid(uid);
+          if (m && r.recording) { m.recording = r.recording; m.todo = true; }
+          data.today = {};
+          fillMain({ keepScroll: true });
+          fillToday(true);
+          return toast('已写入待办列表');
+        }
+        return undefined;
+      }
       if (scope === 'flow') {
         if (verb === 'add') state.flow = { id: '', label: '', prompt: '', skill: '' };
         else if (verb === 'edit') state.flow = { ...(flows().find((f) => f.id === action.slice('flow:edit:'.length)) || {}) };
@@ -1834,6 +2219,42 @@
         fillMain({ keepScroll: true });
         toast('已保存，后台开始轮询');
         call('sync');
+      } else if (kind === 'rec_apikey') {
+        const f = formData(form);
+        if (!f.api_key) return;
+        toast('正在验证并保存得到大脑 API Key…');
+        const res = await call('recordings_auth_apikey', { api_key: f.api_key });
+        if (!res.ok) return toast(res.error || '保存失败', 'err');
+        state.recApiKeyOpen = false;
+        if (res.status) data.recStatus = res.status;
+        fillMain({ keepScroll: true });
+        toast('得到大脑已绑定并开启新录音同步');
+      } else if (kind === 'rec_url') {
+        const f = formData(form);
+        if (!f.url) return;
+        toast('正在提取并整理录音链接…');
+        const res = await call('recordings_extract_url', { url: f.url });
+        if (!res.ok) return toast(res.error || '提取失败', 'err');
+        form.reset();
+        if (res.counts) setCounts(res.counts);
+        await refresh();
+        const uid = (res.uids && res.uids[0]) || '';
+        const targetTid = uid ? `rec:${uid}` : '';
+        if (targetTid && byId(targetTid)) {
+          state.filter = 'recording';
+          $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === 'recording')));
+          fillList();
+          await openThread(targetTid);
+        }
+        toast(res.message || '已提取并整理成录音文档');
+      } else if (kind === 'rec_aliases') {
+        const f = formData(form);
+        const list = (f.aliases || '').split(/[,，、\s]+/).map((s) => s.trim()).filter(Boolean);
+        const res = await call('recordings_config', { owner_aliases: list });
+        if (!res.ok) return toast(res.error || '保存失败', 'err');
+        if (res.status) data.recStatus = res.status;
+        fillMain({ keepScroll: true });
+        toast('称呼已保存，后续录音将按此识别与你相关的任务');
       } else if (kind === 'flow') {
         const f = formData(form);
         const list = flows().map((x) => ({ ...x }));
@@ -1915,7 +2336,16 @@
         return undefined;
       }
       const lk = e.target.closest('[data-logkind]'); if (lk) { state.logKind = lk.dataset.logkind; fillMain({ keepScroll: true }); return undefined; }
-      const filter = e.target.closest('[data-filter]'); if (filter) { state.filter = filter.dataset.filter; $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === filter))); flip(() => fillList()); return undefined; }
+      const filter = e.target.closest('[data-filter]');
+      if (filter) {
+        state.filter = filter.dataset.filter;
+        $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === filter)));
+        flip(() => fillList());
+        if (state.filter === 'recording' && !visibleThreads().length && !state.query) {
+          showMore('recordings');
+        }
+        return undefined;
+      }
       const tg = e.target.closest('[data-target]'); if (tg) { opts.setTarget(tg.dataset.target); fillMain({ keepScroll: true }); return undefined; }
       const palBtn = e.target.closest('[data-palette-pick]');
       if (palBtn) {
@@ -2282,6 +2712,7 @@
       refresh: () => scheduleRefresh(0),
       destroy() {
         disposed = true;
+        stopRecAuthPoll();
         if (unsubThemeBus) { try { unsubThemeBus(); } catch {} unsubThemeBus = null; }
         clearTimeout(refreshTimer); clearTimeout(avTimer); clearTimeout(searchTimer);
         doc.removeEventListener('visibilitychange', onVisChange);
