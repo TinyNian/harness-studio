@@ -682,9 +682,20 @@
       unsubHostTheme = studioRef.subscribeHostTheme(() => {
         if (running) applyHostState();
       });
-    } else if (document.body) {
-      bodyObs = new MutationObserver(() => {
-        if (running) applyHostState();
+    }
+
+    // 始终监听 body 属性变化（含外部 spring-jade 重新写回 data-jade-palette 或 dsh-harness-os 写入 data-hos）
+    if (document.body) {
+      bodyObs = new MutationObserver((records) => {
+        if (!running) return;
+        const hitJade = records.some((r) => r.attributeName === 'data-jade-palette');
+        if (hitJade) {
+          if (lastAppliedFamily && document.body.hasAttribute('data-jade-palette')) {
+            pauseExternalSpringJade();
+          }
+          return;
+        }
+        if (!unsubHostTheme) applyHostState();
       });
       bodyObs.observe(document.body, {
         attributes: true,

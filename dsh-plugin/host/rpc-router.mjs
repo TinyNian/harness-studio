@@ -20,6 +20,24 @@ import {
 const require = createRequire(import.meta.url);
 const themeStore = require('../../shared/runtime/theme-store.cjs');
 
+/**
+ * DSH 端独立主题存储路径：
+ * 默认写入 ~/.harness-studio/dsh-theme.json，与 Antigravity 的 ~/.harness-studio/theme.json 隔离，
+ * 避免在 DeepSeek Harness 中切换外观时联动修改 Antigravity 皮肤。
+ */
+export function resolveDshThemePath(env = process.env) {
+  if (env && env.HARNESS_THEME_FILE) return path.resolve(env.HARNESS_THEME_FILE);
+  return path.join(themeStore.resolveStudioHome(env), 'dsh-theme.json');
+}
+
+function dshThemeReadOpts() {
+  return { themePath: resolveDshThemePath(), autoPersistMigration: false };
+}
+
+function dshThemeWriteOpts() {
+  return { themePath: resolveDshThemePath() };
+}
+
 export const WEB_ROUTE_PATH = '/plugins/dsh-harness-studio';
 export const ROUTE_PREFIX = `${WEB_ROUTE_PATH}/`;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -190,7 +208,7 @@ export function createRpcRouter(deps = {}) {
           runtime: orchestrator ? orchestrator.getRuntimeSummary() : {},
           counts: orchestrator ? orchestrator.getAllCounts() : {},
           localVersion: getLocalVersionInfo(),
-          theme: themeStore.readThemeState({ autoPersistMigration: false }),
+          theme: themeStore.readThemeState(dshThemeReadOpts()),
         };
       }
 
@@ -292,12 +310,12 @@ export function createRpcRouter(deps = {}) {
       case 'themeGet':
       case 'get_theme':
       case 'theme_get':
-        return { ok: true, theme: themeStore.readThemeState({ autoPersistMigration: false }) };
+        return { ok: true, theme: themeStore.readThemeState(dshThemeReadOpts()) };
 
       case 'themeUpdate':
       case 'set_theme':
       case 'theme_update': {
-        const theme = themeStore.applyThemeAction(p);
+        const theme = themeStore.applyThemeAction(p, dshThemeWriteOpts());
         broadcastSse('theme_changed', { theme });
         return { ok: true, theme };
       }
@@ -971,16 +989,16 @@ export function createRpcRouter(deps = {}) {
 
     // Common theme actions across all 7 modules
     if (action === 'theme_get' || action === 'themeGet') {
-      return { ok: true, theme: themeStore.readThemeState({ autoPersistMigration: false }) };
+      return { ok: true, theme: themeStore.readThemeState(dshThemeReadOpts()) };
     }
     if (action === 'theme_update' || action === 'themeUpdate') {
-      const theme = themeStore.applyThemeAction({ ...p, moduleId: p.moduleId || moduleId });
+      const theme = themeStore.applyThemeAction({ ...p, moduleId: p.moduleId || moduleId }, dshThemeWriteOpts());
       broadcastSse('theme_changed', { theme });
       return { ok: true, theme };
     }
     if (moduleId === 'harness-theme') {
       if (action === 'health') {
-        return { ok: true, theme: themeStore.readThemeState({ autoPersistMigration: false }) };
+        return { ok: true, theme: themeStore.readThemeState(dshThemeReadOpts()) };
       }
       return { ok: false, error: `未知操作(harness-theme)：${action}` };
     }
@@ -1069,7 +1087,11 @@ export function createRpcRouter(deps = {}) {
   function handleStaticAsset(res, subPath) {
     if (subPath === 'bundle/shared-ui.json') {
       const bundle = themeStore.readSharedUiBundle();
-      return sendJson(res, 200, { ok: true, ...bundle });
+      return sendJson(res, 200, {
+        ok: true,
+        ...bundle,
+        initialThemeState: themeStore.readThemeState(dshThemeReadOpts()),
+      });
     }
 
     const filePath = resolveStaticAssetPath(subPath);
@@ -1111,7 +1133,7 @@ export function createRpcRouter(deps = {}) {
     const hello = JSON.stringify({
       type: 'hello',
       ts: Date.now(),
-      theme: themeStore.readThemeState({ autoPersistMigration: false }),
+      theme: themeStore.readThemeState(dshThemeReadOpts()),
       runtime: orchestrator ? orchestrator.getRuntimeSummary() : {},
       counts: orchestrator ? orchestrator.getAllCounts() : {},
     });

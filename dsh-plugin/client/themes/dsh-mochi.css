@@ -133,7 +133,6 @@ body[data-hs-theme="1"][data-theme-family="mochi"][data-ds-dark-theme] {
   color: var(--mochi-ink);
   font-family: var(--mochi-sans);
   color-scheme: light;
-  isolation: isolate;
 }
 
 /* 三档毛玻璃厚度 */
@@ -345,28 +344,21 @@ body[data-hs-theme="1"][data-theme-family="mochi"][data-theme-variant="candy"][d
   --dsw-alias-bg-layer-2: rgba(34, 31, 60, .80);
 }
 
-/* 底板与四团柔焦壁纸背光 */
+/* 底板与四团柔焦壁纸背光（直接画在 body 背景层，绝不使用 body::before 全屏 position:fixed 以免阻塞 macOS Electron 顶栏拖拽区） */
 html:has(body[data-hs-theme="1"][data-theme-family="mochi"]) {
   background: var(--mochi-bg);
 }
 
 body[data-hs-theme="1"][data-theme-family="mochi"],
 html[data-platform] body[data-hs-theme="1"][data-theme-family="mochi"] {
-  background: var(--mochi-bg) !important;
-  color: var(--mochi-ink);
-}
-
-body[data-hs-theme="1"][data-theme-family="mochi"]::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
   background:
     radial-gradient(56% 52% at 10% 8%, var(--mochi-orb-1) 0%, transparent 66%),
     radial-gradient(52% 48% at 90% 14%, var(--mochi-orb-2) 0%, transparent 64%),
     radial-gradient(56% 52% at 86% 90%, var(--mochi-orb-3) 0%, transparent 66%),
-    radial-gradient(50% 46% at 14% 88%, var(--mochi-orb-4) 0%, transparent 64%);
+    radial-gradient(50% 46% at 14% 88%, var(--mochi-orb-4) 0%, transparent 64%),
+    var(--mochi-bg) !important;
+  background-attachment: fixed !important;
+  color: var(--mochi-ink);
 }
 
 body[data-hs-theme="1"][data-theme-family="mochi"] ::selection {
@@ -391,7 +383,7 @@ body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_sidebarCol"],[c
   border-right: 1px solid var(--mochi-hair) !important;
 }
 
-body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
+body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
   border-radius: 999px !important;
   border: 1px solid transparent !important;
   background: linear-gradient(180deg, var(--mochi-accent-2), var(--mochi-accent)) !important;
@@ -400,11 +392,11 @@ body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([cl
   transition: transform .36s var(--mochi-spring), filter .16s ease;
 }
 
-body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) * {
+body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) * {
   color: var(--mochi-send-ink) !important;
 }
 
-body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):enabled:hover {
+body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):enabled:hover {
   transform: translateY(-1px);
   filter: brightness(1.04);
 }

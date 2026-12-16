@@ -287,14 +287,25 @@ test('回归防线：顶栏拖拽区不被全屏透明层遮挡且素白/麻薯�
     'studio-settings 关闭模态弹窗时必须 display:none，避免空全屏层残留遮挡顶栏',
   )
 
-  const suiteCss = readFileSync(join(PLUGIN_ROOT, 'client', 'themes', 'dsh-suite.css'), 'utf8')
-  const mochiCss = readFileSync(join(PLUGIN_ROOT, 'client', 'themes', 'dsh-mochi.css'), 'utf8')
+  const stripCssComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '')
+  const suiteCss = stripCssComments(readFileSync(join(PLUGIN_ROOT, 'client', 'themes', 'dsh-suite.css'), 'utf8'))
+  const mochiCss = stripCssComments(readFileSync(join(PLUGIN_ROOT, 'client', 'themes', 'dsh-mochi.css'), 'utf8'))
   assert.ok(suiteCss.includes('_newSession'), 'dsh-suite.css 必须显式覆写侧栏 _newSession 按钮样式')
   assert.ok(mochiCss.includes('_newSession'), 'dsh-mochi.css 必须显式覆写侧栏 _newSession 按钮样式')
+  assert.ok(!suiteCss.includes('::before'), 'dsh-suite.css 不得使用 body::before 全屏 fixed 伪元素遮挡 macOS 顶栏拖拽')
+  assert.ok(!mochiCss.includes('::before'), 'dsh-mochi.css 不得使用 body::before 全屏 fixed 伪元素遮挡 macOS 顶栏拖拽')
+  assert.ok(!suiteCss.includes('isolation: isolate'), 'dsh-suite.css 不得在 body 上设置 isolation: isolate')
+  assert.ok(!mochiCss.includes('isolation: isolate'), 'dsh-mochi.css 不得在 body 上设置 isolation: isolate')
 
   const themeModSrc = readFileSync(join(PLUGIN_ROOT, 'client', 'modules', 'harness-theme.js'), 'utf8')
   assert.ok(
     themeModSrc.includes('pauseExternalSpringJade') && themeModSrc.includes('restoreExternalSpringJade'),
     'harness-theme.js 必须包含独立 @local/spring-jade 暂停与恢复逻辑，防止素白皮肤下串色',
+  )
+
+  const rpcRouterSrc = readFileSync(join(PLUGIN_ROOT, 'host', 'rpc-router.mjs'), 'utf8')
+  assert.ok(
+    rpcRouterSrc.includes("'dsh-theme.json'"),
+    'rpc-router.mjs 必须默认使用独立的 dsh-theme.json，避免修改 DSH 外观时联动影响 Antigravity 的 theme.json',
   )
 })
