@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createDshSessionsBridge } from './host/dsh-sessions.mjs';
 import { createOrchestrator } from './host/orchestrator.mjs';
-import { createRpcRouter, WEB_ROUTE_PATH } from './host/rpc-router.mjs';
+import { createRpcRouter, resolveDshThemePath, WEB_ROUTE_PATH } from './host/rpc-router.mjs';
 
 const require = createRequire(import.meta.url);
 const themeStore = require('../shared/runtime/theme-store.cjs');
@@ -68,13 +68,14 @@ export function apply(ctx) {
     },
   });
 
-  // Watch ~/.harness-studio/theme.json so external theme edits (e.g. CLI or Antigravity) push to DSH browser tabs
+  // Watch DSH-isolated theme file (~/.harness-studio/dsh-theme.json) without touching Antigravity's theme.json
   let disposed = false;
   let themeWatcher = null;
   let themeDebounce = null;
-  let lastThemeMtime = themeStore.readThemeMtimeMs();
+  const dshThemePath = resolveDshThemePath();
+  let lastThemeMtime = themeStore.readThemeMtimeMs({ themePath: dshThemePath });
   try {
-    const themePath = themeStore.resolveThemePath();
+    const themePath = dshThemePath;
     fs.mkdirSync(path.dirname(themePath), { recursive: true });
     themeWatcher = fs.watch(path.dirname(themePath), (_ev, filename) => {
       if (disposed) return;
@@ -82,10 +83,10 @@ export function apply(ctx) {
       clearTimeout(themeDebounce);
       themeDebounce = setTimeout(() => {
         if (disposed) return;
-        const mtime = themeStore.readThemeMtimeMs();
+        const mtime = themeStore.readThemeMtimeMs({ themePath });
         if (mtime && mtime !== lastThemeMtime) {
           lastThemeMtime = mtime;
-          const theme = themeStore.readThemeState({ autoPersistMigration: false });
+          const theme = themeStore.readThemeState({ themePath, autoPersistMigration: false });
           router.broadcastSse('theme_changed', { theme });
         }
       }, 250);

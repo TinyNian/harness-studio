@@ -141,7 +141,6 @@ body[data-hs-theme="1"][data-theme-family="suite"][data-ds-dark-theme] {
   color: var(--hs-ink);
   font-family: var(--hs-sans);
   color-scheme: light;
-  isolation: isolate;
 }
 
 /* ── 春带彩（spring）：紫黄翠三色朦胧底光 + 带紫深墨 + 淡紫玻璃强调 ── */
@@ -223,7 +222,7 @@ body[data-hs-theme="1"][data-theme-family="suite"][data-palette="night"][data-ds
   color-scheme: dark;
 }
 
-/* 底板与春带彩三色朦胧底光 */
+/* 底板与春带彩三色朦胧底光（直接画在 body 背景层，绝不使用 body::before 全屏 position:fixed 以免阻塞 macOS Electron 顶栏拖拽区） */
 html:has(body[data-hs-theme="1"][data-theme-family="suite"]) {
   background: var(--hs-paper);
 }
@@ -234,14 +233,10 @@ html[data-platform] body[data-hs-theme="1"][data-theme-family="suite"] {
   color: var(--hs-ink);
 }
 
-body[data-hs-theme="1"][data-theme-family="suite"]::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background: var(--hs-veil);
-  opacity: var(--hs-veil-o);
+body[data-hs-theme="1"][data-theme-family="suite"][data-palette="spring"],
+html[data-platform] body[data-hs-theme="1"][data-theme-family="suite"][data-palette="spring"] {
+  background: var(--hs-veil), var(--hs-paper) !important;
+  background-attachment: fixed !important;
 }
 
 body[data-hs-theme="1"][data-theme-family="suite"] ::selection {
@@ -268,7 +263,7 @@ body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([cl
 }
 
 /* 侧栏左上角 New Session 主按钮：跟随当前套件色板（素白墨黑 / 春带彩淡紫 / 暗夜亮墨），避免被残留外部皮肤串色 */
-body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
+body[data-hs-theme="1"][data-theme-family="suite"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
   border-radius: 999px !important;
   border: 1px solid transparent !important;
   background: var(--hs-ink-bg) !important;
@@ -277,11 +272,11 @@ body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([cl
   transition: filter .16s ease, transform .16s ease;
 }
 
-body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) * {
+body[data-hs-theme="1"][data-theme-family="suite"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) * {
   color: var(--hs-on-ink) !important;
 }
 
-body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):enabled:hover {
+body[data-hs-theme="1"][data-theme-family="suite"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):enabled:hover {
   filter: brightness(1.08);
 }
 
