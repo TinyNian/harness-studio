@@ -59,6 +59,7 @@
   let hiddenNav = loadHiddenNav();
   let externalTakeover = loadTakeoverPref();
   let externalPausedByUs = false;
+  let externalSpringJadePausedByUs = false;
   let lastAppliedFamily = '';
 
   function loadHiddenNav() {
@@ -175,6 +176,58 @@
       document.body.setAttribute('data-hos', '');
     }
     externalPausedByUs = false;
+  }
+
+  /* ── 独立版 @local/spring-jade 共存隔离（启用 Studio 皮肤时自动暂停，避免 New Session 等节点串色） ── */
+  function findExternalSpringJadeStyles() {
+    const out = [];
+    const styles = document.querySelectorAll('style');
+    for (const st of styles) {
+      if (st.getAttribute('data-hs-theme-style') === '1') continue;
+      if (st.getAttribute('data-hs-paused-jade') === '1') {
+        out.push(st);
+        continue;
+      }
+      const txt = st.textContent || '';
+      if (txt.includes('body[data-jade-palette]')) {
+        out.push(st);
+      }
+    }
+    return out;
+  }
+
+  function pauseExternalSpringJade() {
+    let touched = false;
+    for (const st of findExternalSpringJadeStyles()) {
+      if (!st.disabled) {
+        st.disabled = true;
+        st.setAttribute('data-hs-paused-jade', '1');
+        touched = true;
+      }
+    }
+    if (document.body && document.body.hasAttribute('data-jade-palette')) {
+      const val = document.body.getAttribute('data-jade-palette') || 'spring';
+      if (!document.body.hasAttribute('data-hs-saved-jade-palette')) {
+        document.body.setAttribute('data-hs-saved-jade-palette', val);
+      }
+      document.body.removeAttribute('data-jade-palette');
+      touched = true;
+    }
+    if (touched) externalSpringJadePausedByUs = true;
+  }
+
+  function restoreExternalSpringJade() {
+    if (!externalSpringJadePausedByUs) return;
+    for (const st of document.querySelectorAll('style[data-hs-paused-jade="1"]')) {
+      st.disabled = false;
+      st.removeAttribute('data-hs-paused-jade');
+    }
+    if (document.body && document.body.hasAttribute('data-hs-saved-jade-palette')) {
+      const val = document.body.getAttribute('data-hs-saved-jade-palette') || 'spring';
+      document.body.removeAttribute('data-hs-saved-jade-palette');
+      document.body.setAttribute('data-jade-palette', val);
+    }
+    externalSpringJadePausedByUs = false;
   }
 
   function getExternalSkinStatus() {
@@ -297,6 +350,7 @@
     if (!eff.active) {
       clearHostThemeDom();
       restoreExternalDshHarnessOs();
+      restoreExternalSpringJade();
       applyHiddenNav();
       return;
     }
@@ -304,6 +358,7 @@
     // 检测到独立版 dsh-harness-os 且用户未授权接管时，软避让宿主层（不覆写宿主 DOM，但所有 Shadow DOM 弹窗继续同步）
     if (isExternalDshHarnessOsPresent() && !externalTakeover) {
       clearHostThemeDom();
+      restoreExternalSpringJade();
       applyHiddenNav();
       return;
     }
@@ -311,6 +366,9 @@
     if (isExternalDshHarnessOsPresent() && externalTakeover) {
       pauseExternalDshHarnessOs();
     }
+
+    // 若同时安装了独立春带彩插件 @local/spring-jade，启用 Studio 宿主皮肤时自动暂停其样式与标记，防止串色
+    pauseExternalSpringJade();
 
     const family = eff.family || 'suite';
     const cssText = getThemeCssForFamily(family);
@@ -630,7 +688,7 @@
       });
       bodyObs.observe(document.body, {
         attributes: true,
-        attributeFilter: ['data-ds-dark-theme', 'data-hos', 'class'],
+        attributeFilter: ['data-ds-dark-theme', 'data-hos', 'data-jade-palette', 'class'],
       });
     }
 
@@ -641,6 +699,9 @@
         applyHiddenNav();
         if (externalTakeover && isExternalDshHarnessOsActive()) {
           pauseExternalDshHarnessOs();
+        }
+        if (lastAppliedFamily && document.body && document.body.hasAttribute('data-jade-palette')) {
+          pauseExternalSpringJade();
         }
       });
       domObs.observe(document.body, { childList: true, subtree: false });
@@ -705,6 +766,7 @@
     removeStyle(NAV_HIDE_STYLE_ID);
     restoreHiddenNav();
     restoreExternalDshHarnessOs();
+    restoreExternalSpringJade();
   }
 
   const adapter = {

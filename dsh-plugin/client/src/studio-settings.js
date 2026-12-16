@@ -1098,7 +1098,7 @@
     modalHost = document.createElement('div');
     modalHost.id = MODAL_HOST_ID;
     modalHost.setAttribute('data-hs-modal-host', '1');
-    modalHost.style.cssText = 'position:fixed;inset:0;z-index:2147483600;pointer-events:none;';
+    modalHost.style.cssText = 'position:fixed;inset:0;z-index:2147483600;pointer-events:none;display:none;';
     document.body.appendChild(modalHost);
     modalShadow = modalHost.attachShadow({ mode: 'open' });
   }
@@ -1131,8 +1131,12 @@
     if (modalShadow) {
       if (!modalOpen) {
         modalShadow.innerHTML = '';
-        if (modalHost) modalHost.style.pointerEvents = 'none';
+        if (modalHost) {
+          modalHost.style.pointerEvents = 'none';
+          modalHost.style.display = 'none';
+        }
       } else {
+        modalHost.style.display = 'block';
         modalHost.style.pointerEvents = 'auto';
         renderShadow(modalShadow, true);
       }
