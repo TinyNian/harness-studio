@@ -137,7 +137,9 @@
     host.setAttribute('data-hs-popover-host', '1');
     host.setAttribute('data-hs-module', id);
     const baseZ = Number(opts.zBase) || (layer === 'widget' ? Z_BASE_WIDGET : Z_BASE_PANEL);
-    host.style.cssText = opts.hostCssText || `position:fixed;inset:0;z-index:${baseZ};pointer-events:none;`;
+    // 遵循 macOS Electron 顶栏拖动区铁律：宿主容器使用 0x0 零尺寸锚点，绝不用 inset:0 铺满视口，
+    // 避免 pointer-events:none 的全屏层吞掉标题栏 -webkit-app-region:drag 的拖拽与双击放大缩小。
+    host.style.cssText = opts.hostCssText || `position:fixed;top:0;left:0;width:0;height:0;overflow:visible;z-index:${baseZ};pointer-events:none;`;
     document.body.appendChild(host);
 
     const shadow = host.attachShadow({ mode: 'open' });

@@ -267,6 +267,24 @@ body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([cl
   background: transparent !important;
 }
 
+/* 侧栏左上角 New Session 主按钮：跟随当前套件色板（素白墨黑 / 春带彩淡紫 / 暗夜亮墨），避免被残留外部皮肤串色 */
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: var(--hs-ink-bg) !important;
+  color: var(--hs-on-ink) !important;
+  box-shadow: 0 2px 8px -4px rgba(27, 29, 34, .28) !important;
+  transition: filter .16s ease, transform .16s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) * {
+  color: var(--hs-on-ink) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):enabled:hover {
+  filter: brightness(1.08);
+}
+
 /* 侧栏会话行：胶囊悬停与实底选中态 */
 body[data-hs-theme="1"][data-theme-family="suite"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]) {
   border-radius: 999px !important;

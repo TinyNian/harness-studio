@@ -391,6 +391,24 @@ body[data-hs-theme="1"][data-theme-family="mochi"] :is([class$="_sidebarCol"],[c
   border-right: 1px solid var(--mochi-hair) !important;
 }
 
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) {
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: linear-gradient(180deg, var(--mochi-accent-2), var(--mochi-accent)) !important;
+  color: var(--mochi-send-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 6px 14px -6px var(--mochi-accent) !important;
+  transition: transform .36s var(--mochi-spring), filter .16s ease;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]) * {
+  color: var(--mochi-send-ink) !important;
+}
+
+body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_newSession"],[class*="_newSession "],[class^="_newSession_"],[class*=" _newSession_"]):enabled:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
 body[data-hs-theme="1"][data-theme-family="mochi"] [data-slot="sidebar"] :is([class$="_sessionRow"],[class*="_sessionRow "],[class^="_sessionRow_"],[class*=" _sessionRow_"]) {
   border-radius: 14px !important;
   transition: transform .36s var(--mochi-spring), background-color .16s ease, box-shadow .16s ease;

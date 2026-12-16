@@ -269,3 +269,32 @@ test('client/client.js 正确通过 window.__ModuleLoader__.load 注册 dsh-harn
   // 触发 dispose 清理无报错
   for (const d of disposers) d()
 })
+
+test('回归防线：顶栏拖拽区不被全屏透明层遮挡且素白/麻薯皮肤显式覆写 New Session 并隔离 spring-jade', () => {
+  const popoverSrc = readFileSync(join(PLUGIN_ROOT, 'client', 'src', 'popover-manager.js'), 'utf8')
+  assert.ok(
+    popoverSrc.includes('width:0;height:0;overflow:visible'),
+    'popover-manager createHost 必须使用 0x0 零尺寸锚点，避免吞掉 macOS Electron 顶栏拖拽与双击缩放',
+  )
+  assert.ok(
+    !popoverSrc.includes('position:fixed;inset:0;z-index:${baseZ};pointer-events:none;'),
+    'popover-manager createHost 不得使用 inset:0 全屏覆盖层',
+  )
+
+  const settingsSrc = readFileSync(join(PLUGIN_ROOT, 'client', 'src', 'studio-settings.js'), 'utf8')
+  assert.ok(
+    settingsSrc.includes("modalHost.style.display = 'none'"),
+    'studio-settings 关闭模态弹窗时必须 display:none，避免空全屏层残留遮挡顶栏',
+  )
+
+  const suiteCss = readFileSync(join(PLUGIN_ROOT, 'client', 'themes', 'dsh-suite.css'), 'utf8')
+  const mochiCss = readFileSync(join(PLUGIN_ROOT, 'client', 'themes', 'dsh-mochi.css'), 'utf8')
+  assert.ok(suiteCss.includes('_newSession'), 'dsh-suite.css 必须显式覆写侧栏 _newSession 按钮样式')
+  assert.ok(mochiCss.includes('_newSession'), 'dsh-mochi.css 必须显式覆写侧栏 _newSession 按钮样式')
+
+  const themeModSrc = readFileSync(join(PLUGIN_ROOT, 'client', 'modules', 'harness-theme.js'), 'utf8')
+  assert.ok(
+    themeModSrc.includes('pauseExternalSpringJade') && themeModSrc.includes('restoreExternalSpringJade'),
+    'harness-theme.js 必须包含独立 @local/spring-jade 暂停与恢复逻辑，防止素白皮肤下串色',
+  )
+})
