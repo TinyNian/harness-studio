@@ -77,7 +77,7 @@ function stopModule(moduleId) {
     if (!proc || proc.killed || proc.exitCode !== null) continue;
     try { proc.kill('SIGTERM'); } catch {}
     setTimeout(() => {
-      if (proc.exitCode === null && !proc.killed) {
+      if (proc.exitCode === null && proc.signalCode === null) {
         try { proc.kill('SIGKILL'); } catch {}
       }
     }, 3000);

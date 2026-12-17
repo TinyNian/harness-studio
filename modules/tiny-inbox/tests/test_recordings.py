@@ -213,6 +213,191 @@ class RecordingChannelTests(unittest.TestCase):
         self.assertEqual(res["added"], 1)
         self.assertEqual(res["uids"], ["rec:getnote:new_1"])
 
+    def test_asr_fuzzy_owner_assignee_fix_and_today_integration(self) -> None:
+        item = {
+            "id": "meeting_asr_01",
+            "provider": "getnote",
+            "provider_label": "得到大脑",
+            "note_type": "meeting",
+            "title": "产品体验梳理与运营规划讨论",
+            "ts": time.time() - 86400 * 3,
+            "summary": (
+                "### 📑 智能总结\n\n"
+                "#### 录音信息\n"
+                "- **录音时间**：2026-12-08 10:33:56 ～ 2026-12-08 11:18:45\n"
+                "- **时长**：约 44 分钟\n"
+                "- **参与人数**：约 5 人\n\n"
+                "#### 录音总结\n"
+                "核心结论：先打磨初见沉浸感再放量。\n\n"
+                "#### 待办事项\n"
+                "- 运营负责人：本周把 1.0 推到小红书内测\n"
+                "- Tany：负责固定位置文案，去掉 AI 味\n"
+                "- Tany：下午对完后告知运营负责人结果\n"
+                "- Toby：配合整理相关资料\n"
+                "- 大家确认下周五复盘时间\n"
+            ),
+            "transcript": "Tany 说固定位置文案不能有 AI 味。",
+        }
+        res = inbox_recordings.ingest_recordings([item], owner_aliases=["Tiny"])
+        self.assertEqual(res["added"], 1)
+        self.assertEqual(res["auto_todos"], 2)
+
+        td = inbox_threads.get_thread("rec:rec:getnote:meeting_asr_01")
+        assert td is not None
+        rec = td["messages"][0]["recording"]
+        # 自动从 summary 兜底提取时长和人数，并清洗头部重复元数据
+        self.assertEqual(rec["duration_sec"], 44 * 60)
+        self.assertEqual(rec["duration_label"], "44 分钟")
+        self.assertEqual(rec["participant_count"], 5)
+        self.assertNotIn("录音信息", rec["summary_display_md"])
+        self.assertIn("核心结论", rec["summary_display_md"])
+
+        by_title = {t["title"]: t for t in rec["tasks"]}
+        # 运营负责人不再被错切成长句
+        op_task = by_title["运营负责人：本周把 1.0 推到小红书内测"]
+        self.assertEqual(op_task["assignee"], "运营负责人")
+        self.assertEqual(op_task["relevance"], "other")
+        # Tany 通过 1 字符首尾一致模糊匹配命中 Tiny，而 Toby 不会被误杀
+        tany_1 = by_title["Tany：负责固定位置文案，去掉 AI 味"]
+        tany_2 = by_title["Tany：下午对完后告知运营负责人结果"]
+        toby = by_title["Toby：配合整理相关资料"]
+        rev = by_title["大家确认下周五复盘时间"]
+        self.assertEqual(tany_1["relevance"], "direct")
+        self.assertEqual(tany_2["relevance"], "direct")
+        self.assertEqual(toby["relevance"], "other")
+        self.assertEqual(rev["relevance"], "review")
+
+        # 逐条展开进「今天 / 小念待办」的 carry，review 进 maybe，counts.todos_open 准确计 2 条
+        counts = inbox_store.get_counts()
+        self.assertEqual(counts["todos_open"], 2)
+        today = inbox_threads.build_today("today")
+        rec_todos = [x for x in (today["carry"] + today["todos"]) if x["kind"] == "recording"]
+        self.assertEqual(len(rec_todos), 2)
+        rec_maybes = [x for x in today["maybe"] if x["kind"] == "recording"]
+        self.assertEqual(len(rec_maybes), 1)
+
+        # 单条勾选完成后 todos_open 减 1，另一条仍未完成
+        done_res = inbox_recordings.toggle_recording_task_done("rec:getnote:meeting_asr_01", tany_1["id"], done=True)
+        self.assertTrue(done_res["ok"])
+        self.assertEqual(inbox_store.get_counts()["todos_open"], 1)
+
+        # 忽略待确认任务后不再出现在 maybe
+        dis_res = inbox_recordings.dismiss_recording_task("rec:getnote:meeting_asr_01", rev["id"])
+        self.assertTrue(dis_res["ok"])
+        today2 = inbox_threads.build_today("today")
+        self.assertEqual([x for x in today2["maybe"] if x["kind"] == "recording"], [])
+
+    def test_group_meeting_note_backfill_and_manual_collect(self) -> None:
+        now = time.time()
+        # 1. 准备本地共享目录模拟坚果云里的完整纪要与清洗后录音
+        shared_root = Path(self._tmp.name) / "shared_drive"
+        meeting_dir = shared_root / "00_team" / "12-15-AI工作流分享"
+        meeting_dir.mkdir(parents=True, exist_ok=True)
+        (meeting_dir / "会议纪要.md").write_text(
+            "# 组织智能与 AI 工作流实战分享\n\n核心结论：统一团队工作流打包机制。\n",
+            encoding="utf-8",
+        )
+        (meeting_dir / "清洗后录音.md").write_text(
+            "主持人：今天大家一起对齐 AI 工作流打包规范。\nTiny：我来负责整理视频和 UI 工作流。",
+            encoding="utf-8",
+        )
+        inbox_recordings.update_recordings_config({"owner_aliases": ["Tiny"], "shared_roots": [str(shared_root)]})
+
+        # 2. 写入 3 条群聊消息：1 条带目录+Get笔记链接+TODO 的纪要，1 条带下一步分工的纪要，1 条普通群聊（不应被误判）
+        inbox_store.upsert_messages(
+            [
+                {
+                    "uid": "lark:om_note_1",
+                    "source": "lark",
+                    "account": "feishu",
+                    "channel": "群聊:产品研发群",
+                    "chat_id": "oc_demo_group",
+                    "message_id": "om_note_1",
+                    "sender_name": "小李",
+                    "sender_id": "ou_demo_1",
+                    "sender_type": "user",
+                    "subject": "",
+                    "content": (
+                        "@_all\n\n今天下午（12-15）的《组织智能与 AI 工作流实战分享》会议纪要和清洗后录音已上传至坚果云：\n"
+                        "00_team/12-15-AI工作流分享/\n"
+                        "Get 笔记原声与原文：https://biji.com/note/share_note/demoNoteShare01\n\n"
+                        "本次会议 TODO：\n"
+                        "1. 小明：把开源仓库安装说明发群里。\n"
+                        "2. Tiny：把最新版视频工作流与 UI 工作流打包成团队角色。\n"
+                    ),
+                    "msg_type": "text",
+                    "sent_at": inbox_recordings._fmt_ts(now - 3600),
+                    "received_ts": now - 3600,
+                },
+                {
+                    "uid": "lark:om_note_2",
+                    "source": "lark",
+                    "account": "feishu",
+                    "channel": "群聊:产品研发群",
+                    "chat_id": "oc_demo_group",
+                    "message_id": "om_note_2",
+                    "sender_name": "小红",
+                    "sender_id": "ou_demo_2",
+                    "sender_type": "user",
+                    "subject": "",
+                    "content": (
+                        "@_all\n\n今天下午《产品定位与初见方案》的会议纪要已整理好并同步：\n\n"
+                        "核心要点速览：\n"
+                        "- 产品形态：卡片聚合作为统一载体\n"
+                        "- 下一步分工：Tiny 探索角色形象与初见原型；阿强重构聊天体验\n"
+                    ),
+                    "msg_type": "text",
+                    "sent_at": inbox_recordings._fmt_ts(now - 1800),
+                    "received_ts": now - 1800,
+                },
+                {
+                    "uid": "lark:om_chat_normal",
+                    "source": "lark",
+                    "account": "feishu",
+                    "channel": "群聊:产品研发群",
+                    "chat_id": "oc_demo_group",
+                    "message_id": "om_chat_normal",
+                    "sender_name": "小红",
+                    "sender_id": "ou_demo_2",
+                    "sender_type": "user",
+                    "subject": "",
+                    "content": "@小李 帮大家对齐一下测试集，这两点我们明天下午一起看下，前面会议纪要里提过一句。",
+                    "msg_type": "text",
+                    "sent_at": inbox_recordings._fmt_ts(now - 900),
+                    "received_ts": now - 900,
+                },
+            ]
+        )
+
+        # 3. 执行 7 天回扫：精准命中前 2 条，不误杀第 3 条普通群聊，且自动读取本地完整纪要和清洗后录音
+        bf = inbox_recordings.backfill_group_recordings(days=7)
+        self.assertTrue(bf["ok"])
+        self.assertEqual(bf["added"], 2)
+        self.assertEqual(bf["auto_todos"], 2)
+
+        td1 = inbox_threads.get_thread("rec:rec:feishu_group_note:group_msg_om_note_1")
+        assert td1 is not None
+        rec1 = td1["messages"][0]["recording"]
+        self.assertEqual(rec1["title"], "组织智能与 AI 工作流实战分享")
+        self.assertEqual(rec1["source_url"], "https://biji.com/note/share_note/demoNoteShare01")
+        self.assertIn("统一团队工作流打包机制", rec1["summary_md"])
+        self.assertIn("视频和 UI 工作流", rec1["transcript"])
+
+        td2 = inbox_threads.get_thread("rec:rec:feishu_group_note:group_msg_om_note_2")
+        assert td2 is not None
+        rec2 = td2["messages"][0]["recording"]
+        self.assertTrue(any("Tiny 探索角色形象与初见原型" in t["title"] and t["added_to_todo"] for t in rec2["tasks"]))
+
+        # 4. 重复回扫幂等不新增重复记录
+        bf2 = inbox_recordings.backfill_group_recordings(days=7)
+        self.assertEqual(bf2["added"], 0)
+
+        # 5. 手动收入普通群消息为录音纪要
+        col = inbox_recordings.collect_messages_as_recording(["lark:om_chat_normal"], title="测试集对齐记录")
+        self.assertTrue(col["ok"])
+        self.assertEqual(col["added"], 1)
+        self.assertEqual(col["title"], "测试集对齐记录")
+
 
 if __name__ == "__main__":
     unittest.main()

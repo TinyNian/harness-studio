@@ -858,6 +858,11 @@ export function createRpcRouter(deps = {}) {
       case 'recordings_ingest': return call('POST', '/api/recordings/ingest', null, p, 45000);
       case 'recordings_extract_url': return call('POST', '/api/recordings/extract-url', null, p, 45000);
       case 'recordings_task_todo': return call('POST', '/api/recordings/task-todo', null, p);
+      case 'recordings_task_done': return call('POST', '/api/recordings/task-done', null, p);
+      case 'recordings_task_dismiss': return call('POST', '/api/recordings/task-dismiss', null, p);
+      case 'recordings_reanalyze': return call('POST', '/api/recordings/reanalyze', null, p, 30000);
+      case 'recordings_backfill_group': return call('POST', '/api/recordings/backfill-group', null, p, 45000);
+      case 'recordings_collect_msg': return call('POST', '/api/recordings/collect-msg', null, p, 30000);
       case 'recordings_markdown':
         return call('GET', `/api/recordings/${encodeURIComponent(String(p.uid || ''))}/markdown`, {
           transcript: p.transcript ? '1' : '0',
