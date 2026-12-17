@@ -49,6 +49,8 @@ PROVIDER_LABELS = {
     "getnote": "得到大脑",
     "feishu_minutes": "飞书妙记",
     "feishu_group_link": "飞书群录音",
+    "feishu_group_note": "群会议纪要",
+    "feishu_group_getnote": "群笔记链接",
 }
 
 FEISHU_MINUTE_URL_RE = re.compile(
@@ -68,11 +70,11 @@ _TODO_SECTION_RE = re.compile(
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 _LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+•]|\d+[.、)])\s*(?:\[(?P<done>[ xX✓✔])\]\s*)?(?P<body>.+)$")
 _ASSIGNEE_EXPLICIT_RE = re.compile(
-    r"(?:负责人|执行人|跟进人|责任人|owner|assignee)\s*[:：]\s*([^\s,，;；。()（）/|]+)",
+    r"(?:^|[\s(（【\[,，;；])(?:负责人|执行人|跟进人|责任人|owner|assignee)\s*[:：]\s*([A-Za-z][A-Za-z0-9_.-]{1,20}|[\u4e00-\u9fa5]{1,5})(?=$|[\s,，;；。()（）/|])",
     re.I,
 )
 _ASSIGNEE_LEADING_RE = re.compile(
-    r"^(?:@|【|\[)?([A-Za-z][A-Za-z0-9_.-]{1,24}|[\u4e00-\u9fa5]{2,6})(?:】|\])?\s*(?:[:：]|负责|跟进|处理|确认|整理|输出|对接|联系|推动|提交|安排|补充|完成)"
+    r"^(?:@|【|\[)?([A-Za-z][A-Za-z0-9_.-]{1,24}|[\u4e00-\u9fa5]{2,4}(?:负责人|同学|老师|总监|经理|等)?|[\u4e00-\u9fa5]{2,5})(?:】|\])?\s*(?:[:：]|负责|跟进|处理|确认|整理|输出|对接|联系|推动|提交|安排|补充|完成)"
 )
 _DUE_RE = re.compile(
     r"(?:截止|时间|deadline|due)\s*[:：]\s*([^\s,，;；。()（）]+)|(\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?|\d{1,2}月\d{1,2}日|本周[一二三四五六日末]?|下周[一二三四五六日末]?|明天|后天|今天|月底前)",
@@ -230,6 +232,8 @@ def update_recordings_config(patch: dict[str, Any]) -> dict[str, Any]:
                 state["poll_interval_sec"] = max(30, min(3600, int(patch["poll_interval_sec"])))
         if isinstance(patch.get("owner_aliases"), list):
             state["owner_aliases"] = [str(x).strip() for x in patch["owner_aliases"] if str(x).strip()][:20]
+        if isinstance(patch.get("shared_roots"), list):
+            state["shared_roots"] = [str(x).strip() for x in patch["shared_roots"] if str(x).strip()][:10]
         if isinstance(patch.get("providers"), dict):
             for pid, pcfg in patch["providers"].items():
                 if pid not in state["providers"] or not isinstance(pcfg, dict):
@@ -332,11 +336,29 @@ def _extract_todos_from_markdown(summary_md: str) -> list[dict[str, Any]]:
             in_todo_sec = True
             todo_heading_level = 6
             continue
+        # 支持纯文本小标题行（如「本次会议 TODO：」「会议待办：」）
+        if len(line) <= 28 and re.search(r"[:：]\s*$", line) and _TODO_SECTION_RE.search(line) and not _LIST_ITEM_RE.match(line):
+            in_todo_sec = True
+            todo_heading_level = 6
+            continue
         lm = _LIST_ITEM_RE.match(line)
-        if lm and (in_todo_sec or lm.group("done") is not None):
+        if lm:
             body = _strip_md_inline(lm.group("body"))
-            if len(body) >= 3:
-                items.append({"title": body, "done": (lm.group("done") or "").strip() not in ("",)})
+            # 支持「- 下一步分工：Tiny 探索...；看门重构...」按分号拆出独立待办
+            m_split = re.match(r"^(?:下一步分工|后续分工|任务分工|行动项|下一步|待办)\s*[:：]\s*(.+)$", body)
+            if m_split:
+                for seg in re.split(r"[;；]\s*", m_split.group(1)):
+                    seg_clean = seg.strip(" 。；;")
+                    if len(seg_clean) >= 4:
+                        items.append({"title": seg_clean, "done": False})
+                continue
+            if in_todo_sec or lm.group("done") is not None:
+                if len(body) >= 3:
+                    items.append({"title": body, "done": (lm.group("done") or "").strip() not in ("",)})
+            continue
+        # 离开纯文本待办小节（遇到非列表的普通长段结尾提示）
+        if in_todo_sec and todo_heading_level == 6 and len(line) >= 8 and not re.match(r"^\s", raw_line):
+            in_todo_sec = False
     return items
 
 
@@ -389,6 +411,75 @@ def _parse_task_fields(raw_item: Any) -> dict[str, Any] | None:
     return {"title": title[:260], "assignee": assignee[:40], "due": due[:40], "done": done}
 
 
+def _edit_distance_le1(a: str, b: str) -> bool:
+    """判断两个等长英文词是否仅相差 1 个字符（用于 ASR 听写错字如 Tany vs Tiny）。"""
+    if len(a) != len(b) or len(a) < 3:
+        return False
+    if a[0] != b[0] or a[-1] != b[-1]:
+        return False
+    diff = sum(1 for x, y in zip(a, b) if x != y)
+    return diff == 1
+
+
+def _extract_meta_from_summary(summary_md: str) -> tuple[int, int]:
+    """当原平台未返回结构化时长/人数时，从总结里的「录音信息」兜底提取。"""
+    dur_sec = 0
+    p_count = 0
+    head = (summary_md or "")[:1200]
+    m_hm = re.search(r"时长\s*\*?\*?\s*[:：]\s*约?\s*(\d+)\s*(?:小时|h)\s*(\d+)?\s*(?:分钟|分|min)?", head, re.I)
+    if m_hm:
+        dur_sec = int(m_hm.group(1)) * 3600 + int(m_hm.group(2) or 0) * 60
+    else:
+        m_m = re.search(r"时长\s*\*?\*?\s*[:：]\s*约?\s*(\d+)\s*(?:分钟|分|min)", head, re.I)
+        if m_m:
+            dur_sec = int(m_m.group(1)) * 60
+    m_p = re.search(r"参与人数\s*\*?\*?\s*[:：]\s*约?\s*(\d+)\s*人", head)
+    if m_p:
+        p_count = int(m_p.group(1))
+    return dur_sec, p_count
+
+
+def clean_summary_for_display(summary_md: str) -> str:
+    """去掉原平台总结头部重复的「录音信息」元数据块与装饰性 emoji 标题，只保留实质纪要。"""
+    text = _clean_md_text(summary_md)
+    if not text:
+        return ""
+    lines = text.splitlines()
+    out: list[str] = []
+    skip_meta_block = False
+    meta_level = 0
+    for idx, line in enumerate(lines):
+        s = line.strip()
+        hm = _HEADING_RE.match(s)
+        if hm:
+            lvl = len(hm.group(1))
+            htext = re.sub(r"^[\U0001F300-\U0001FAFF\u2600-\u27BF\s]+", "", hm.group(2)).strip()
+            if re.match(r"^(?:录音信息|会议信息|基本信息)$", htext):
+                skip_meta_block = True
+                meta_level = lvl
+                continue
+            if skip_meta_block and lvl <= meta_level:
+                skip_meta_block = False
+            if idx < 4 and re.match(r"^(?:智能总结|录音总结|会议总结)$", htext):
+                # 顶部自带的总标题与外层区块标题重复，跳过
+                continue
+            out.append(f"{hm.group(1)} {htext}")
+            continue
+        if skip_meta_block:
+            if not s or _LIST_ITEM_RE.match(s) or re.match(r"^!\[.*\]\(.*\)$", s):
+                continue
+            skip_meta_block = False
+        # 跳过头部零散的纯元数据列表行
+        if len(out) < 3 and _LIST_ITEM_RE.match(s):
+            body = _strip_md_inline(_LIST_ITEM_RE.match(s).group("body"))
+            if re.match(r"^(?:录音时间|时长|参与人数|内容类型|会议时间)\s*[:：]", body):
+                continue
+        out.append(line)
+    cleaned = "\n".join(out).strip()
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned or text
+
+
 def _classify_task_relevance(
     task: dict[str, Any],
     *,
@@ -401,19 +492,38 @@ def _classify_task_relevance(
     title_low = title.lower()
     assignee_low = assignee.lower()
 
-    def _matches_owner(text_low: str) -> bool:
+    def _matches_owner(text_low: str) -> str:
         if not text_low:
-            return False
+            return ""
         for name in owner_names:
             nl = name.lower()
             if len(nl) >= 2 and nl in text_low:
-                return True
-        return False
+                return name
+        return ""
+
+    def _fuzzy_owner(text: str) -> tuple[str, str]:
+        if not text:
+            return "", ""
+        latin_owners = [n for n in owner_names if re.fullmatch(r"[A-Za-z]{3,20}", n)]
+        if not latin_owners:
+            return "", ""
+        for token in re.findall(r"[A-Za-z]{3,20}", text):
+            tl = token.lower()
+            for owner in latin_owners:
+                if _edit_distance_le1(tl, owner.lower()):
+                    return owner, token
+        return "", ""
 
     if _matches_owner(assignee_low) or assignee in {"我", "本人", "自己"}:
         return "direct", f"指派给 {assignee or (owner_names[0] if owner_names else '你')}"
+    fuzzy_owner, raw_tok = _fuzzy_owner(assignee)
+    if fuzzy_owner:
+        return "direct", f"语音识别疑似「{fuzzy_owner}」（原文 {raw_tok}）"
     if _matches_owner(title_low):
         return "direct", "任务内容直接提到你"
+    fuzzy_owner2, raw_tok2 = _fuzzy_owner(title)
+    if fuzzy_owner2:
+        return "direct", f"语音识别疑似提到「{fuzzy_owner2}」（原文 {raw_tok2}）"
     if re.search(r"(?:^|[\s，,])(?:我来|我负责|我这边|我自己|需要我)", title):
         return "direct", "任务涉及你本人跟进"
     if assignee and assignee not in {"大家", "全员", "团队", "所有人", "待定", "未定"}:
@@ -453,8 +563,13 @@ def clean_recording_payload(
         if s and s not in participants:
             participants.append(s)
 
+    fb_dur, fb_pcount = _extract_meta_from_summary(summary_md)
+    if duration_sec <= 0 and fb_dur > 0:
+        duration_sec = fb_dur
+    participant_count = len(participants) or int(item.get("participant_count") or 0) or fb_pcount
+
     note_type = str(item.get("note_type") or item.get("recording_type") or "").strip()
-    is_solo = note_type in {"audio", "local_audio", "recorder_audio", "recorder_flash_audio"} and len(participants) <= 1
+    is_solo = note_type in {"audio", "local_audio", "recorder_audio", "recorder_flash_audio"} and participant_count <= 1
     owner_names = _owner_names(owner_aliases)
 
     # 合并原平台待办与总结 Markdown 里出现的待办段落并去重
@@ -510,7 +625,9 @@ def clean_recording_payload(
         "duration_sec": duration_sec,
         "duration_label": _fmt_duration(duration_sec),
         "participants": participants[:30],
+        "participant_count": participant_count,
         "summary_md": summary_md[:30000],
+        "summary_display_md": clean_summary_for_display(summary_md)[:30000],
         "highlights": highlights,
         "tasks": tasks[:60],
         "chapters": chapters[:40],
@@ -843,6 +960,200 @@ def promote_recording_task_to_todo(uid: str, task_id: str) -> dict[str, Any]:
     with contextlib.suppress(OSError):
         _append_recording_todos_to_file(uid, rec_title, [target], row["sent_at"] or _fmt_ts(time.time()))
     return {"ok": True, "uid": uid, "task": target, "recording": rec}
+
+
+def parse_recording_task_uid(composite_uid: str) -> tuple[str, str]:
+    """拆分合成待办 uid（rec:provider:id#task_id）为 (rec_uid, task_id)；非录音任务返回 ('', '')。"""
+    s = str(composite_uid or "").strip()
+    if s.startswith("rec:") and "#" in s:
+        rec_uid, task_id = s.rsplit("#", 1)
+        if rec_uid and task_id:
+            return rec_uid, task_id
+    return "", ""
+
+
+def _sync_recording_row_todo_fields(conn: sqlite3.Connection, uid: str, rec: dict[str, Any], rec_title: str) -> None:
+    tasks = rec.get("tasks") if isinstance(rec.get("tasks"), list) else []
+    added_tasks = [t for t in tasks if t.get("added_to_todo")]
+    review_tasks = [t for t in tasks if t.get("relevance") == "review" and not t.get("added_to_todo") and not t.get("dismissed")]
+    todo_added = 1 if added_tasks else 0
+    todo_done = 1 if (added_tasks and all(bool(t.get("done")) for t in added_tasks)) else 0
+    todo_done_ts = time.time() if todo_done else 0
+    if added_tasks:
+        open_titles = [t["title"] for t in added_tasks if not t.get("done")] or [t["title"] for t in added_tasks]
+        task_title = open_titles[0][:60] if len(added_tasks) == 1 else f"{rec_title[:28]}：{open_titles[0][:26]}等 {len(added_tasks)} 项"
+        task_summary = "；".join(t["title"] for t in added_tasks[:5])[:400]
+        triage = "task_logged"
+        maybe_note = ""
+    elif review_tasks:
+        task_title = ""
+        task_summary = ""
+        triage = "maybe_related"
+        maybe_note = f"录音「{rec_title[:36]}」中识别出 {len(review_tasks)} 条待确认任务"
+    else:
+        task_title = ""
+        task_summary = ""
+        triage = ""
+        maybe_note = ""
+    conn.execute(
+        """
+        UPDATE messages
+        SET raw_json = ?, todo_added = ?, todo_done = ?, todo_done_ts = ?,
+            triage = ?, task_title = ?, task_summary = ?, maybe_note = ?
+        WHERE uid = ?
+        """,
+        (
+            json.dumps(rec, ensure_ascii=False),
+            todo_added,
+            todo_done,
+            todo_done_ts,
+            triage,
+            task_title,
+            task_summary,
+            maybe_note,
+            uid,
+        ),
+    )
+
+
+def toggle_recording_task_done(uid: str, task_id: str, done: bool = True) -> dict[str, Any]:
+    """将录音内单条待办标记完成或改回未完成，同步回写行级状态。"""
+    inbox_store.init_db()
+    conn = inbox_store.connect_db()
+    try:
+        row = conn.execute(
+            "SELECT uid, subject, raw_json FROM messages WHERE uid = ? AND source = 'recording'",
+            (uid,),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "error": "找不到这条录音记录"}
+        try:
+            rec = json.loads(row["raw_json"] or "{}")
+        except json.JSONDecodeError:
+            rec = {}
+        tasks = rec.get("tasks") if isinstance(rec.get("tasks"), list) else []
+        target = next((t for t in tasks if str(t.get("id")) == str(task_id)), None)
+        if not target:
+            return {"ok": False, "error": "找不到对应任务项"}
+        target["done"] = bool(done)
+        target["done_ts"] = time.time() if done else 0
+        if not target.get("added_to_todo"):
+            target["added_to_todo"] = True
+        rec_title = rec.get("title") or row["subject"] or "录音"
+        _sync_recording_row_todo_fields(conn, uid, rec, rec_title)
+        conn.commit()
+        return {"ok": True, "uid": uid, "task_id": task_id, "done": bool(done), "recording": rec}
+    finally:
+        conn.close()
+
+
+def dismiss_recording_task(uid: str, task_id: str) -> dict[str, Any]:
+    """将录音内待确认任务标为「不用管」，不再出现在小念待办「可能与你有关」里。"""
+    inbox_store.init_db()
+    conn = inbox_store.connect_db()
+    try:
+        row = conn.execute(
+            "SELECT uid, subject, raw_json FROM messages WHERE uid = ? AND source = 'recording'",
+            (uid,),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "error": "找不到这条录音记录"}
+        try:
+            rec = json.loads(row["raw_json"] or "{}")
+        except json.JSONDecodeError:
+            rec = {}
+        tasks = rec.get("tasks") if isinstance(rec.get("tasks"), list) else []
+        target = next((t for t in tasks if str(t.get("id")) == str(task_id)), None)
+        if not target:
+            return {"ok": False, "error": "找不到对应任务项"}
+        target["dismissed"] = True
+        rec_title = rec.get("title") or row["subject"] or "录音"
+        _sync_recording_row_todo_fields(conn, uid, rec, rec_title)
+        conn.commit()
+        return {"ok": True, "uid": uid, "task_id": task_id, "recording": rec}
+    finally:
+        conn.close()
+
+
+def reanalyze_recordings(uid: str = "", *, write_todo_file: bool = True) -> dict[str, Any]:
+    """按最新清洗规则与称呼别名，重新整理已有录音的时长/人数、展示摘要与待办归属（保留已勾选与忽略状态）。"""
+    inbox_store.init_db()
+    conn = inbox_store.connect_db()
+    updated = 0
+    new_todos = 0
+    try:
+        if uid:
+            rows = conn.execute(
+                "SELECT uid, subject, sent_at, raw_json FROM messages WHERE uid = ? AND source = 'recording'",
+                (uid,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT uid, subject, sent_at, raw_json FROM messages WHERE source = 'recording' AND archived = 0"
+            ).fetchall()
+        for row in rows:
+            try:
+                old_rec = json.loads(row["raw_json"] or "{}")
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(old_rec, dict) or old_rec.get("pending_auth"):
+                continue
+            old_tasks = {str(t.get("id") or ""): t for t in (old_rec.get("tasks") or []) if isinstance(t, dict)}
+            rebuilt = clean_recording_payload(
+                {
+                    "id": old_rec.get("id"),
+                    "provider": old_rec.get("provider"),
+                    "provider_label": old_rec.get("provider_label"),
+                    "note_type": old_rec.get("note_type"),
+                    "title": old_rec.get("title") or row["subject"],
+                    "ts": old_rec.get("ts"),
+                    "recorded_at": old_rec.get("recorded_at") or row["sent_at"],
+                    "duration_sec": old_rec.get("duration_sec") or 0,
+                    "participants": old_rec.get("participants") or [],
+                    "participant_count": old_rec.get("participant_count") or 0,
+                    "summary_md": old_rec.get("summary_md") or "",
+                    "transcript": old_rec.get("transcript") or "",
+                    "chapters": old_rec.get("chapters") or [],
+                    "url": old_rec.get("source_url") or "",
+                    "origin_channel": old_rec.get("origin_channel") or "",
+                    "origin_sender": old_rec.get("origin_sender") or "",
+                    "origin_uid": old_rec.get("origin_uid") or "",
+                    "todos": [t.get("title") for t in (old_rec.get("tasks") or []) if isinstance(t, dict) and t.get("title")],
+                }
+            )
+            newly_direct: list[dict[str, Any]] = []
+            for tk in rebuilt.get("tasks") or []:
+                prev = old_tasks.get(str(tk["id"]))
+                if prev:
+                    if prev.get("done"):
+                        tk["done"] = True
+                        tk["done_ts"] = prev.get("done_ts") or 0
+                    if prev.get("dismissed"):
+                        tk["dismissed"] = True
+                    if prev.get("added_to_todo"):
+                        tk["added_to_todo"] = True
+                        if tk.get("relevance") != "direct":
+                            tk["relevance"] = "direct"
+                            tk["reason"] = prev.get("reason") or "已加入待办"
+                    elif tk.get("added_to_todo"):
+                        newly_direct.append(tk)
+                elif tk.get("added_to_todo"):
+                    newly_direct.append(tk)
+
+            rec_title = rebuilt.get("title") or row["subject"] or "录音"
+            _sync_recording_row_todo_fields(conn, row["uid"], rebuilt, rec_title)
+            updated += 1
+            if newly_direct:
+                new_todos += len(newly_direct)
+                if write_todo_file:
+                    with contextlib.suppress(OSError):
+                        _append_recording_todos_to_file(
+                            row["uid"], rec_title, newly_direct, rebuilt.get("recorded_at") or row["sent_at"] or _fmt_ts(time.time())
+                        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "updated": updated, "new_todos": new_todos}
 
 
 def get_recording_markdown(uid: str, *, include_transcript: bool = False) -> dict[str, Any]:
@@ -1359,7 +1670,21 @@ def sync_all_recordings(*, provider: str = "all", force: bool = False, include_l
     }
 
 
-# ───────── 飞书群聊链接提取 & 手动链接提取 ─────────
+# ───────── 飞书群聊链接、文字会议纪要捕获 & 近 N 天回扫 & 手动收入 ─────────
+
+_GROUP_NOTE_HEAD_RE = re.compile(
+    r"(?:会议纪要|会议记录|录音纪要|会议总结|复盘纪要|录音总结|会后纪要|会议备忘)",
+    re.I,
+)
+_GROUP_NOTE_SIGNAL_RE = re.compile(
+    r"(?:已整理|已上传|已同步|核心要点|本次会议\s*(?:TODO|待办)|会议\s*TODO|下一步分工|行动项|清洗后录音|坚果云|《[^》]{3,50}》)",
+    re.I,
+)
+_REL_PATH_RE = re.compile(
+    r"(?:^|[\s：:（(])([A-Za-z0-9_\u4e00-\u9fa5.-]+(?:/[A-Za-z0-9_\u4e00-\u9fa5 .()（）《》、·+-]+)+(?:\.md|/)?)",
+    re.M,
+)
+
 
 def extract_feishu_minute_links(text: str) -> list[tuple[str, str]]:
     """返回 [(minute_token, url), ...] 去重列表。"""
@@ -1373,12 +1698,236 @@ def extract_feishu_minute_links(text: str) -> list[tuple[str, str]]:
     return out
 
 
+def extract_getnote_links(text: str) -> list[tuple[str, str]]:
+    """返回 [(note_id, url), ...] 去重列表（含 share_note 公开链接）。"""
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for m in GETNOTE_URL_RE.finditer(text or ""):
+        nid = m.group(1)
+        if nid not in seen:
+            seen.add(nid)
+            out.append((nid, m.group(0)))
+    return out
+
+
+def _strip_leading_mentions(text: str) -> str:
+    s = str(text or "").strip()
+    while True:
+        nxt = re.sub(r"^(?:@[^\s]+\s*)+", "", s).strip()
+        if nxt == s:
+            break
+        s = nxt
+    return s
+
+
+def is_group_meeting_note(text: str) -> bool:
+    """高置信度判断一条群消息是否为文字会议纪要（避免误杀普通群聊）。"""
+    body = _strip_leading_mentions(text)
+    if len(body) < 70:
+        return False
+    head = body[:260]
+    if _GROUP_NOTE_HEAD_RE.search(head) and _GROUP_NOTE_SIGNAL_RE.search(body[:500]):
+        # 至少具备一定结构（标题书名号、列表项或 TODO/要点/路径之一）
+        list_lines = sum(1 for ln in body.splitlines() if _LIST_ITEM_RE.match(ln.strip()))
+        if list_lines >= 2 or "本次会议" in body or "核心要点" in body or "已上传" in head or "已整理" in head or "已同步" in head:
+            return True
+    return False
+
+
+def has_group_recording_candidate(text: str) -> bool:
+    """快速判断是否包含飞书妙记链接、Get笔记链接或群文字会议纪要。"""
+    if not text:
+        return False
+    return bool(
+        extract_feishu_minute_links(text)
+        or extract_getnote_links(text)
+        or is_group_meeting_note(text)
+    )
+
+
+def _discover_shared_roots() -> list[Path]:
+    """动态发现本机共享目录根（不硬编码个人绝对路径），供自动补充本地完整会议纪要 Markdown。"""
+    roots: list[Path] = []
+    seen: set[str] = set()
+
+    def _add(p: Path) -> None:
+        try:
+            rp = p.expanduser().resolve()
+        except OSError:
+            return
+        key = str(rp)
+        if key not in seen and rp.is_dir():
+            seen.add(key)
+            roots.append(rp)
+
+    state = load_recordings_state()
+    for custom in state.get("shared_roots") or []:
+        if custom:
+            _add(Path(str(custom)))
+
+    ws_env = os.environ.get("HARNESS_WORKSPACE_DIR", "").strip()
+    if ws_env:
+        _add(Path(ws_env))
+    hs_cfg = Path.home() / ".harness-studio" / "config.json"
+    if hs_cfg.is_file():
+        with contextlib.suppress(OSError, json.JSONDecodeError):
+            d = json.loads(hs_cfg.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and d.get("workspaceDir"):
+                _add(Path(str(d["workspaceDir"])))
+
+    nutstore = Path.home() / "Nutstore Files"
+    if nutstore.is_dir():
+        _add(nutstore)
+        with contextlib.suppress(OSError):
+            for child in sorted(nutstore.iterdir()):
+                if child.is_dir() and not child.name.startswith("."):
+                    _add(child)
+
+    for extra in (
+        Path.home() / "Documents",
+        Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs",
+        Path.home() / "Dropbox",
+        Path.home() / "OneDrive",
+    ):
+        _add(extra)
+    return roots
+
+
+def _load_local_shared_meeting_docs(text: str) -> tuple[str, str]:
+    """若群消息正文带有共享盘相对路径且本机已同步对应文件，安全读取 (summary_md, transcript)。"""
+    if not text:
+        return "", ""
+    cands: list[str] = []
+    for m in _REL_PATH_RE.finditer(text):
+        rel = m.group(1).strip().strip(".,;，。；）)】]")
+        if not rel or "://" in rel or rel.startswith(("http", "www.", "biji.com", "feishu.cn")):
+            continue
+        if rel not in cands:
+            cands.append(rel)
+    if not cands:
+        return "", ""
+
+    roots = _discover_shared_roots()
+    summary_md = ""
+    transcript = ""
+    for rel in cands[:6]:
+        clean_rel = rel.lstrip("/")
+        for root in roots:
+            try:
+                target = (root / clean_rel).resolve()
+                if not target.is_relative_to(root):
+                    continue
+            except OSError:
+                continue
+            if target.is_file() and target.suffix.lower() == ".md":
+                with contextlib.suppress(OSError):
+                    content = target.read_text(encoding="utf-8", errors="ignore").strip()
+                    if content and len(content) > len(summary_md):
+                        summary_md = content
+                # 同目录下尝试找清洗后录音
+                if not transcript:
+                    with contextlib.suppress(OSError):
+                        for sib in target.parent.iterdir():
+                            if sib.is_file() and sib.suffix.lower() == ".md" and sib != target and any(
+                                kw in sib.name for kw in ("录音", "原文", "转写", "transcript")
+                            ):
+                                tr = sib.read_text(encoding="utf-8", errors="ignore").strip()
+                                if tr:
+                                    transcript = tr
+                                    break
+                if summary_md:
+                    return summary_md, transcript
+            elif target.is_dir():
+                with contextlib.suppress(OSError):
+                    md_files = sorted(f for f in target.iterdir() if f.is_file() and f.suffix.lower() == ".md")
+                    for mf in md_files:
+                        name = mf.name
+                        if any(kw in name for kw in ("录音", "原文", "转写", "transcript")):
+                            if not transcript:
+                                transcript = mf.read_text(encoding="utf-8", errors="ignore").strip()
+                        elif any(kw in name for kw in ("纪要", "总结", "summary", "minutes")) or not summary_md:
+                            txt = mf.read_text(encoding="utf-8", errors="ignore").strip()
+                            if txt and len(txt) > len(summary_md):
+                                summary_md = txt
+                if summary_md or transcript:
+                    return summary_md, transcript
+    return summary_md, transcript
+
+
+def _extract_meeting_title(text: str, *, fallback_channel: str = "", fallback_date: str = "") -> str:
+    body = _strip_leading_mentions(text)
+    m_book = re.search(r"《([^》]{3,50})》", body[:320])
+    if m_book:
+        return m_book.group(1).strip()
+    for line in body.splitlines():
+        s = _strip_md_inline(re.sub(r"^#+\s*", "", line.strip()))
+        if len(s) >= 4 and not s.startswith(("http", "📂")):
+            return s[:56]
+    ch = re.sub(r"^(?:群聊|私聊)[:：]", "", fallback_channel or "").strip()
+    return f"{ch} 会议纪要 {fallback_date[:10]}".strip() or "群聊会议纪要"
+
+
+def build_recording_item_from_lark_msg(
+    msg: dict[str, Any],
+    *,
+    force: bool = False,
+    custom_title: str = "",
+) -> dict[str, Any] | None:
+    """将单条飞书群/私聊文字会议纪要（或手动收入的消息）转换为标准录音入库结构。"""
+    raw_content = str(msg.get("content") or "").strip()
+    if not raw_content:
+        return None
+    if not force and not is_group_meeting_note(raw_content):
+        return None
+
+    uid = str(msg.get("uid") or "").strip()
+    msg_id = str(msg.get("message_id") or "").strip() or hashlib.sha1(uid.encode("utf-8")).hexdigest()[:16]
+    channel = str(msg.get("channel") or "").strip()
+    sender = str(msg.get("sender_name") or "").strip()
+    ts = _parse_ts(msg.get("received_ts") or msg.get("sent_at"))
+    recorded_at = str(msg.get("sent_at") or _fmt_ts(ts))
+
+    gn_links = extract_getnote_links(raw_content)
+    fm_links = extract_feishu_minute_links(raw_content)
+    source_url = (gn_links[0][1] if gn_links else "") or (fm_links[0][1] if fm_links else "") or str(msg.get("link") or "")
+
+    local_summary, local_transcript = _load_local_shared_meeting_docs(raw_content)
+    clean_msg_body = _strip_leading_mentions(raw_content)
+
+    # 群消息正文里的 TODO 和本地完整纪要里的 TODO 合并保留
+    msg_todos = _extract_todos_from_markdown(clean_msg_body)
+    summary_md = local_summary or clean_msg_body
+    title = str(custom_title or "").strip() or _extract_meeting_title(
+        local_summary or clean_msg_body,
+        fallback_channel=channel,
+        fallback_date=recorded_at,
+    )
+
+    return {
+        "id": f"group_msg_{msg_id}",
+        "provider": "feishu_group_note",
+        "provider_label": "群会议纪要",
+        "note_type": "meeting",
+        "title": title,
+        "ts": ts,
+        "recorded_at": recorded_at,
+        "summary_md": summary_md,
+        "transcript": local_transcript,
+        "todos": msg_todos,
+        "url": source_url,
+        "origin_channel": re.sub(r"^(?:群聊|私聊)[:：]", "", channel).strip() or channel,
+        "origin_sender": sender,
+        "origin_uid": uid,
+    }
+
+
 def extract_recording_from_url(
     url: str,
     *,
     origin_channel: str = "",
     origin_sender: str = "",
     origin_uid: str = "",
+    context_text: str = "",
 ) -> dict[str, Any]:
     """根据粘贴或群聊提取到的飞书妙记 / Get笔记链接，自动拉取并结构化整理入库。"""
     clean_url = str(url or "").strip()
@@ -1426,54 +1975,212 @@ def extract_recording_from_url(
     gn_match = GETNOTE_URL_RE.search(clean_url)
     if gn_match:
         nid = gn_match.group(1)
+        full_url = gn_match.group(0)
         bin_path = _find_bin("getnote")
-        if not bin_path:
-            return {"ok": False, "error": "本机未安装 getnote CLI"}
-        if "share_note" in clean_url:
-            # 分享链接先保存到账号再读取，或提示需要数字 note_id
-            return {"ok": False, "error": "当前仅支持 Get笔记内部链接（biji.com/note/<数字ID>），或直接启用得到大脑自动同步"}
-        detail = _fetch_getnote_detail(bin_path, nid, _build_exec_env())
-        if not detail:
-            return {"ok": False, "error": "无法读取该 Get笔记，请确认得到大脑已登录且链接有效"}
-        detail["origin_channel"] = origin_channel
-        detail["origin_sender"] = origin_sender
-        detail["origin_uid"] = origin_uid
-        res = ingest_recordings([detail])
-        return {**res, "provider": "getnote", "title": detail["title"]}
+        if bin_path and "share_note" not in clean_url:
+            detail = _fetch_getnote_detail(bin_path, nid, _build_exec_env())
+            if detail:
+                detail["origin_channel"] = origin_channel
+                detail["origin_sender"] = origin_sender
+                detail["origin_uid"] = origin_uid
+                res = ingest_recordings([detail])
+                return {**res, "provider": "getnote", "title": detail["title"]}
+        # Get笔记公开分享链接或非本人账号笔记：先结合上下文收录，保留原链接可一键打开
+        clean_ctx = _strip_leading_mentions(context_text)
+        title = _extract_meeting_title(clean_ctx, fallback_channel=origin_channel) if clean_ctx else f"Get笔记分享（{nid[:8]}）"
+        summary = clean_ctx or f"已收录 Get笔记分享链接：{full_url}\n\n可点击上方「原链接」查看完整内容与原声。"
+        item = {
+            "id": f"gn_share_{nid}",
+            "provider": "feishu_group_getnote",
+            "provider_label": "群笔记链接",
+            "note_type": "meeting",
+            "title": title,
+            "ts": time.time(),
+            "summary_md": summary,
+            "url": full_url,
+            "origin_channel": re.sub(r"^(?:群聊|私聊)[:：]", "", origin_channel).strip() or origin_channel,
+            "origin_sender": origin_sender,
+            "origin_uid": origin_uid,
+        }
+        res = ingest_recordings([item])
+        return {**res, "provider": "feishu_group_getnote", "title": title}
 
     return {"ok": False, "error": "暂未识别该链接，目前支持飞书妙记（feishu.cn/minutes/...）和得到大脑（biji.com/note/...）链接"}
 
 
-def extract_recordings_from_lark_messages(messages: list[dict[str, Any]]) -> dict[str, Any]:
-    """扫描刚收到的飞书消息，自动提取群聊/私聊中的飞书妙记链接并整理入库。"""
-    state = load_recordings_state()
-    if not state.get("auto_extract_group_links", True):
-        return {"ok": True, "skipped": True, "extracted": 0}
+def extract_recordings_from_lark_messages(
+    messages: list[dict[str, Any]],
+    *,
+    respect_switch: bool = True,
+) -> dict[str, Any]:
+    """扫描飞书消息，自动捕获群聊/私聊中的笔记链接（飞书妙记、Get笔记）与文字会议纪要，单条消息合并去重入库。"""
+    if respect_switch:
+        state = load_recordings_state()
+        if not state.get("auto_extract_group_links", True):
+            return {"ok": True, "skipped": True, "extracted": 0, "added": 0, "updated": 0, "auto_todos": 0, "uids": []}
+
     extracted = 0
+    added = 0
+    updated = 0
+    auto_todos = 0
+    uids: list[str] = []
     seen_tokens: set[str] = set()
+    note_items: list[dict[str, Any]] = []
+
     for msg in messages:
         if not isinstance(msg, dict) or msg.get("source") != "lark":
             continue
+        content = str(msg.get("content") or "")
         blob = "\n".join(
             [
-                str(msg.get("content") or ""),
+                content,
                 str(msg.get("link") or ""),
                 json.dumps(msg.get("raw") or {}, ensure_ascii=False) if isinstance(msg.get("raw"), dict) else str(msg.get("raw_json") or ""),
             ]
         )
-        for tok, url in extract_feishu_minute_links(blob):
-            if tok in seen_tokens:
+        ch = str(msg.get("channel") or "")
+        sender = str(msg.get("sender_name") or "")
+        muid = str(msg.get("uid") or "")
+
+        # 1) 如果整条消息本身就是结构化文字会议纪要（可能同时带 Get笔记链接/坚果云路径），聚合成一条完整记录
+        if is_group_meeting_note(content):
+            item = build_recording_item_from_lark_msg(msg, force=True)
+            if item:
+                note_items.append(item)
+                for tok, _ in extract_feishu_minute_links(blob):
+                    seen_tokens.add(f"fm:{tok}")
+                for nid, _ in extract_getnote_links(blob):
+                    seen_tokens.add(f"gn:{nid}")
                 continue
-            seen_tokens.add(tok)
-            res = extract_recording_from_url(
-                url,
+
+        # 2) 纯链接消息：提取飞书妙记链接与 Get笔记链接
+        for tok, url in extract_feishu_minute_links(blob):
+            key = f"fm:{tok}"
+            if key in seen_tokens:
+                continue
+            seen_tokens.add(key)
+            res = extract_recording_from_url(url, origin_channel=ch, origin_sender=sender, origin_uid=muid, context_text=content)
+            if res.get("added") or res.get("updated"):
+                extracted += 1
+                added += int(res.get("added") or 0)
+                updated += int(res.get("updated") or 0)
+                auto_todos += int(res.get("auto_todos") or 0)
+                uids.extend(res.get("uids") or [])
+
+        for nid, url in extract_getnote_links(blob):
+            key = f"gn:{nid}"
+            if key in seen_tokens:
+                continue
+            seen_tokens.add(key)
+            res = extract_recording_from_url(url, origin_channel=ch, origin_sender=sender, origin_uid=muid, context_text=content)
+            if res.get("added") or res.get("updated"):
+                extracted += 1
+                added += int(res.get("added") or 0)
+                updated += int(res.get("updated") or 0)
+                auto_todos += int(res.get("auto_todos") or 0)
+                uids.extend(res.get("uids") or [])
+
+    if note_items:
+        res = ingest_recordings(note_items)
+        added += int(res.get("added") or 0)
+        updated += int(res.get("updated") or 0)
+        auto_todos += int(res.get("auto_todos") or 0)
+        uids.extend(res.get("uids") or [])
+        extracted += len(note_items)
+
+    return {
+        "ok": True,
+        "extracted": extracted,
+        "added": added,
+        "updated": updated,
+        "auto_todos": auto_todos,
+        "uids": uids,
+    }
+
+
+def backfill_group_recordings(days: int = 7) -> dict[str, Any]:
+    """回扫本地收件箱最近 N 天（默认 7 天）的飞书消息，把群里已发的笔记链接与文字会议纪要批量并入「录音」。"""
+    days_clamped = max(1, min(90, int(days or 7)))
+    since_ts = time.time() - days_clamped * 86400
+    inbox_store.init_db()
+    conn = inbox_store.connect_db()
+    try:
+        rows = conn.execute(
+            """
+            SELECT uid, source, channel, message_id, sender_name, subject, content, link, sent_at, received_ts, raw_json
+            FROM messages
+            WHERE source = 'lark' AND archived = 0 AND received_ts >= ?
+            ORDER BY received_ts DESC
+            LIMIT 2000
+            """,
+            (since_ts,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    msgs = [dict(r) for r in rows]
+    res = extract_recordings_from_lark_messages(msgs, respect_switch=False)
+    return {
+        **res,
+        "days": days_clamped,
+        "scanned": len(msgs),
+    }
+
+
+def collect_messages_as_recording(uids: list[str], title: str = "") -> dict[str, Any]:
+    """将用户手动选中的 1 条或多条聊天消息整理并入「录音」列表，自动识别其中的链接、本地纪要与待办。"""
+    clean_uids = [str(u).strip() for u in (uids or []) if str(u).strip()]
+    if not clean_uids:
+        return {"ok": False, "error": "请选择要收入录音纪要的消息"}
+    msgs = inbox_store.get_messages_by_uids(clean_uids)
+    if not msgs:
+        return {"ok": False, "error": "找不到对应消息"}
+
+    if len(msgs) == 1:
+        msg = msgs[0]
+        content = str(msg.get("content") or "")
+        # 若整条消息只有纯飞书妙记/Get笔记链接（不含长正文），直接走链接提取
+        stripped = _strip_leading_mentions(content)
+        fm = extract_feishu_minute_links(stripped)
+        gn = extract_getnote_links(stripped)
+        if not is_group_meeting_note(stripped) and len(stripped) < 120 and (fm or gn):
+            target_url = fm[0][1] if fm else gn[0][1]
+            return extract_recording_from_url(
+                target_url,
                 origin_channel=str(msg.get("channel") or ""),
                 origin_sender=str(msg.get("sender_name") or ""),
                 origin_uid=str(msg.get("uid") or ""),
+                context_text=content,
             )
-            if res.get("added") or res.get("updated"):
-                extracted += 1
-    return {"ok": True, "extracted": extracted}
+        item = build_recording_item_from_lark_msg(msg, force=True, custom_title=title)
+        if not item:
+            return {"ok": False, "error": "这条消息没有可整理的文字内容"}
+        res = ingest_recordings([item])
+        return {**res, "title": item["title"]}
+
+    # 多选合并为一条群讨论纪要
+    msgs_sorted = sorted(msgs, key=lambda x: float(x.get("received_ts") or 0))
+    first = msgs_sorted[0]
+    last = msgs_sorted[-1]
+    merged_lines = [
+        f"**{m.get('sender_name') or '成员'}**（{str(m.get('sent_at') or '')[5:16]}）：\n{_strip_leading_mentions(str(m.get('content') or ''))}"
+        for m in msgs_sorted
+        if str(m.get("content") or "").strip()
+    ]
+    merged_text = "\n\n".join(merged_lines)
+    if not merged_text:
+        return {"ok": False, "error": "选中的消息没有可整理的文字内容"}
+    synth_msg = {
+        **last,
+        "content": merged_text,
+        "message_id": f"bundle_{hashlib.sha1(','.join(clean_uids).encode('utf-8')).hexdigest()[:12]}",
+        "sender_name": first.get("sender_name") or last.get("sender_name") or "",
+    }
+    item = build_recording_item_from_lark_msg(synth_msg, force=True, custom_title=title)
+    if not item:
+        return {"ok": False, "error": "无法整理选中的消息"}
+    res = ingest_recordings([item])
+    return {**res, "title": item["title"]}
 
 
 # ───────── 首次初始化：扫码 / OAuth 自动绑定会话 ─────────
@@ -1715,8 +2422,10 @@ def _recording_body(row: Any, _kind: str) -> dict[str, Any]:
                 rec = parsed
             elif isinstance(parsed.get("raw"), dict) and parsed["raw"].get("schema") == "recording_v1":
                 rec = parsed["raw"]
+    if rec and not rec.get("summary_display_md"):
+        rec["summary_display_md"] = clean_summary_for_display(rec.get("summary_md") or "")
     return {
-        "text": (rec.get("summary_md") or row["content"] or ""),
+        "text": (rec.get("summary_display_md") or rec.get("summary_md") or row["content"] or ""),
         "images": [],
         "recording": rec,
     }

@@ -454,13 +454,13 @@ def append_messages(new_items: list[dict[str, Any]], strict_db: bool = False) ->
 
     effective_added = sql_added if strict_db else max(added, sql_added)
     if effective_added > 0:
-        # 检测新飞书消息中的飞书妙记链接，后台自动提取整理入录音通道
+        # 检测新飞书消息中的笔记链接（飞书妙记、Get笔记）与群文字会议纪要，后台自动整理并入录音通道
         lark_with_minutes = [
             it
             for it in new_items
             if isinstance(it, dict)
             and it.get("source") == "lark"
-            and inbox_recordings.extract_feishu_minute_links(
+            and inbox_recordings.has_group_recording_candidate(
                 f"{it.get('content') or ''}\n{it.get('link') or ''}"
             )
         ]
